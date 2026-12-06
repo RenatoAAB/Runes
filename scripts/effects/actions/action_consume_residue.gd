@@ -28,8 +28,14 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			var removed = slot.slot.clear_residue(residue_id)
 			if not removed:
 				continue
+			if ctx.battle and ctx.battle.round_ledger:
+				ctx.battle.round_ledger.observe()
+				ctx.battle.round_ledger.record_rune_consumption(residue_id, ctx.source_rune)
 			if _should_restore_condenser_mana_residue(slot, residue_id):
 				slot.slot.apply_residue(residue_id)
+				ModifierActivationEvents.emit_result(ctx.battle, slot, "slot_condenser", {"residue":residue_id})
+				if ctx.battle and ctx.battle.round_ledger:
+					ctx.battle.round_ledger.restored_residue(slot, residue_id, ctx.source_rune)
 				if residue_id == "mana_anomaly" and ctx.battle:
 					ctx.battle.record_residue_created("mana_anomaly")
 			consumed_count += 1
@@ -51,6 +57,14 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 				EventBus.notify_buff_received(ctx.source_slot, ctx.source_rune)
 		else:
 			ctx.battle.add_score(total, ctx.source_rune)
+
+
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return slot.slot != null and slot.slot.has_specific_residue(residue_id)
+
+
+func applies_to_cell() -> bool:
+	return true
 
 
 func get_description() -> String:

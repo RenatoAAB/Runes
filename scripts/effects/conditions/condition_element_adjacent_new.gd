@@ -42,11 +42,10 @@ func get_highlight_slots(ctx: EffectContext) -> Array[GridSlot]:
 
 
 func get_description() -> String:
-	var diag_str = " (incl. diag)" if include_diagonals else ""
-	var elems_str = ElementIcons.join(required_elements)
-	if min_count > 1:
-		return "adjacent%s to %d+ %s" % [diag_str, min_count, elems_str]
-	return "adjacent%s to %s" % [diag_str, elems_str]
+	var icons := ElementIcons.join(required_elements, 9, " ou ")
+	var neighbors := "%d+ vizinhas" % min_count if min_count > 1 else "uma vizinha"
+	var diagonals := " (inclui diagonais)" if include_diagonals else ""
+	return "houver %s %s%s" % [neighbors, icons, diagonals]
 
 
 func get_keywords() -> Array[StringName]:

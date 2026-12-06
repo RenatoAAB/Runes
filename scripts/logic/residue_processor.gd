@@ -62,6 +62,9 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 	var result = ReaderVisitResult.new()
 	if not slot or not slot.slot:
 		return result
+	if context.round_ledger:
+		# Explicit environmental scope also masks an enclosing rune effect.
+		context.round_ledger.begin_effect(null)
 
 	var slot_id = slot.slot.data.id if slot.slot and slot.slot.data else ""
 	var is_condenser = slot_id == "slot_condenser"
@@ -70,21 +73,29 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 	# Mana Residue: reader picks it up for +1 mana
 	if slot.slot.has_specific_residue("mana_residue"):
 		slot.slot.clear_residue("mana_residue")
+		if context.round_ledger:
+			context.round_ledger.observe()
 		result.mana_delta += 1
 		result.residues_consumed.append("mana_residue")
 		context.add_money(1)
 		if is_condenser:
 			slot.slot.apply_residue("mana_residue")
+			ModifierActivationEvents.emit_result(context, slot, "slot_condenser", {"residue":"mana_residue"})
+			if context.round_ledger: context.round_ledger.restored_residue(slot, "mana_residue")
 	
 	# Mana Anomaly: reader picks it up. Purifier converts it into a score bonus.
 	if slot.slot.has_specific_residue("mana_anomaly"):
 		slot.slot.clear_residue("mana_anomaly")
+		if context.round_ledger:
+			context.round_ledger.observe()
 		result.residues_consumed.append("mana_anomaly")
 		if not is_purifier_with_rune:
 			result.mana_delta -= 2
 			context.remove_money(2)
 		if is_condenser:
 			slot.slot.apply_residue("mana_anomaly")
+			ModifierActivationEvents.emit_result(context, slot, "slot_condenser", {"residue":"mana_anomaly"})
+			if context.round_ledger: context.round_ledger.restored_residue(slot, "mana_anomaly")
 			if context:
 				context.record_residue_created("mana_anomaly")
 	
@@ -94,6 +105,8 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 		if context:
 			context.record_residue_created("mana_anomaly")
 	
+	if context.round_ledger:
+		context.round_ledger.end_effect()
 	return result
 
 

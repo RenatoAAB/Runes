@@ -16,11 +16,15 @@ extends Node
 ## Loaded by path rather than by class_name: this module is itself loaded
 ## dynamically by JuiceManager, and a freshly added class_name is not in the
 ## global class cache until the editor rescans the project.
+const LOOP_ANOMALY := preload("res://scripts/ui/juice/loop_anomaly.gd")
+const LOOP_SCREEN := preload("res://scripts/ui/juice/loop_screen.gd")
 const RUNE_BURST := preload("res://scripts/ui/juice/rune_burst.gd")
 
 var _config: JuiceConfig
 var _grid_ui_slots: Dictionary = {}  # Vector2i -> SlotUI
 var _fx_layer: Control = null
+var _loop_sources: Dictionary = {}
+var _loop_visuals: Array[WeakRef] = []
 
 ## Running activation tweens per slot UI (instance_id -> Array[Tween]).
 ## Chained/simultaneous activations can hit the same slot within one frame, so the
@@ -33,6 +37,13 @@ func setup(config: JuiceConfig) -> void:
 
 
 func set_grid_ui_slots(slots: Dictionary) -> void:
+	_loop_sources.clear()
+	for reference in _loop_visuals:
+		var old: Node = reference.get_ref()
+		if is_instance_valid(old):
+			old.hide()
+			old.queue_free()
+	_loop_visuals.clear()
 	_grid_ui_slots = slots
 
 
@@ -129,11 +140,44 @@ func on_rune_destroyed(slot: GridSlot, rune: RuneInstance) -> void:
 
 	var element_color = _get_rune_element_color(rune)
 
+	if rune.has_meta(&"loop_consumed"):
+		if is_instance_valid(_fx_layer) and slot_ui.current_slot_data == slot and not rune.data.textures.is_empty():
+			var center: Vector2 = slot_ui.get_global_rect().get_center()
+			_loop_sources[slot.grid_position] = {"coord": slot.grid_position, "texture": rune.data.textures[0],
+				"center": _fx_layer.get_global_transform().affine_inverse() * center}
+		return
+
 	# The old version tinted and faded the entire SlotUI, which turned the cell
 	# into a flat coloured square for half a second — the rune vanished inside it
 	# instead of visibly dissolving. Now only a ghost of the rune dissolves, on the
 	# FX layer, and the slot frame/background/residue stay untouched.
 	_spawn_dissolve_ghost(slot_ui, element_color)
+
+
+## Each removed rune supplied its own texture before its UI was freed. The
+## resolved event groups those snapshots into exactly one spatial effect.
+func on_loop_resolved(event: InfiniteLoopEvent) -> void:
+	var sources: Array[Dictionary] = []
+	for entry in event.runes_destroyed:
+		var coord: Vector2i = entry.slot_position
+		if _loop_sources.has(coord):
+			sources.append(_loop_sources[coord])
+	_loop_sources.clear()
+	if sources.is_empty() or not is_instance_valid(_fx_layer):
+		return
+	var anomaly := LOOP_ANOMALY.new()
+	_fx_layer.add_child(anomaly)
+	var participants := {}
+	for entry in event.runes_destroyed + event.runes_disabled:
+		participants[entry.slot_position] = true
+	anomaly.start(sources, participants.size())
+	LOOP_SCREEN.for_canvas(_fx_layer.get_parent()).present_anomaly(anomaly)
+	_loop_visuals = _loop_visuals.filter(func(item: WeakRef): return item.get_ref() != null)
+	var reference: WeakRef = weakref(anomaly)
+	_loop_visuals.append(reference)
+	var bus := get_node_or_null("/root/EventBus")
+	if bus and bus.battle_context:
+		bus.battle_context.loop_presentations.append(reference)
 
 
 ## Copies the rune's texture onto the FX layer and dissolves the copy, so the
@@ -186,6 +230,9 @@ func _spawn_dissolve_ghost(slot_ui: Control, element_color: Color) -> void:
 # =============================================================================
 
 func on_rune_created(slot: GridSlot, rune: RuneInstance) -> void:
+	if rune and rune.has_meta(ModifierRevealHold.META):
+		var hold = rune.get_meta(ModifierRevealHold.META)
+		if hold is ModifierRevealHold and hold.pending_for(slot,rune):return
 	if not _config or not rune:
 		return
 
@@ -266,6 +313,7 @@ func _get_slot_ui(slot: GridSlot) -> Control:
 
 
 func _get_rune_element_color(rune: RuneInstance) -> Color:
-	if not rune or not rune.data or rune.data.elements.is_empty():
+	if not rune or not rune.data:
 		return Color.WHITE
-	return _config.get_element_color(rune.data.elements[0])
+	var elements := rune.get_elements()
+	return Color.WHITE if elements.is_empty() else _config.get_element_color(elements[0])

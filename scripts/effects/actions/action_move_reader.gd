@@ -77,25 +77,23 @@ func _find_previous_element(ctx: EffectContext, current_index: int) -> int:
 func get_description() -> String:
 	match mode:
 		MoveMode.REWIND_STEPS:
-			if value and value.base == 0.0 and not value.per.is_empty():
-				var per_desc = value.get_per_str()
-				var steps_desc = per_desc.replace(" per ", " step(s) per ")
-				return "Reader rewinds %s" % steps_desc
-			var val_desc = value.get_description() if value else "1"
-			return "Reader rewinds %s step(s)" % val_desc
+			return "Reader recua " + _step_description()
 		MoveMode.FORWARD_STEPS:
-			var val_desc = value.get_description() if value else "1"
-			return "Reader advances %s step(s)" % val_desc
+			return "Reader avança " + _step_description()
 		MoveMode.TO_PREVIOUS_ELEMENT:
-			return "Reader jumps to previous %s rune" % ElementIcons.get_bbcode(target_element)
+			return "Reader volta à runa %s anterior" % ElementIcons.get_bbcode(target_element)
 		MoveMode.TO_RANDOM_VISITED:
-			return "Reader jumps to random visited slot"
+			return "Reader volta a uma casa já lida ao acaso"
 		MoveMode.TO_START:
-			return "Reader jumps to start"
+			return "Reader volta ao início"
 		MoveMode.TO_NEAREST_RESIDUE:
 			var display := TooltipTexts.get_residue_info(target_residue_id).get("name", target_residue_id) as String
-			return "Reader jumps back to nearest %s" % display
-	return "Reader moves"
+			return "Reader volta ao último %s" % display
+	return "Move o Reader"
+
+func _step_description() -> String:
+	var amount := value.get_description().trim_prefix("+") if value else "1"
+	return "%s %s" % [amount, "casa" if amount == "1" else "casas"]
 
 
 func get_value_source_slots(ctx: EffectContext) -> Array[GridSlot]:

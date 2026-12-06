@@ -33,3 +33,7 @@ func _element_name(elem: GameEnums.Element) -> String:
 			return "Espírito"
 		_:
 			return "Elemento"
+
+
+func get_activation_count(stats: BattleRoundStatistics) -> int:
+	return maxi(0, stats.get_element_activations(element))

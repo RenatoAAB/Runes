@@ -7,9 +7,19 @@ extends Node
 
 const _RelicActivatedEvent = preload("res://scripts/core/events/relic_activated_event.gd")
 const _InfiniteLoopEvent = preload("res://scripts/core/events/infinite_loop_event.gd")
+const LOOP_RECOVERY_SECONDS := 1.0
 
+signal loop_heat_changed(cells: Array, repeats: int)
 signal step_started(coord: Vector2i)
 signal step_completed(coord: Vector2i)
+## The activation has resolved all jump requests. The next real visit is now known.
+signal step_departing(destination: Vector2i, seconds: float)
+signal sequence_stopped
+## The visible panel may return a cancellable Tween for its crystal discharge.
+var present_crystal: Callable
+var _draining_silent_tail := false
+var _crystal_tween: Tween
+var _after_crystal: Callable
 ## Emitted when the reader visits a rune that will NOT activate.
 ## For the "it DID activate" side, listen to EventBus.rune_activation_started —
 ## it also covers activations that don't come from a reader step.
@@ -17,13 +27,19 @@ signal step_completed(coord: Vector2i)
 signal rune_skipped(coord: Vector2i, rune: RuneInstance, reason: StringName)
 signal sequence_finished(total_score: int)
 signal score_updated(new_total: int)
+signal relic_activation_pulse(relic_index: int, relic: RelicInstance, unit_index: int, unit_count: int, duration: float)
 signal relic_step_started(relic_index: int, relic: RelicInstance)
 signal relic_step_completed(relic_index: int, relic: RelicInstance, multiplier: float)
 signal relic_processing_finished(combined_multiplier: float)
 
 @export var grid_manager: GridManager
 @export var step_delay: float = 0.5
+## Legacy timing override scales the presentation pace (0.4 means normal speed).
 @export var relic_step_delay: float = 0.4
+@export var relic_pulse_duration: float = 0.22
+@export var relic_pulse_minimum: float = 0.055
+@export var relic_backlog_acceleration: float = 0.08
+@export var relic_sequence_acceleration: float = 0.12
 
 ## Shared pacing resource — controls speed curve for steps and sound note duration.
 ## If null, falls back to the static step_delay value.
@@ -31,11 +47,17 @@ signal relic_processing_finished(combined_multiplier: float)
 
 var is_running: bool = false
 var current_index: int = 0
+## Duration of this visit, sampled before any of its runes activate.
+var current_step_seconds := 0.0
 var total_score: int = 0
 var battle_context: BattleContext
 var traversal_order: Array[Vector2i] = []
-## Tracks how many activations have been processed this sequence (for speed curve)
+## Total processed this sequence, also used for the symphony's pitch.
 var _activation_count: int = 0
+## Activation index where the current acceleration curve began.
+var _pace_origin: int = 0
+## Invalidates async continuations after cancellation or a new sequence.
+var _sequence_generation: int = 0
 
 ## Owning panel instance (optional, for relic processing)
 var panel_instance: PanelInstance = null
@@ -50,11 +72,12 @@ var loop_detector: InfiniteLoopDetector = null
 ## Delegates to ReadingPaceConfig if available; falls back to static step_delay.
 func _get_dynamic_step_delay() -> float:
 	if reading_pace:
-		return reading_pace.get_delay(_activation_count)
+		return reading_pace.get_delay(_activation_count - _pace_origin)
 	return step_delay
 
 
 func _ready() -> void:
+	set_process(false)
 	# Try to get EventBus autoload
 	if has_node("/root/EventBus"):
 		event_bus = get_node("/root/EventBus")
@@ -63,11 +86,15 @@ func _ready() -> void:
 func start_sequence() -> void:
 	if is_running:
 		return
+	_sequence_generation += 1
 	
 	is_running = true
+	_draining_silent_tail = false
 	current_index = 0
 	total_score = 0
 	_activation_count = 0
+	_pace_origin = 0
+	current_step_seconds = _get_dynamic_step_delay()
 	
 	# Initialize BattleContext
 	battle_context = BattleContext.new(grid_manager)
@@ -95,17 +122,17 @@ func start_sequence() -> void:
 	
 	# Reset grid state before starting
 	grid_manager.process_round_end()
-	# Execute slot round-start effects
-	_execute_round_start_slot_effects()
-	
-	if traversal_order.is_empty():
-		_finish_sequence()
-		return
-
-	# Notify EventBus that battle is starting
+	# Establish this round's ledger before start hooks or an empty-panel finish.
 	if not panel_instance and event_bus and event_bus.has_method("begin_battle"):
 		event_bus.begin_battle(1)  # 1 panel for now
 		event_bus.begin_panel(0)
+	if battle_context.round_ledger:
+		battle_context.round_ledger.register_grid(grid_manager, panel_instance.panel_index if panel_instance else 0)
+	# Execute slot round-start effects after reset, before the first read.
+	_execute_round_start_slot_effects()
+	if traversal_order.is_empty():
+		_finish_sequence()
+		return
 	
 	_process_next_step()
 
@@ -126,6 +153,9 @@ func _build_traversal_order() -> Array[Vector2i]:
 
 
 func _process_next_step() -> void:
+	var generation := _sequence_generation
+	var sequence_context := battle_context
+	var sequence_ledger := battle_context.round_ledger if battle_context else null
 	if current_index >= traversal_order.size():
 		_finish_sequence()
 		return
@@ -134,7 +164,7 @@ func _process_next_step() -> void:
 	if current_index < 0:
 		current_index = 0
 	
-	var coord = traversal_order[current_index]
+	var coord: Vector2i = traversal_order[current_index]
 	var slot = grid_manager.get_slot(coord)
 	
 	# Skip any invalid/void slot defensively
@@ -149,9 +179,13 @@ func _process_next_step() -> void:
 		battle_context.current_step_index = current_index
 		battle_context.set_meta("reader_pending_jump_index", current_index)
 	
+	var first_visit := current_index == 0 and _activation_count == 0
+	var has_contact := has_light_contact(slot)
+	current_step_seconds = _get_dynamic_step_delay()
 	step_started.emit(coord)
 	
 	var score_before = total_score
+	var loop_resolved := false
 	
 	# Process residues on reader visit (mana/anomaly) for ALL slots
 	var visit_result: ResidueProcessor.ReaderVisitResult = null
@@ -164,41 +198,97 @@ func _process_next_step() -> void:
 		var had_anomaly = visit_result != null and visit_result.residues_consumed.has("mana_anomaly")
 		grid_manager.slot_processor.set_slot_data(slot, "purifier_had_anomaly", had_anomaly)
 	
-	if slot and not slot.is_empty():
-		_activate_rune(slot, coord, score_before)
+	var empty_visit := slot.is_empty()
+	if not empty_visit:
+		loop_resolved = _activate_rune(slot, coord, score_before)
 	else:
 		# Emit event for empty slot
 		_emit_empty_slot_event(coord, score_before)
 	
-	# Wait for visual feedback (dynamic speed based on activation count)
-	var current_delay = _get_dynamic_step_delay()
-	await get_tree().create_timer(current_delay).timeout
-	
+	if loop_resolved:
+		# Wait for the closing frame before starting the quiet beat. The next
+		# visit resumes immediately after this beat with the panel's own pace.
+		while sequence_context.has_visible_loop_presentation():
+			await get_tree().process_frame
+			if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+				return
+	elif present_crystal.is_valid() and event_bus and event_bus.is_battle_active and not _has_pending_contact(current_index + 1):
+		# Give the final contact one render frame. Still visit every trailing
+		# socket for its signals and rules, without a timer or a new light target.
+		_draining_silent_tail = true
+		if has_contact:
+			await get_tree().process_frame
+	else:
+		_draining_silent_tail = false
+		var delay := current_step_seconds
+		var destination := _next_light_contact(current_index + 1)
+		if has_contact:
+			step_departing.emit(destination if destination.x >= 0 else coord, delay)
+		elif first_visit and destination.x >= 0:
+			delay = minf(delay, 0.30)
+			step_departing.emit(destination, delay)
+		else:
+			# Keep the real per-slot hooks/signals, including newly created
+			# contents, while the light travels directly between contacts.
+			delay = 0.0
+		await get_tree().create_timer(delay).timeout
+	if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+		return
+	# End the old note and clear its focus before the board rests.
 	step_completed.emit(coord)
+	if loop_resolved:
+		await get_tree().create_timer(LOOP_RECOVERY_SECONDS).timeout
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+			return
+		_pace_origin = _activation_count
 	current_index += 1
 	
 	if is_running: # Check in case stopped mid-sequence
 		_process_next_step()
 
 
-func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> void:
+## A residue or an anomalous socket can react even without a rune.
+func has_light_contact(slot: GridSlot) -> bool:
+	if not slot or slot.is_void():
+		return false
+	return _contact_can_react(slot) or (not _draining_silent_tail and not slot.is_empty())
+
+func _contact_can_react(slot: GridSlot) -> bool:
+	return (slot.rune and slot.rune.can_activate()) or slot.slot.has_residue() or slot.slot.has_anomalous_flag() or slot.slot.has_modifier("anomalous")
+
+func _has_pending_contact(from_index: int) -> bool:
+	for i in range(from_index, traversal_order.size()):
+		var slot := grid_manager.get_slot(traversal_order[i])
+		if slot and not slot.is_void() and _contact_can_react(slot):
+			return true
+	return false
+
+func _next_light_contact(from_index: int) -> Vector2i:
+	for i in range(from_index, traversal_order.size()):
+		var coord := traversal_order[i]
+		if has_light_contact(grid_manager.get_slot(coord)):
+			return coord
+	return Vector2i(-1, -1)
+
+
+func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> bool:
 	var rune = slot.rune
 	
 	if rune.is_disabled:
 		rune_skipped.emit(coord, rune, &"disabled")
 		_emit_disabled_slot_event(coord, rune, score_before)
-		return
+		return false
 
 	# Residue processing
 	if grid_manager and grid_manager.residue_processor:
 		if grid_manager.residue_processor.should_skip_read(slot):
 			rune_skipped.emit(coord, rune, &"residue_skip")
-			return
+			return false
 
 	var can_activate = rune.can_activate()
 	if not can_activate:
 		rune_skipped.emit(coord, rune, &"exhausted")
-		return
+		return false
 
 	if can_activate:
 		# Set context before activation so slot multiplier can be applied
@@ -233,6 +323,7 @@ func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> void:
 
 		var activation_cycles = trigger_count * 2 if pressurizer_double_effect else trigger_count
 		
+		var actual := 0
 		# Execute the activation (potentially multiple times)
 		for i in range(activation_cycles):
 			var is_pressurizer_bonus = pressurizer_double_effect and (i % 2 == 1)
@@ -241,9 +332,11 @@ func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> void:
 				# Bonus execution: duplicate effects while preserving activation cost.
 				var original_activations = rune.current_activations
 				rune.current_activations = max(rune.get_max_activations() - 1, 0)
+				if rune.can_activate(): actual += 1
 				rune.on_activate(battle_context, slot)
 				rune.current_activations = original_activations
 			else:
+				if rune.can_activate(): actual += 1
 				rune.on_activate(battle_context, slot)
 			# Execute slot's on-activation effects
 			slot.on_rune_activation(battle_context)
@@ -263,7 +356,22 @@ func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> void:
 		# Residue: post-activation hooks
 		if grid_manager and grid_manager.residue_processor:
 			grid_manager.residue_processor.after_activation(slot, rune, residue_snapshot)
+		if battle_context.round_ledger:
+			battle_context.round_ledger.observe()
 		
+		if battle_context.round_ledger:
+			if pressurizer_double_effect and actual > trigger_count:
+				battle_context.round_ledger.record_modifier(rune, slot, "effects", actual)
+			elif catalyzer_spent >= 0 and actual > 0:
+				battle_context.round_ledger.record_modifier(rune, slot, "batch", actual, str(rune.current_activations - activations_before))
+			elif actual > 1:
+				battle_context.round_ledger.record_modifier(rune, slot, "effects", actual)
+			if should_preserve and actual > 0:
+				battle_context.round_ledger.record_modifier(rune, slot, "charges_preserved", actual)
+		if pressurizer_double_effect and actual > trigger_count:
+			ModifierActivationEvents.emit_result(battle_context, slot, "slot_pressurizer")
+		elif catalyzer_spent >= 0 and actual > 0:
+			ModifierActivationEvents.emit_result(battle_context, slot, "slot_catalyzer")
 		# Emit the slot read event with all details
 		_emit_slot_read_event(coord, slot, rune, score_before, activations_before, activations_spent)
 		
@@ -279,9 +387,14 @@ func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> void:
 				var remaining: int = rune.get_max_activations() - rune.current_activations
 				var rune_id: StringName = rune.data.id if rune.data.id else StringName(rune.data.rune_name)
 				loop_detector.record_activation(rune_id, coord, remaining)
+				if loop_heat_changed.has_connections():
+					var heat := loop_detector.heat_candidate()
+					loop_heat_changed.emit(heat.get("cells", []), heat.get("repeats", 0))
 				var loop_result := loop_detector.check_for_loop()
 				if not loop_result.is_empty():
 					_handle_infinite_loop(loop_result)
+					return true
+	return false
 
 
 func _emit_slot_read_event(coord: Vector2i, slot: GridSlot, rune: RuneInstance, score_before: int, activations_before: int, activations_spent: int) -> void:
@@ -383,11 +496,58 @@ func _on_reader_jump_request(target_index: int) -> void:
 
 
 func _finish_sequence() -> void:
-	is_running = false
+	var generation := _sequence_generation
+	var sequence_context := battle_context
+	var sequence_ledger := battle_context.round_ledger if battle_context else null
+	if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+		return
 
 	# Execute slot round-end effects after the last step
 	_execute_round_end_slot_effects()
 
+	# The reading has ended. Let the crystal fly while the final modifiers settle.
+	if present_crystal.is_valid():
+		_crystal_tween = present_crystal.call()
+
+	# Drain only the visible presentations captured for this completed panel.
+	# Bounded lanes need at most two pulses; no presenter means no wait.
+	var presentations: Array[Dictionary] = event_bus.capture_modifier_presentations(grid_manager) if event_bus else []
+	var presentation_deadline := Time.get_ticks_msec()+2000
+	var waited_for_reveal := false
+	while (event_bus and event_bus.modifier_presentations_pending(presentations)) or (sequence_context and sequence_context.has_visible_loop_presentation()):
+		waited_for_reveal = true
+		await get_tree().process_frame
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):return
+		if Time.get_ticks_msec()>presentation_deadline:
+			event_bus.cancel_modifier_presentations(presentations);break
+	if waited_for_reveal:
+		await get_tree().process_frame
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):return
+
+	loop_heat_changed.emit([], 0)
+	# Complete the visible crystal before relics or a panel/round transition.
+	if _crystal_tween and _crystal_tween.is_valid():
+		_after_crystal = _resolve_panel.bind(generation, sequence_context, sequence_ledger)
+		set_process(true)
+		return
+	await _resolve_panel(generation, sequence_context, sequence_ledger)
+
+
+func _process(_delta: float) -> void:
+	# Hiding the board can kill the presentation without emitting Tween.finished.
+	if _crystal_tween and _crystal_tween.is_valid():
+		return
+	set_process(false)
+	_crystal_tween = null
+	var resolve := _after_crystal
+	_after_crystal = Callable()
+	if resolve.is_valid():
+		resolve.call()
+
+
+func _resolve_panel(generation: int, sequence_context: BattleContext, sequence_ledger: RoundResultLedger) -> void:
+	if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+		return
 	var raw_score := total_score
 
 	# Process relics after the grid has finished — one-by-one with visual delay
@@ -395,6 +555,8 @@ func _finish_sequence() -> void:
 	if panel_instance and panel_instance.attached_relics.size() > 0:
 		var stats := BattleRoundStatistics.build_from(battle_context, grid_manager)
 		relic_multiplier = await _process_relics_sequentially(panel_instance.attached_relics, stats)
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+			return
 
 	# Store relic multiplier on panel (calculate_final_score applies it once)
 	if panel_instance:
@@ -422,28 +584,36 @@ func _finish_sequence() -> void:
 	
 	# PanelManager owns the battle lifecycle across all panels. Resolve this
 	# panel's hooks without ending the battle or resetting cumulative statistics.
-	if panel_instance and event_bus:
+	var standalone_target := 0
+	var standalone_victory_score := 0
+	if event_bus:
 		event_bus.resolve_round_end_effects()
-	elif event_bus and event_bus.has_method("end_battle"):
+	if not panel_instance and event_bus:
 		var game_manager = get_tree().get_first_node_in_group("game_manager")
-		var target = 0
-		var victory_score = 0
 		if game_manager:
-			target = game_manager.current_target_score
-			victory_score = game_manager.run_victory_score
-		event_bus.end_battle(target, -1, victory_score)
+			standalone_target = game_manager.current_target_score
+			standalone_victory_score = game_manager.run_victory_score
 
 	# Reset grid state after end-of-round effects have resolved
+	if battle_context and battle_context.round_ledger:
+		battle_context.round_ledger.observe()
 	if grid_manager:
 		grid_manager.process_round_end()
+	if battle_context and battle_context.round_ledger:
+		battle_context.round_ledger.capture_cleanup_removals(grid_manager)
+		battle_context.round_ledger.finish_panel()
+	if not panel_instance and event_bus and event_bus.has_method("end_battle"):
+		event_bus.end_battle(standalone_target, -1, standalone_victory_score, false)
 	
+	is_running = false
 	sequence_finished.emit(total_score)
 	
 	# Clean up context signals if needed, though RefCounted handles memory
-	if battle_context:
-		if battle_context.score_event.is_connected(_on_score_event):
-			battle_context.score_event.disconnect(_on_score_event)
-		battle_context = null
+	if sequence_context:
+		if sequence_context.score_event.is_connected(_on_score_event):
+			sequence_context.score_event.disconnect(_on_score_event)
+		if battle_context == sequence_context:
+			battle_context = null
 
 
 ## Process relics one-by-one with visual delay between each.
@@ -451,6 +621,9 @@ func _finish_sequence() -> void:
 ## Returns the combined multiplier.
 func _process_relics_sequentially(relics: Array, stats: BattleRoundStatistics) -> float:
 	var combined: float = 1.0
+	var generation := _sequence_generation
+	var sequence_context := battle_context
+	var sequence_ledger := battle_context.round_ledger if battle_context else null
 
 	for i in range(relics.size()):
 		var relic = relics[i] as RelicInstance
@@ -459,9 +632,13 @@ func _process_relics_sequentially(relics: Array, stats: BattleRoundStatistics) -
 
 		# Signal: highlight this relic slot
 		relic_step_started.emit(i, relic)
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+			return combined
 
 		# Calculate multiplier (updates relic.last_calculated_multiplier internally)
 		var mult := relic.calculate_multiplier(stats)
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+			return combined
 		combined *= mult
 
 		# Emit EventBus event for stats / item_ui flash
@@ -470,12 +647,28 @@ func _process_relics_sequentially(relics: Array, stats: BattleRoundStatistics) -
 			relic_event.phase = GameEnums.GamePhase.BATTLE
 			relic_event.panel_index = panel_instance.panel_index if panel_instance else 0
 			relic_event.relic_id = StringName(relic.data.id)
+			relic_event.set_meta("relic_data", relic.data)
+			relic_event.set_meta("has_unit_presentation", true)
 			relic_event.multiplier_value = mult
 			relic_event.relic_order_index = i
 			event_bus.emit(relic_event)
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+			return combined
 
-		# Wait for visual feedback
-		await get_tree().create_timer(relic_step_delay).timeout
+		# Separate visual signals: never recalculate/reapply the multiplier or
+		# duplicate gameplay/telemetry events for the accumulated units.
+		var units := maxi(0, relic.data.calculator.get_activation_count(stats))
+		if units == 0:
+			# Keep a cancellation boundary even for neutral relics, without a pulse.
+			await get_tree().create_timer(get_relic_pulse_duration(1,0)).timeout
+			if not _is_current_sequence(generation, sequence_context, sequence_ledger):return combined
+		for unit_index in units:
+			var duration := get_relic_pulse_duration(units, unit_index)
+			relic_activation_pulse.emit(i, relic, unit_index, units, duration)
+			if not _is_current_sequence(generation, sequence_context, sequence_ledger):return combined
+			await get_tree().create_timer(duration).timeout
+			if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+				return combined
 
 		# Signal: clear highlight
 		relic_step_completed.emit(i, relic, mult)
@@ -484,8 +677,42 @@ func _process_relics_sequentially(relics: Array, stats: BattleRoundStatistics) -
 	return combined
 
 
+func get_relic_pulse_duration(units: int, unit_index: int) -> float:
+	var rate := 1.0 + relic_backlog_acceleration * maxi(units-1,0) + relic_sequence_acceleration * unit_index
+	var duration := maxf(0.001, maxf(relic_pulse_minimum,relic_pulse_duration/maxf(rate,1.0)) * maxf(relic_step_delay,0.001)/0.4)
+	# Three display frames preserve an attack and a resting frame at low FPS.
+	# Timing controls still respect the display's ability to show each unit.
+	return maxf(duration,get_process_delta_time()*3.0)
+
+func _exit_tree() -> void:
+	if is_running:
+		stop_sequence()
+	if is_instance_valid(event_bus) and battle_context and event_bus.battle_context == battle_context:
+		event_bus.set_battle_references(null, null)
+
+
 func stop_sequence() -> void:
+	set_process(false)
+	_after_crystal = Callable()
+	if _crystal_tween:
+		_crystal_tween.kill()
+		_crystal_tween = null
+	sequence_stopped.emit()
+	loop_heat_changed.emit([], 0)
+	if battle_context:
+		battle_context.cancel_loop_presentations()
 	is_running = false
+	_sequence_generation += 1
+	if battle_context and battle_context.round_ledger:
+		battle_context.round_ledger.active = false
+
+
+func _is_current_sequence(generation: int, context: BattleContext, ledger: RoundResultLedger) -> bool:
+	if generation != _sequence_generation or context != battle_context:
+		return false
+	if ledger:
+		return ledger.active and context.round_ledger == ledger and (not event_bus or event_bus.round_ledger == ledger)
+	return true
 
 
 func _destroy_rune(slot: GridSlot, rune: RuneInstance) -> void:
@@ -542,13 +769,17 @@ func _handle_infinite_loop(loop_data: Dictionary) -> void:
 		else:
 			# Destroy the rune
 			print("[Reader] Destroying rune %s at %s" % [rune_id, str(slot_pos)])
+			rune.set_meta(&"loop_consumed", true)
 			_destroy_rune(slot, rune)
+			rune.remove_meta(&"loop_consumed")
 			runes_destroyed.append(entry)
 	
 	# Update battle context
 	if battle_context:
 		battle_context.record_infinite_loop(loop_data)
 	
+	loop_heat_changed.emit([], 0)
+
 	# Emit InfiniteLoopEvent
 	if event_bus and event_bus.has_method("emit"):
 		var loop_event = _InfiniteLoopEvent.new()
@@ -568,7 +799,11 @@ func _execute_round_start_slot_effects() -> void:
 		return
 	for slot in grid_manager.grid:
 		if slot and not slot.is_void():
+			if battle_context.round_ledger:
+				battle_context.round_ledger.begin_effect(null)
 			slot.on_round_start(battle_context)
+			if battle_context.round_ledger:
+				battle_context.round_ledger.end_effect()
 
 
 func _execute_round_end_slot_effects() -> void:

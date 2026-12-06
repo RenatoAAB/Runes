@@ -140,6 +140,8 @@ func get_modified_score(base_score: int) -> int:
 func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 	last_effect_success = false
 	if can_activate():
+		if context and context.round_ledger:
+			context.round_ledger.begin_activation(self, my_slot, context.get_simultaneous_batch_id())
 		# Free activation: don't consume a charge
 		if next_activation_free:
 			next_activation_free = false
@@ -152,8 +154,9 @@ func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 
 		# Single source of truth for "this rune is activating now" — every activation
 		# path (reader, triggered, simultaneous, connector) funnels through here.
+		var activation_batch_id := context.get_simultaneous_batch_id() if context else -1
 		if context:
-			context.rune_activation_started.emit(my_slot, self, context.get_simultaneous_batch_id())
+			context.rune_activation_started.emit(my_slot, self, activation_batch_id)
 
 		# Track total activations for Memory rune and Rhythm conditions
 		var total = context.get_meta("total_activations", 0)
@@ -165,3 +168,7 @@ func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 				continue
 			var ctx = EffectContext.new(self, my_slot, context)
 			effect.execute(ctx)
+		if context and context.round_ledger:
+			context.round_ledger.end_activation()
+		if context:
+			context.rune_activation_finished.emit(my_slot, self, activation_batch_id)

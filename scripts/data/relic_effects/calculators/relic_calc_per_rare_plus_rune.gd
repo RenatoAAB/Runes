@@ -16,3 +16,7 @@ func calculate_multiplier(stats: BattleRoundStatistics) -> float:
 
 func get_description() -> String:
 	return "×%.1f por cada runa de raridade Rara ou superior presente no painel." % per_rare_plus_multiplier
+
+
+func get_activation_count(stats: BattleRoundStatistics) -> int:
+	return maxi(0, stats.rare_plus_runes_in_panel)

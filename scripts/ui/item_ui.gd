@@ -8,6 +8,7 @@ extends TextureRect
 signal visuals_changed
 signal item_clicked(item_ui: ItemUI)
 signal item_drag_started(item_ui: ItemUI)
+signal piece_rotated(piece: SlotPieceInstance, pointer_position: Vector2)
 
 enum ItemType { NONE, RELIC, MODIFIER, PIECE }
 
@@ -243,6 +244,8 @@ func _connect_event_bus() -> void:
 
 
 func _on_relic_activated(event: RelicActivatedEvent) -> void:
+	if event.get_meta("has_unit_presentation", false):
+		return
 	if item_type != ItemType.RELIC or not item_data:
 		return
 	if StringName(item_data.id) != event.relic_id:
@@ -335,6 +338,40 @@ func _gui_input(event: InputEvent) -> void:
 		item_clicked.emit(self)
 
 
+func _input(event: InputEvent) -> void:
+	if not _is_dragging or item_type != ItemType.PIECE or not item_instance is SlotPieceInstance:
+		return
+	var viewport := get_viewport()
+	var drag_data: Variant = viewport.gui_get_drag_data()
+	if not viewport.gui_is_dragging() or not drag_data is Dictionary or drag_data.get("source_ui") != self:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		# Consume both edges before Godot's native drag handler can cancel the drag.
+		viewport.set_input_as_handled()
+		if event.pressed:
+			# Model rotations use mathematical Y-up; the screen has Y pointing down.
+			item_instance.rotate_counter_clockwise()
+			_update_visuals()
+			set_drag_preview(_create_drag_preview())
+			piece_rotated.emit(item_instance, get_canvas_transform().affine_inverse() * event.position)
+			_refresh_piece_drag_target(event.position, event.button_mask)
+			# push_input starts a nested motion dispatch; consume the outer RMB again.
+			viewport.set_input_as_handled()
+
+
+func _refresh_piece_drag_target(pointer_position: Vector2, buttons: int) -> void:
+	var viewport := get_viewport()
+	if not _is_dragging or not viewport.gui_is_dragging():
+		return
+	# Native drag/drop caches acceptance until mouse motion. Re-hit-test the same
+	# pointer position so releasing left immediately uses the newly rotated shape.
+	var motion := InputEventMouseMotion.new()
+	motion.position = pointer_position
+	motion.global_position = pointer_position
+	motion.button_mask = buttons
+	viewport.push_input(motion, true)
+
+
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	# Check if interaction is allowed (not in Battle or Resolution phase)
 	var game_manager = get_tree().get_first_node_in_group("game_manager")
@@ -376,6 +413,15 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 
 func _create_drag_preview() -> Control:
 	var control = Control.new()
+	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if item_type == ItemType.PIECE and item_instance is SlotPieceInstance:
+		var grid = SlotPiecePreviewGridScript.new()
+		grid.name = "DraggedPieceShape"
+		grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.setup_auto_fit_instance(item_instance, size - Vector2(8, 8), 2)
+		grid.position = -0.5 * grid.custom_minimum_size
+		control.add_child(grid)
+		return control
 	
 	var preview_bg = ColorRect.new()
 	preview_bg.size = size

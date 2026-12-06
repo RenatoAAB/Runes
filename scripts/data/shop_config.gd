@@ -42,6 +42,12 @@ const MIN_PIECES_IN_SHOP: int = 1  # Minimum pieces that must be available
 
 # --- Helper Functions ---
 
+## Shared by the pending round reward and the payout on Continue.
+static func get_round_interest(balance: int) -> int:
+	@warning_ignore("integer_division")
+	return mini((balance / 5) * INTEREST_PER_5, MAX_INTEREST)
+
+
 static func get_rune_buy_price(rarity: GameEnums.Rarity) -> int:
 	return RUNE_BUY_PRICES.get(rarity, 5)
 

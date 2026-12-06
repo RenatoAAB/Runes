@@ -26,6 +26,8 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 		var activations_before = other_rune.current_activations
 		var should_preserve = other_slot.preserves_charges()
 		other_rune.on_activate(context, other_slot)
+		ModifierActivationEvents.emit_result(context, slot, "slot_conector")
+		ModifierActivationEvents.emit_result(context, other_slot, "slot_conector", {"rune":other_rune})
 		other_slot.on_rune_activation(context)
 		if should_preserve:
 			other_rune.current_activations = activations_before

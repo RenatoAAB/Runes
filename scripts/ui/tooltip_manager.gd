@@ -1,25 +1,39 @@
 class_name TooltipManager
 extends Control
 
-## Simple singleton-like manager for tooltips.
-## In a real project, this would be an Autoload or part of the main UI canvas.
+signal effect_focus_changed(index: int)
 
 const TooltipFxManaResidue = preload("res://scripts/ui/tooltip_fx_mana_residue.gd")
 const TooltipFxManaAnomaly = preload("res://scripts/ui/tooltip_fx_mana_anomaly.gd")
 
 @export var label_settings: LabelSettings
+@export var planning_anchor: Marker2D
+@export var planning_style: StyleBox
 
-@onready var label: RichTextLabel = RichTextLabel.new()
-@onready var panel: PanelContainer = PanelContainer.new()
+@onready var label: RichTextLabel = $RuneTooltip/Content/Text
+@onready var header: RichTextLabel = $RuneTooltip/Content/Header
+@onready var diagram = $RuneTooltip/Content/Diagram
+@onready var hint: Label = $RuneTooltip/Content/Hint
+@onready var panel: PanelContainer = $RuneTooltip
 
 @onready var stats_label: RichTextLabel = RichTextLabel.new()
 @onready var stats_panel: PanelContainer = PanelContainer.new()
 
 var _force_left: bool = false
+var _rune_card := false
+var _pin_to_panel := false
+var _plate_visible := false
 var _rune_text: String = ""
 var _slot_text: String = ""
 var _item_text: String = ""  # For relics, modifiers, pieces
 var _stats_text: String = ""  # Secondary tooltip: previous round stats
+var effect_pages: Array[Dictionary] = []
+var inspected_rune: RuneInstance
+var focused_effect_index := -1
+var _rune_owner: RuneUI
+var _page_position := -1
+var _shift_held := false
+var _details_by_default := false
 
 func _ready() -> void:
 	# The manager and text controls must be transparent to input too. Ignoring
@@ -28,8 +42,6 @@ func _ready() -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Setup simple tooltip UI
-	add_child(panel)
-	panel.add_child(label)
 	
 	# Configure RichTextLabel
 	label.fit_content = true
@@ -39,6 +51,15 @@ func _ready() -> void:
 	
 	if label_settings:
 		_apply_label_settings()
+		_apply_label_settings_to(header)
+		hint.add_theme_font_override("font", label_settings.font)
+		for role in ["normal", "bold", "italics", "bold_italics"]:
+			header.add_theme_font_size_override(role + "_font_size", 16)
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.add_theme_color_override("font_color", Color("#e3bbab"))
+	header.hide()
+	diagram.hide()
+	hint.hide()
 	
 	panel.hide()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -60,12 +81,14 @@ func _ready() -> void:
 	stats_panel.z_index = 100
 
 func _process(_delta: float) -> void:
-	if panel.visible:
+	if panel.visible or stats_panel.visible:
 		var mouse_pos = get_global_mouse_position()
 		var offset = Vector2(15, 15)
 		var target_pos: Vector2
 		
-		if _force_left:
+		if _plate_visible and _pin_to_panel and planning_anchor.is_visible_in_tree():
+			target_pos = planning_anchor.global_position
+		elif _force_left:
 			target_pos = mouse_pos - Vector2(panel.size.x + 15, -15)
 		else:
 			target_pos = mouse_pos + offset
@@ -74,22 +97,97 @@ func _process(_delta: float) -> void:
 		var viewport_size = get_viewport_rect().size
 		target_pos.x = clampf(target_pos.x, 0, viewport_size.x - panel.size.x)
 		target_pos.y = clampf(target_pos.y, 0, viewport_size.y - panel.size.y)
-		
+
 		panel.global_position = target_pos
 		
 		# Position stats panel beside the main panel
 		if stats_panel.visible:
-			var stats_pos = Vector2(target_pos.x + panel.size.x + 4, target_pos.y)
+			var stats_pos: Vector2 = mouse_pos + offset
+			if panel.visible:
+				stats_pos = Vector2(target_pos.x + panel.size.x + 4, target_pos.y)
 			# If it overflows right, place it to the left instead
 			if stats_pos.x + stats_panel.size.x > viewport_size.x:
-				stats_pos.x = target_pos.x - stats_panel.size.x - 4
+				var left_edge: float = target_pos.x if panel.visible else mouse_pos.x
+				stats_pos.x = maxf(0.0, left_edge - stats_panel.size.x - 4)
 			stats_pos.y = clampf(stats_pos.y, 0, viewport_size.y - stats_panel.size.y)
 			stats_panel.global_position = stats_pos
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_SHIFT and not event.echo:
+		_set_shift_held(event.pressed)
+		return
+	if not event is InputEventMouseButton or not event.pressed:
+		return
+	if event.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		return
+	if is_reading_details() or not _has_effect_card() or get_viewport().gui_is_dragging():
+		return
+	if get_viewport().gui_get_hovered_control() != _rune_owner:
+		return
+	var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+	_page_position = wrapi(_page_position + step, -1, effect_pages.size())
+	_update_display()
+	get_viewport().set_input_as_handled()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		_set_shift_held(false)
+
+func _set_shift_held(held: bool) -> void:
+	if _shift_held != held:
+		_shift_held = held
+		if _rune_card:
+			_update_display()
+
+func is_reading_details() -> bool:
+	return _details_by_default != _shift_held
+
+
+func focused_page() -> Dictionary:
+	if _page_position >= 0 and not is_reading_details() and _has_effect_card():
+		return effect_pages[_page_position]
+	return {}
+
+
+func _has_effect_card() -> bool:
+	if not is_instance_valid(_rune_owner) or effect_pages.is_empty():
+		return false
+	var game := get_tree().get_first_node_in_group("game_manager") as GameManager
+	return not game or game.current_phase not in [GameEnums.GamePhase.BATTLE, GameEnums.GamePhase.RESOLUTION]
 
 func show_tooltip(text: String, force_left: bool = false) -> void:
 	set_rune_tooltip(text, force_left)
 
+func show_rune_card(text: String, pin_to_panel: bool, in_inventory: bool, face: RuneUI,
+		header_text: String, pages: Array[Dictionary]) -> void:
+	# The spatial reading order is independent of gameplay execution order.
+	pages = pages.duplicate()
+	pages.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a.index < b.index if a.order == b.order else a.order < b.order)
+	var same_rune := is_instance_valid(_rune_owner) and _rune_owner == face and inspected_rune == face.rune_instance
+	var old_index := -2
+	if same_rune and _page_position >= 0:
+		old_index = effect_pages[_page_position].index
+	_page_position = -1
+	if same_rune and old_index >= -1:
+		for position_in_card in pages.size():
+			if pages[position_in_card].index == old_index:
+				_page_position = position_in_card
+				break
+	_rune_owner = face
+	inspected_rune = face.rune_instance
+	header.text = header_text.get_slice("\n", 0).replace("[img=9x9]", "[img=14x14]")
+	effect_pages = pages
+	_rune_card = true
+	_pin_to_panel = pin_to_panel
+	_details_by_default = in_inventory
+	_set_primary_text(text, in_inventory)
+
 func set_rune_tooltip(text: String, force_left: bool = false) -> void:
+	_clear_effect_card()
+	_set_primary_text(text, force_left)
+
+func _set_primary_text(text: String, force_left: bool) -> void:
 	_rune_text = text
 	_force_left = force_left
 	_update_display()
@@ -101,11 +199,22 @@ func set_slot_tooltip(text: String) -> void:
 func hide_tooltip() -> void:
 	clear_rune_tooltip()
 
-func clear_rune_tooltip() -> void:
+func clear_rune_tooltip(face: RuneUI = null) -> void:
+	if face and face != _rune_owner:
+		return
+	_clear_effect_card()
 	_rune_text = ""
 	_stats_text = ""
 	_update_display()
 	_update_stats_display()
+
+func _clear_effect_card() -> void:
+	_rune_card = false
+	_details_by_default = false
+	_rune_owner = null
+	inspected_rune = null
+	_page_position = -1
+	effect_pages = []
 
 func clear_slot_tooltip() -> void:
 	_slot_text = ""
@@ -153,8 +262,41 @@ func hide_item_tooltip() -> void:
 
 
 func _update_display() -> void:
+	var use_plate := _rune_card and not _rune_text.is_empty()
+	var can_switch := use_plate and _has_effect_card()
+	var show_diagram := can_switch and not is_reading_details()
+	var index: int = effect_pages[_page_position].index if show_diagram and _page_position >= 0 else -1
+	if focused_effect_index != index:
+		focused_effect_index = index
+		effect_focus_changed.emit(index)
+	header.visible = show_diagram
+	diagram.visible = show_diagram
+	hint.visible = can_switch
+	if show_diagram:
+		var position_text := "Geral"
+		if _page_position >= 0:
+			position_text = "%d/%d" % [_page_position + 1, effect_pages.size()]
+		diagram.present(effect_pages, _page_position)
+		var to_sheet := "Solte Shift: ficha" if _details_by_default else "Shift: ficha"
+		hint.text = "%s   ·   Rolar: efeitos   ·   %s" % [position_text, to_sheet]
+	elif can_switch:
+		hint.text = "Shift: ver selos" if _details_by_default else "Solte Shift: ver selos"
+	if use_plate != _plate_visible:
+		_plate_visible = use_plate
+		if use_plate:
+			panel.add_theme_stylebox_override("panel", planning_style)
+		else:
+			panel.remove_theme_stylebox_override("panel")
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if use_plate else TextServer.AUTOWRAP_OFF
+		label.custom_minimum_size.x = 195 if use_plate else 0
+		var font_size := maxi(13, label_settings.font_size) if use_plate else label_settings.font_size
+		for role in ["normal", "bold", "italics", "bold_italics"]:
+			label.add_theme_font_size_override(role + "_font_size", font_size)
 	var final_text = ""
-	if _rune_text != "":
+	if show_diagram:
+		if _page_position >= 0:
+			final_text = effect_pages[_page_position].text
+	elif not _rune_text.is_empty():
 		final_text = _rune_text
 	
 	if _item_text != "":
@@ -167,11 +309,10 @@ func _update_display() -> void:
 			final_text += "\n" + TooltipTexts.SEPARATOR + "\n"
 		final_text += _slot_text
 		
-	if final_text == "":
-		panel.hide()
-	else:
-		label.text = _wrap_text(final_text, 90)
-		panel.show()
+	label.visible = not final_text.is_empty()
+	label.text = _wrap_text(final_text, 90)
+	panel.visible = show_diagram or label.visible
+	if panel.visible:
 		panel.size = Vector2.ZERO # Reset size to fit content
 
 ## Wrap long tooltip lines so individual rune descriptions don't need manual breaks.

@@ -10,6 +10,7 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 	var stored = slot.slot.get_meta("accumulator_score_bonus", 0)
 	if bonus > stored:
 		slot.slot.set_meta("accumulator_score_bonus", bonus)
+		ModifierActivationEvents.emit_result(context, slot, "slot_accumulator")
 	var applied = slot.slot.get_meta("accumulator_applied_bonus", 0)
 	if applied != 0:
 		var current = slot.rune.stat_modifiers.get("score_bonus", 0)

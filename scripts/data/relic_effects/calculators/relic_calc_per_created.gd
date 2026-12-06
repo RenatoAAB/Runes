@@ -16,3 +16,7 @@ func calculate_multiplier(stats: BattleRoundStatistics) -> float:
 
 func get_description() -> String:
 	return "×%.1f por cada runa criada nesta rodada." % per_created_multiplier
+
+
+func get_activation_count(stats: BattleRoundStatistics) -> int:
+	return maxi(0, stats.runes_created_count)

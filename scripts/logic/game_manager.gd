@@ -242,6 +242,15 @@ func _on_battle_finished(total_score: int) -> void:
 
 
 func _show_result_screen(is_victory: bool, total_score: int) -> void:
+	# Publish the reward that Continue will pay, without applying it early.
+	# Terminal wins and defeats restart instead of entering _handle_win().
+	var stats = get_node_or_null("/root/Stats")
+	if stats:
+		var rewards_pending := is_victory and not _run_victory_pending
+		stats.set_round_reward_preview(
+			ShopConfig.VICTORY_MANA if rewards_pending else 0,
+			ShopConfig.get_round_interest(stats.get_money()) if rewards_pending else 0)
+
 	# Find a parent node for the result screen (preferably the UI layer)
 	var ui_parent = get_tree().get_first_node_in_group("ui_layer")
 	if not ui_parent:
@@ -309,7 +318,7 @@ func _grant_interest() -> void:
 	## Juros: 1 mana por cada 5 guardados, máximo 5
 	var stats = get_node_or_null("/root/Stats")
 	var current_mana = stats.get_money() if stats else 0
-	var interest = mini(current_mana / 5, ShopConfig.MAX_INTEREST)
+	var interest = ShopConfig.get_round_interest(current_mana)
 	
 	if interest <= 0:
 		print("[Economy] Interest: 0 mana (balance %d)" % current_mana)

@@ -32,11 +32,19 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 				ctx.battle.grid.slot_changed.emit(slot.grid_position)
 
 
+func has_random_preview_targets(count: int) -> bool:
+	return max_targets > 0 and count > max_targets
+
+
+func applies_to_cell() -> bool:
+	return true
+
+
 func get_description() -> String:
 	var residue_name = _format_residue_name(residue_id, false)
-	var desc = "Apply %s" % residue_name
+	var desc = "Deixa %s" % residue_name
 	if duration > 0:
-		desc += " for %d round(s)" % duration
+		desc += " por %d %s" % [duration, "rodada" if duration == 1 else "rodadas"]
 	return desc
 
 

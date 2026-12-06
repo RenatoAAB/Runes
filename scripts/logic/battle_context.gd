@@ -18,6 +18,8 @@ signal rune_activation_queued(slot: GridSlot)
 ## triggered activation, simultaneous batch or connector chain.
 ## batch_id is the simultaneous batch id, or -1 when not in a batch.
 signal rune_activation_started(slot: GridSlot, rune: RuneInstance, batch_id: int)
+## Presentation scope boundary, paired even for nested/self-destroying activations.
+signal rune_activation_finished(slot: GridSlot, rune: RuneInstance, batch_id: int)
 signal rune_destroyed(slot: GridSlot, rune: RuneInstance)
 signal rune_created(slot: GridSlot, rune: RuneInstance)
 
@@ -36,6 +38,25 @@ var effects_this_activation: Array[Dictionary] = []  # Track effect results
 
 ## Reference to EventBus (optional, for direct event emission)
 var event_bus: Node = null
+var round_ledger: RoundResultLedger = null
+## Active visual acknowledgements for this panel only. Presentation may be
+## absent (e.g. simulations), in which case round completion has no extra wait.
+var loop_presentations: Array[WeakRef] = []
+
+func has_visible_loop_presentation() -> bool:
+	for ref in loop_presentations:
+		var visual: CanvasItem = ref.get_ref()
+		if is_instance_valid(visual) and not visual.is_queued_for_deletion() and visual.is_visible_in_tree():
+			return true
+	return false
+
+func cancel_loop_presentations() -> void:
+	for ref in loop_presentations:
+		var visual: CanvasItem = ref.get_ref()
+		if is_instance_valid(visual):
+			visual.hide()
+			visual.queue_free()
+	loop_presentations.clear()
 
 # --- Round State Tracking (for new rune effects) ---
 
@@ -77,7 +98,7 @@ var mana_anomalies_created_count: int = 0
 var current_mana: int = 0
 
 ## Simultaneous activation tracking
-var _simultaneous_batch_active: bool = false
+var _open_simultaneous_batches: Array[int] = []
 var _simultaneous_batch_id: int = 0
 
 ## Per-element activation count this round: { Element -> int }
@@ -137,7 +158,7 @@ func reset_round_state() -> void:
 	successful_conditions_count = 0
 	mana_anomalies_created_count = 0
 	current_mana = 0
-	_simultaneous_batch_active = false
+	_open_simultaneous_batches.clear()
 	_simultaneous_batch_id = 0
 	element_activation_counts.clear()
 	rune_move_counts.clear()
@@ -168,6 +189,8 @@ func add_score(amount: int, source: RuneInstance) -> void:
 	if current_slot:
 		var multiplier = current_slot.get_multiplier()
 		final_amount = int(amount * multiplier)
+	if round_ledger:
+		round_ledger.record_score(final_amount, source)
 	score_event.emit(final_amount, source)
 
 
@@ -175,6 +198,8 @@ func multiply_global_score(factor: float) -> void:
 	# This is a special event, we might handle it by adding the difference
 	var added = int(current_score * (factor - 1.0))
 	if added != 0:
+		if round_ledger:
+			round_ledger.record_score(added, null)
 		score_event.emit(added, null) # Source null or a special "Global" source
 
 
@@ -529,19 +554,19 @@ func record_residue_created(residue_id: String, amount: int = 1) -> void:
 ## Start a simultaneous activation batch
 func begin_simultaneous_batch() -> void:
 	_simultaneous_batch_id += 1
-	_simultaneous_batch_active = true
+	_open_simultaneous_batches.append(_simultaneous_batch_id)
 
 ## End simultaneous activation batch
 func end_simultaneous_batch() -> void:
-	_simultaneous_batch_active = false
+	_open_simultaneous_batches.pop_back()
 
 ## Check if currently in a simultaneous batch
 func is_simultaneous_active() -> bool:
-	return _simultaneous_batch_active
+	return not _open_simultaneous_batches.is_empty()
 
 ## Get the current simultaneous batch ID
 func get_simultaneous_batch_id() -> int:
-	return _simultaneous_batch_id if _simultaneous_batch_active else -1
+	return _open_simultaneous_batches.back() if is_simultaneous_active() else -1
 
 
 # --- Element Activation Tracking ---

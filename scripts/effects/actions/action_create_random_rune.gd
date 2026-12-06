@@ -46,6 +46,10 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		break  # Only create one rune
 
 
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return not slot.is_void() and slot.is_empty()
+
+
 func get_description() -> String:
 	var rarity_suffix := ""
 	if min_rarity > GameEnums.Rarity.COMMON:

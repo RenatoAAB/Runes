@@ -12,6 +12,11 @@ func get_preview(ctx: EffectContext) -> Array[GridSlot]:
 	return select(ctx)
 
 
+## The preview contains alternatives that execution will resolve by chance.
+func has_random_selection() -> bool:
+	return false
+
+
 func get_description() -> String:
 	return ""
 

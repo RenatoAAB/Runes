@@ -14,9 +14,9 @@ var _preview_context: BattleContext
 # Dictionary[Vector2i, Array[int]]
 var _slot_effect_indices: Dictionary = {}
 
-# Tracks condition slots separately
-# Dictionary[Vector2i, bool]
-var _slot_has_condition: Dictionary = {}
+# A condition can share a contributor with another effect.
+var _slot_condition_indices: Dictionary = {}
+var _focus_index := -1
 
 # Tracks value source slots per effect index
 # Dictionary[Vector2i, Array[int]]
@@ -57,7 +57,8 @@ func highlight_rune_effects(rune: RuneInstance, origin_slot: GridSlot) -> void:
 	
 	for i in range(rune.data.effects.size()):
 		var effect = rune.data.effects[i]
-		_highlight_game_effect(effect, rune, origin_slot, i)
+		if effect:
+			_highlight_game_effect(effect, rune, origin_slot, i)
 	
 	# Emit all signals
 	_emit_highlights()
@@ -72,25 +73,19 @@ func _highlight_game_effect(effect: GameEffect, rune: RuneInstance, origin_slot:
 	
 	# Pass 1: Condition slots (always shown for feedback)
 	for slot in highlights["condition"]:
-		_slot_has_condition[slot.grid_position] = true
+		_add_index(_slot_condition_indices, slot.grid_position, index)
 	
 	# Evaluate condition for gating target/value_source
-	var condition_met = true
-	if effect.condition:
-		condition_met = effect.condition.evaluate(ctx)
-	
-	if condition_met:
+	if effect.get_preview_condition(ctx) != GameEffect.PreviewCondition.UNMET:
 		# Pass 2: Target slots
 		for slot in highlights["target"]:
-			_add_effect_highlight(slot.grid_position, index)
+			if effect.action and not effect.action.accepts_preview_target(slot):
+				continue
+			_add_index(_slot_effect_indices, slot.grid_position, index)
 		
 		# Pass 3: Value Source slots
 		for slot in highlights["value_source"]:
-			var pos = slot.grid_position
-			if not _slot_value_source_indices.has(pos):
-				_slot_value_source_indices[pos] = []
-			if not _slot_value_source_indices[pos].has(index):
-				_slot_value_source_indices[pos].append(index)
+			_add_index(_slot_value_source_indices, slot.grid_position, index)
 
 		# Pass 4: Directional movement links (origin -> destination)
 		if effect.action and effect.action.has_method("get_preview_links"):
@@ -102,8 +97,8 @@ func _highlight_game_effect(effect: GameEffect, rune: RuneInstance, origin_slot:
 					continue
 
 				# Ensure both endpoints are highlighted.
-				_add_effect_highlight(source_pos, index)
-				_add_effect_highlight(destination_pos, index)
+				_add_index(_slot_effect_indices, source_pos, index)
+				_add_index(_slot_effect_indices, destination_pos, index)
 
 				_movement_links.append({
 					"source": source_pos,
@@ -112,34 +107,49 @@ func _highlight_game_effect(effect: GameEffect, rune: RuneInstance, origin_slot:
 				})
 
 
-func _add_effect_highlight(pos: Vector2i, effect_index: int) -> void:
-	if not _slot_effect_indices.has(pos):
-		_slot_effect_indices[pos] = []
-	if not _slot_effect_indices[pos].has(effect_index):
-		_slot_effect_indices[pos].append(effect_index)
+func _add_index(by_position: Dictionary, pos: Vector2i, effect_index: int) -> void:
+	if not by_position.has(pos):
+		by_position[pos] = []
+	if not by_position[pos].has(effect_index):
+		by_position[pos].append(effect_index)
+
+
+## Paging changes only the visible part of the current planning preview.
+func set_effect_focus(index: int) -> void:
+	if _focus_index != index:
+		_focus_index = index
+		_emit_highlights()
 
 
 ## Emits all highlight signals after collecting data.
 func _emit_highlights() -> void:
 	# Emit condition highlights
-	for pos in _slot_has_condition:
-		request_condition_highlight.emit(pos, true)
+	for pos in _slot_condition_indices:
+		request_condition_highlight.emit(pos, has_condition_at_position(pos))
 	
 	# Emit effect highlights with all indices
 	for pos in _slot_effect_indices:
-		request_multi_effect_highlight.emit(pos, _slot_effect_indices[pos])
+		request_multi_effect_highlight.emit(pos, get_effects_at_position(pos))
 	
 	# Emit value source highlights
 	for pos in _slot_value_source_indices:
-		request_value_source_highlight.emit(pos, _slot_value_source_indices[pos])
+		request_value_source_highlight.emit(pos, get_value_sources_at_position(pos))
 
 	# Emit directional movement links
-	request_movement_links.emit(_movement_links)
+	if _focus_index < 0:
+		request_movement_links.emit(_movement_links)
+	else:
+		var visible_links: Array[Dictionary] = []
+		for link in _movement_links:
+			if link.effect_index == _focus_index:
+				visible_links.append(link)
+		request_movement_links.emit(visible_links)
 
 ## Clears all highlights from the grid.
 func clear_highlights() -> void:
 	_slot_effect_indices.clear()
-	_slot_has_condition.clear()
+	_slot_condition_indices.clear()
+	_focus_index = -1
 	_slot_value_source_indices.clear()
 	_movement_links.clear()
 	
@@ -155,15 +165,21 @@ func clear_highlights() -> void:
 ## Returns the effect indices affecting a specific position.
 ## Useful for UI queries.
 func get_effects_at_position(pos: Vector2i) -> Array:
-	return _slot_effect_indices.get(pos, [])
+	return _visible_indices(_slot_effect_indices.get(pos, []))
 
 ## Returns whether a position has a condition highlight.
 func has_condition_at_position(pos: Vector2i) -> bool:
-	return _slot_has_condition.get(pos, false)
+	return not _visible_indices(_slot_condition_indices.get(pos, [])).is_empty()
 
 ## Returns the value source effect indices at a specific position.
 func get_value_sources_at_position(pos: Vector2i) -> Array:
-	return _slot_value_source_indices.get(pos, [])
+	return _visible_indices(_slot_value_source_indices.get(pos, []))
+
+
+func _visible_indices(indices: Array) -> Array:
+	if _focus_index < 0:
+		return indices
+	return [_focus_index] if _focus_index in indices else []
 
 # Signals for UI updates
 signal request_multi_effect_highlight(coord: Vector2i, effect_indices: Array)

@@ -31,3 +31,9 @@ func preview_multiplier(stats: BattleRoundStatistics) -> String:
 	if mult == 1.0:
 		return "×1.0 (no effect)"
 	return "×%.2f" % mult
+
+
+## Number of accumulated condition units presented after the panel.
+## Unknown/legacy calculators retain a single neutral presentation.
+func get_activation_count(_stats: BattleRoundStatistics) -> int:
+	return 1

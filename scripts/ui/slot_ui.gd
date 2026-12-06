@@ -1,5 +1,8 @@
 class_name SlotUI
 extends PanelContainer
+const MODIFIER_REVEAL_HOLD = preload("res://scripts/ui/modifier_reveal_hold.gd")
+const MODIFIER_PRESENTER = preload("res://scripts/ui/modifier_activation_presenter.gd")
+var modifier_activation_presenter: Node
 
 ## Visual representation of a GridSlot or Inventory Slot.
 ## Handles the Drop part of Drag & Drop for both runes and slots.
@@ -8,6 +11,9 @@ extends PanelContainer
 ## Grid slots can be in two states:
 ##   - UNLOCKED: Can hold runes, can receive modifiers
 ##   - LOCKED: Empty space, can receive slot pieces to unlock
+
+const LOOP_HEAT := preload("res://scripts/ui/juice/loop_heat.gd")
+var _loop_heat: Node2D
 
 signal rune_dropped(source_rune: RuneInstance, target_slot_ui: SlotUI, source_slot_ui: SlotUI)
 signal slot_type_dropped(source_slot: SlotInstance, target_slot_ui: SlotUI, source_slot_ui: SlotUI)
@@ -39,6 +45,9 @@ var _item_kit_hides_base := false
 var _default_sprite_position := Vector2.ZERO
 var _modifier_visual_offset := Vector2.ZERO
 var _modifier_texture_cache: Dictionary = {}
+var _mana_group: ManaPieceVisual
+var _mana_material: ShaderMaterial
+const MANA_SHADER = preload("res://scripts/ui/shaders/piece_mana_flow.gdshader")
 
 # If part of the grid, this will be set.
 var grid_coord: Vector2i = Vector2i(-1, -1)
@@ -90,6 +99,9 @@ func _ready() -> void:
 	add_child(_modifier_overlay)
 	resized.connect(_position_modifier_overlay)
 	_position_modifier_overlay()
+	modifier_activation_presenter=MODIFIER_PRESENTER.new()
+	modifier_activation_presenter.name="ModifierActivationPresenter"
+	add_child(modifier_activation_presenter)
 
 	# Create buff overlay (persistent state)
 	buff_rect = ColorRect.new()
@@ -122,6 +134,24 @@ func _ready() -> void:
 	
 	# Apply initial sprite based on slot context
 	_refresh_slot_sprite()
+
+
+func set_loop_heat(repeats: int) -> void:
+	if repeats <= 0 or not is_instance_valid(rune_ui):
+		if is_instance_valid(_loop_heat):
+			if _mana_material:
+				_mana_material.set_shader_parameter("loop_churn", 0.0)
+			if is_instance_valid(rune_ui):
+				rune_ui.loop_heat = 0.0
+			_loop_heat.hide()
+			_loop_heat.queue_free()
+			_loop_heat = null
+		return
+	if not is_instance_valid(_loop_heat):
+		_loop_heat = LOOP_HEAT.new()
+		add_child(_loop_heat)
+	_loop_heat.position = (size * 0.5).floor()
+	_loop_heat.update_heat(repeats, grid_coord)
 
 
 func _notification(what: int) -> void:
@@ -168,6 +198,7 @@ func set_slot_context(context: SlotContext) -> void:
 
 ## Refresh the sprite texture based on current context and unlock state.
 func _refresh_slot_sprite() -> void:
+	_clear_mana_visual()
 	if not _slot_sprite:
 		return
 	_clear_modifier_icon()
@@ -186,6 +217,7 @@ func _refresh_slot_sprite() -> void:
 				_slot_sprite.texture = texture_panel_locked if texture_panel_locked else texture_panel_empty
 			else:
 				_slot_sprite.texture = texture_panel_empty
+	_bind_mana_visual(current_slot_data)
 
 
 ## Border pixels may extend beyond the cell; input controls remain 40px.
@@ -356,7 +388,10 @@ func set_buff_highlight(color: Color) -> void:
 		buff_rect.color = color
 
 func update_slot_info(slot: GridSlot) -> void:
+	_clear_mana_visual()
 	current_slot_data = slot
+	if modifier_activation_presenter:modifier_activation_presenter.refresh()
+	if is_instance_valid(rune_ui):_sync_modifier_reveal(rune_ui.rune_instance)
 	if not slot:
 		set_buff_highlight(Color(0, 0, 0, 0))
 		if residue_visual:
@@ -384,6 +419,8 @@ func update_slot_info(slot: GridSlot) -> void:
 		else:
 			_refresh_slot_sprite()
 	
+	_bind_mana_visual(slot)
+
 	# Update residue visual overlay
 	if residue_visual and slot.slot:
 		residue_visual.update_residues(slot.slot.get_residue_ids())
@@ -411,11 +448,18 @@ func update_slot_info(slot: GridSlot) -> void:
 		highlight_color = Color(0.6, 0.0, 0.8, 0.3)  # Purple for repeater
 	
 	set_buff_highlight(highlight_color)
+	if modifier_activation_presenter:modifier_activation_presenter.refresh()
+
+func accepts_planning_hover() -> bool:
+	if slot_context != SlotContext.PANEL:
+		return true
+	var game := get_tree().get_first_node_in_group("game_manager") as GameManager
+	return not game or game.current_phase == GameEnums.GamePhase.PLANNING
 
 func _on_mouse_entered() -> void:
 	# While dragging, the carried rune owns effect feedback; don't replace it
 	# with the hovered destination's occupant or tooltip.
-	if get_viewport().gui_is_dragging():
+	if get_viewport().gui_is_dragging() or not accepts_planning_hover():
 		return
 	if slot_context == SlotContext.PANEL and current_slot_data and current_slot_data.rune:
 		var highlighter = get_tree().get_first_node_in_group("grid_highlighter")
@@ -513,6 +557,12 @@ func set_rune(rune: RuneInstance) -> void:
 	# If this is a relic slot, ignore rune set calls
 	if is_relic_slot:
 		return
+	if slot_context == SlotContext.PANEL and is_visible_in_tree() and accepts_planning_hover():
+		var viewport := get_viewport()
+		var hovered := viewport.gui_get_hovered_control()
+		if hovered and (hovered == self or hovered == rune_ui) and not viewport.gui_is_dragging():
+			if not get_tree().process_frame.is_connected(_refresh_replaced_rune_hover):
+				get_tree().process_frame.connect(_refresh_replaced_rune_hover, CONNECT_ONE_SHOT)
 	# Clear existing UI
 	if rune_ui:
 		rune_ui.queue_free()
@@ -536,11 +586,27 @@ func set_rune(rune: RuneInstance) -> void:
 		rune_ui.z_index = 2  # Above mounted equipment; below targeting overlay (3).
 		add_child(rune_ui)
 		rune_ui.setup(rune)
+		_sync_modifier_reveal(rune)
 		# Keep overlay above all visuals for clear targeting/condition feedback.
 		if residue_visual:
 			move_child(residue_visual, -1)
 		if multi_effect_overlay:
 			move_child(multi_effect_overlay, -1)
+
+func _refresh_replaced_rune_hover() -> void:
+	if not is_visible_in_tree() or not accepts_planning_hover():
+		return
+	var viewport := get_viewport()
+	if viewport.gui_is_dragging() or Input.get_mouse_button_mask() != 0:
+		return
+	if not Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position()):
+		return
+	# The old face may already be freed. Re-hit-test this viewport at its
+	# current pointer so exits, replacement tooltips and input occlusion stay native.
+	var motion := InputEventMouseMotion.new()
+	motion.position = viewport.get_mouse_position()
+	motion.global_position = motion.position
+	viewport.push_input(motion, true)
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	if typeof(data) != TYPE_DICTIONARY:
@@ -881,3 +947,70 @@ func has_extra_item() -> bool:
 ## Get the item_ui if present
 func get_item_ui() -> ItemUI:
 	return item_ui
+
+func set_insight_mana_phase(origin_offset: Vector2i, phase: float) -> void:
+	if _mana_material:
+		_mana_material.set_shader_parameter("insight_cell_offset", Vector2(origin_offset) * 40.0)
+		_mana_material.set_shader_parameter("insight_phase", phase)
+
+func set_insight_affinity(element: int, weight: float) -> void:
+	if _mana_material:
+		_mana_material.set_shader_parameter("affinity_element", element)
+		_mana_material.set_shader_parameter("affinity_weight", weight)
+
+func _clear_mana_visual() -> void:
+	if is_instance_valid(_slot_sprite) and _slot_sprite.material == _mana_material:
+		_slot_sprite.material = null
+	_mana_material = null
+	_mana_group = null
+	set_process(false)
+
+func _bind_mana_visual(slot: GridSlot) -> void:
+	if slot_context != SlotContext.PANEL or not is_unlocked or not slot or not slot.slot or not _slot_sprite:
+		return
+	if not slot.slot.has_meta("mana_visual_group"): return
+	# The approved mask is authored against this exact base, never arbitrary fallback art.
+	if not _slot_sprite.texture or _slot_sprite.texture.resource_path != "res://sprites/slots/construido.png": return
+	var group = slot.slot.get_meta("mana_visual_group")
+	if not group is ManaPieceVisual: return
+	if not slot.grid_position in group.cells: return
+	# Only the original base sprite gets this material. Rune/modifier/overlay unchanged.
+	_mana_group = group
+	_mana_material = ShaderMaterial.new()
+	_mana_material.shader = MANA_SHADER
+	_mana_material.set_shader_parameter("wave_field",group.field_texture)
+	_mana_material.set_shader_parameter("cell_pixels",Vector2(slot.grid_position-group.origin_cell)*40.0)
+	_mana_material.set_shader_parameter("field_pixels",Vector2(group.field_size)*ManaPieceVisual.DX)
+	_mana_material.set_shader_parameter("opening_map",group.topology_texture)
+	_mana_material.set_shader_parameter("open_internal_walls",true)
+	_mana_material.set_shader_parameter("divider_detail_level",2)
+	_mana_material.set_shader_parameter("red_divider_joints",true)
+	_mana_material.set_shader_parameter("divider_accent",Vector3(171,148,122)/255.0)
+	_mana_material.set_shader_parameter("divider_highlight",Vector3(252,167,144)/255.0)
+	_slot_sprite.material = _mana_material
+	set_process(true)
+
+func _process(_delta: float) -> void:
+	if _mana_group and _mana_material and is_visible_in_tree():
+		_mana_group.advance_frame(_delta)
+
+
+## A presentation token belongs to one generated rune in one slot only.
+func _sync_modifier_reveal(rune: RuneInstance) -> void:
+	if not is_instance_valid(rune_ui) or not rune:
+		return
+	var hold = rune.get_meta(MODIFIER_REVEAL_HOLD.META) if rune.has_meta(MODIFIER_REVEAL_HOLD.META) else null
+	if slot_context == SlotContext.PANEL and hold is ModifierRevealHold and hold.pending_for_ui(rune, grid_coord, current_slot_data):
+		rune_ui.set_meta("modifier_hidden_by_hold", hold)
+		rune_ui.hide()
+		var callback = _on_modifier_reveal_released.bind(rune, hold)
+		if not hold.released.is_connected(callback):
+			hold.released.connect(callback, CONNECT_ONE_SHOT)
+	elif rune_ui.has_meta("modifier_hidden_by_hold"):
+		rune_ui.remove_meta("modifier_hidden_by_hold")
+		rune_ui.show()
+
+func _on_modifier_reveal_released(rune: RuneInstance, hold: ModifierRevealHold) -> void:
+	if is_instance_valid(rune_ui) and rune_ui.rune_instance == rune and rune_ui.has_meta("modifier_hidden_by_hold") and rune_ui.get_meta("modifier_hidden_by_hold") == hold:
+		rune_ui.remove_meta("modifier_hidden_by_hold")
+		rune_ui.show()

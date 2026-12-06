@@ -66,14 +66,14 @@ func _get_direction_step() -> Vector2i:
 func get_description() -> String:
 	match direction:
 		Direction.ABOVE:
-			return "Slot above"
+			return "Casa acima"
 		Direction.BELOW:
-			return "Slot below"
+			return "Casa abaixo"
 		Direction.LEFT:
-			return "Slot to left"
+			return "Casa à esquerda"
 		Direction.RIGHT:
-			return "Slot to right"
-	return "Directional slot"
+			return "Casa à direita"
+	return "Casa na direção indicada"
 
 
 func get_keywords() -> Array[StringName]:

@@ -16,3 +16,7 @@ func calculate_multiplier(stats: BattleRoundStatistics) -> float:
 
 func get_description() -> String:
 	return "×%.2f por cada condição bem-sucedida no painel." % per_condition_multiplier
+
+
+func get_activation_count(stats: BattleRoundStatistics) -> int:
+	return maxi(0, stats.successful_conditions_count)

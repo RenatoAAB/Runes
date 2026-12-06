@@ -8,50 +8,66 @@ extends Object
 
 # --- Rune Tooltip ---
 
-static func build_rune_tooltip(rune: RuneInstance, ctx: EffectContext, can_evaluate: bool, shop_price_text: String = "") -> String:
+const EffectDiagram = preload("res://scripts/ui/rune_effect_diagram.gd")
+
+static func build_rune_header(rune: RuneInstance, shop_price_text: String = "") -> String:
 	if not rune or not rune.data:
 		return ""
-
-	var base_elements = GameEnums.normalize_elements(rune.get_elements())
-	var elements_str = _build_element_icons_text(base_elements)
-
-	var activations = rune.get_max_activations()
-	var activation_text = _format_activation_text(rune, activations)
-
-	# Header with optional shop price
-	var header = TooltipFormatter.bold(rune.data.rune_name)
+	var elements := _build_element_icons_text(GameEnums.normalize_elements(rune.get_elements()))
+	var header := TooltipFormatter.bold(rune.data.rune_name)
 	if not shop_price_text.is_empty():
-		header = "%s  %s" % [TooltipFormatter.bold(rune.data.rune_name), TooltipFormatter.bold_color(shop_price_text, "gold")]
+		header += "  " + TooltipFormatter.bold_color(shop_price_text, "gold")
+	return "%s  %s\n%s  ·  %s" % [elements, header, _format_activation_text(rune, rune.get_max_activations()), TooltipTexts.LABEL_TIER % rune.data.tier]
 
-	var info = "%s\n%s | %s\n%s" % [header, elements_str, activation_text, TooltipTexts.LABEL_TIER % rune.data.tier]
 
-	# Use description_override if set on the RuneData
+## Each page describes one entry in the rule list, even when entries share a resource.
+static func build_rune_effect_pages(rune: RuneInstance, ctx: EffectContext, can_evaluate: bool) -> Array[Dictionary]:
+	var pages: Array[Dictionary] = []
+	if not rune or not rune.data:
+		return pages
+	var subject := EffectDiagram.portrait(rune)
 	if not rune.data.description_override.is_empty():
-		info += "\n" + rune.data.description_override
-		return info
-
-	# Effects
-	for i in range(rune.data.effects.size()):
-		var effect = rune.data.effects[i]
-		var color_marker = TooltipFormatter.effect_marker(i)
-
-		var eval_ctx: EffectContext = null
-		var is_condition_met = true
+		var custom := EffectDiagram.empty()
+		custom.merge({"index": -1, "text": rune.data.description_override, "subject": subject, "symbols": "", "enabled": true, "conditional": false})
+		pages.append(custom)
+		return pages
+	for index in rune.data.effects.size():
+		var effect := rune.data.effects[index]
+		if not effect:
+			continue
+		var local: EffectContext
+		var state := GameEffect.PreviewCondition.MET
 		if can_evaluate and ctx and ctx.battle and ctx.source_slot:
-			eval_ctx = EffectContext.new(rune, ctx.source_slot, ctx.battle)
-			eval_ctx.effect_index = i
-			eval_ctx.can_evaluate = can_evaluate
-			if effect.condition:
-				is_condition_met = effect.condition.evaluate(eval_ctx)
+			local = EffectContext.new(rune, ctx.source_slot, ctx.battle)
+			local.effect_index = index
+			local.can_evaluate = true
+			state = effect.get_preview_condition(local)
+		var enabled := state != GameEffect.PreviewCondition.UNMET
+		var description := effect.get_description_colored(index, enabled, local != null, local)
+		if local and effect.condition is ConditionElementAdjacentNew:
+			var adjacent := effect.condition as ConditionElementAdjacentNew
+			description += "  %d/%d" % [adjacent.get_highlight_slots(local).size(), adjacent.min_count]
+		if state == GameEffect.PreviewCondition.BYPASSED:
+			description += "  (Refrator dispensa a condição)"
+		var page := EffectDiagram.describe(effect, local, enabled)
+		page.merge({"index": index, "text": description, "symbols": TooltipFormatter.glyph_text(page.glyphs), "subject": subject, "enabled": enabled, "conditional": effect.condition != null})
+		pages.append(page)
+	return pages
 
-		var effect_desc = _get_effect_description(effect, rune, i, is_condition_met, can_evaluate, eval_ctx)
-		info += "\n%s %s" % [color_marker, effect_desc]
 
-	# Buff summary
-	var buff_text = _build_buff_summary(rune)
+static func build_rune_tooltip(rune: RuneInstance, ctx: EffectContext, can_evaluate: bool, shop_price_text: String = "", pages: Array[Dictionary] = []) -> String:
+	var info := build_rune_header(rune, shop_price_text)
+	if info.is_empty():
+		return ""
+	if not rune.data.description_override.is_empty():
+		return info + "\n" + rune.data.description_override
+	if pages.is_empty():
+		pages = build_rune_effect_pages(rune, ctx, can_evaluate)
+	for page in pages:
+		info += "\n%s%s %s" % [TooltipFormatter.effect_marker(page.index), page.symbols, page.text]
+	var buff_text := _build_buff_summary(rune)
 	if not buff_text.is_empty():
 		info += "\n" + buff_text
-
 	return info
 
 
@@ -294,10 +310,6 @@ static func _format_activation_text(rune: RuneInstance, activations: int) -> Str
 	if has_bonus:
 		return TooltipTexts.LABEL_ACTIVATIONS_BUFFED % activations
 	return TooltipTexts.LABEL_ACTIVATIONS % activations
-
-
-static func _get_effect_description(effect: GameEffect, rune: RuneInstance, effect_index: int, is_condition_met: bool, can_evaluate: bool, ctx: EffectContext = null) -> String:
-	return effect.get_description_colored(effect_index, is_condition_met, can_evaluate, ctx)
 
 
 static func _build_buff_summary(rune: RuneInstance) -> String:

@@ -31,6 +31,11 @@ var battle_context: BattleContext = null
 ## Key: Vector2i coordinate, Value: bool (true = unlocked)
 var unlocked_slots: Dictionary = {}
 
+## Visual membership survives SlotUI rebuilds; scoped to this panel lifetime.
+var mana_visual_groups: Array[ManaPieceVisual] = []
+var mana_visual_clock: Dictionary = {"tick":0,"accumulator":0.0,"frame":-1}
+var _mana_next_group_id := 0
+
 ## Attached relics (affects all activations in this panel)
 var attached_relics: Array = []  # Array[RelicInstance] - will be typed when RelicInstance exists
 
@@ -72,6 +77,9 @@ static func _create_default_panel_data() -> PanelData:
 ## Initialize the unlocked slots based on panel data
 func _initialize_unlocked_slots() -> void:
 	unlocked_slots.clear()
+	mana_visual_groups.clear()
+	mana_visual_clock = {"tick":0,"accumulator":0.0,"frame":-1}
+	_mana_next_group_id = 0
 	
 	# Initialize all slots as locked
 	for y in range(data.max_size.y):
@@ -83,6 +91,7 @@ func _initialize_unlocked_slots() -> void:
 	for pos in initial_positions:
 		if data.is_valid_coord(pos):
 			unlocked_slots[pos] = true
+	_register_mana_piece(get_unlocked_coords())
 
 
 ## Setup the grid and reader for this panel (called when panel becomes active)
@@ -98,6 +107,8 @@ func setup_grid_and_reader(parent_node: Node, p_step_delay: float = -1.0) -> voi
 	# Apply unlocked slots to grid
 	_sync_unlocked_to_grid()
 	
+	_sync_mana_piece_membership()
+
 	# Create Reader for this panel
 	reader = Reader.new()
 	reader.name = "Reader_Panel%d" % panel_index
@@ -152,10 +163,11 @@ func unlock_slot(coord: Vector2i) -> bool:
 
 
 ## Unlock multiple slots from a slot piece
-func unlock_slots_from_piece(piece: SlotPieceData, base_coord: Vector2i, piece_positions: Array[Vector2i] = []) -> int:
+func unlock_slots_from_piece(piece: SlotPieceData, base_coord: Vector2i, piece_positions: Array[Vector2i] = [], source_instance: SlotPieceInstance = null) -> int:
 	if not piece:
 		return 0
 	var unlocked_count = 0
+	var new_coords: Array[Vector2i] = []
 	var positions = piece_positions if not piece_positions.is_empty() else piece.shape
 	
 	var can_receive = true
@@ -166,6 +178,7 @@ func unlock_slots_from_piece(piece: SlotPieceData, base_coord: Vector2i, piece_p
 		var actual_coord = base_coord + positions[i]
 		if unlock_slot(actual_coord):
 			unlocked_count += 1
+			new_coords.append(actual_coord)
 			
 			if grid_manager:
 				var grid_slot = grid_manager.get_slot(actual_coord)
@@ -178,6 +191,9 @@ func unlock_slots_from_piece(piece: SlotPieceData, base_coord: Vector2i, piece_p
 						var mod = piece.slot_modifiers[i]
 						if mod and mod is SlotModifierData:
 							grid_slot.slot.apply_modifier(mod)
+	if not new_coords.is_empty():
+		_register_mana_piece(new_coords, source_instance.get_instance_id() if source_instance else 0)
+		_sync_mana_piece_membership()
 	return unlocked_count
 
 
@@ -323,6 +339,7 @@ func full_reset() -> void:
 	if grid_manager:
 		grid_manager.clear_grid(true)
 		_sync_unlocked_to_grid()
+		_sync_mana_piece_membership()
 
 
 ## Start battle on this panel
@@ -349,3 +366,19 @@ func get_summary() -> Dictionary:
 		"multiplier": get_panel_multiplier(),
 		"current_score": current_score,
 	}
+
+## A successful placement owns a distinct visual clock/domain, even for duplicate types.
+func _register_mana_piece(coords: Array[Vector2i], instance_id := 0) -> void:
+	if coords.is_empty(): return
+	var group := ManaPieceVisual.new("panel%d-piece%d" % [panel_index,_mana_next_group_id],coords,instance_id,ManaPieceVisual.phase_for_ordinal(_mana_next_group_id),mana_visual_clock)
+	_mana_next_group_id += 1
+	mana_visual_groups.append(group)
+
+func _sync_mana_piece_membership() -> void:
+	if not grid_manager: return
+	for group in mana_visual_groups:
+		for coord in group.cells:
+			var cell := grid_manager.get_slot(coord)
+			if cell and cell.slot:
+				cell.slot.set_meta("mana_visual_group", group)
+				grid_manager.slot_changed.emit(coord)

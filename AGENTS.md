@@ -51,6 +51,13 @@ EN:
 
 ## Padrão obrigatório de testes
 
+Testes automatizados validam comportamento, não aparência. Não comparar screenshots,
+pixels, paletas, fontes, dimensões de sprites ou parâmetros estéticos com uma arte
+de referência. Em UI, preservar testes de input real, conteúdo e identidade dos
+dados, feedback de estado, contagem/ordem de ativações, cancelamento, limpeza e
+conservação de estado. Capturas opcionais servem para revisão humana e não
+determinam aprovação/reprovação da suíte.
+
 - Toda mudança de comportamento deve incluir ou atualizar testes automatizados pertinentes. Correções de bugs exigem um teste de regressão que reproduza a falha antes da correção e passe depois; registre quando não for possível reproduzir automaticamente.
 - Antes de implementar, identifique as mecânicas afetadas e seus pontos de interação. Cubra o caminho válido, rejeição/cancelamento e preservação de estado; inclua efeitos colaterais em sistemas relacionados.
 - Em UI, exercite entradas reais do Godot na cena de produção e confirme o resultado nos controles visuais. Validar somente métodos, parâmetros ou movimentação do nó não comprova hover, highlights, tooltips, prioridade de input ou limpeza após drag/drop. Mudanças visuais também precisam de inspeção de captura renderizada.

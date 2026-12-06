@@ -155,15 +155,7 @@ extends Resource
 # =============================================================================
 
 @export_group("Element Colors")
-@export var element_colors: Dictionary = {
-	GameEnums.Element.FIRE: Color(0.9, 0.3, 0.1),
-	GameEnums.Element.WATER: Color(0.2, 0.6, 1.0),
-	GameEnums.Element.EARTH: Color(0.6, 0.4, 0.2),
-	GameEnums.Element.AIR: Color(0.7, 0.9, 1.0),
-	GameEnums.Element.SPIRIT: Color(0.8, 0.6, 1.0),
-}
+@export var element_colors: Dictionary = ElementVisuals.PALETTE.duplicate()
 
 func get_element_color(element: int) -> Color:
-	if element_colors.has(element):
-		return element_colors[element]
-	return Color.WHITE
+	return ElementVisuals.color_for(element, element_colors)

@@ -6,6 +6,11 @@ extends Object
 ## are defined here to avoid duplication and ensure consistency.
 
 
+const MANA_RESIDUE := "Resíduo mânico"
+const MANA_ANOMALY := "Anomalia mânica"
+const RESIDUE_LABEL := "[mana_residue_fx][color=#66B3FF]Resíduo\u00A0mânico[/color][/mana_residue_fx]"
+const ANOMALY_LABEL := "[mana_anomaly_fx][color=#EAF2FF]Anomalia\u00A0mânica[/color][/mana_anomaly_fx]"
+
 # --- Rarities ---
 
 static func get_rarity_name(rarity: GameEnums.Rarity) -> String:
@@ -100,15 +105,15 @@ static func get_residue_info(residue_id: String) -> Dictionary:
 	match residue_id:
 		"mana_residue":
 			return {
-				"name": "Mana Residue",
-				"name_bbcode": "[mana_residue_fx][color=#66B3FF]Mana Residue[/color][/mana_residue_fx]",
+				"name": MANA_RESIDUE,
+				"name_bbcode": RESIDUE_LABEL,
 				"description": "Ao ser lido, desaparece e dá 1 de mana.",
 				"color": "#66B3FF"
 			}
 		"mana_anomaly":
 			return {
-				"name": "Mana Anomaly",
-				"name_bbcode": "[mana_anomaly_fx][color=#EAF2FF]Mana Anomaly[/color][/mana_anomaly_fx]",
+				"name": MANA_ANOMALY,
+				"name_bbcode": ANOMALY_LABEL,
 				"description": "Ao ser lido, desaparece.\nSe lido sozinho, -2 de mana.\nCom uma runa, destrói a runa após ativação.",
 				"color": "#E61A99"
 			}

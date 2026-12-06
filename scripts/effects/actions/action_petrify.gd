@@ -16,8 +16,15 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			slot.slot.petrify()
 
 
+func applies_to_cell() -> bool:
+	return true
+
+
 func get_description() -> String:
-	return "Petrify target slots"
+	return "Petrifica as casas selecionadas"
+
+func get_preview_description(_ctx: EffectContext, selector: EffectSelector, _effect_index: int) -> String:
+	return "Petrifica esta casa" if selector is SelectorSelf else get_description()
 
 
 func get_keywords() -> Array[StringName]:

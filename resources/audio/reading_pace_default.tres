@@ -4,4 +4,4 @@
 
 [resource]
 script = ExtResource("1")
-speed_curve_param = 0.01
+speed_curve_param = 0.06

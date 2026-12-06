@@ -11,6 +11,7 @@ const SAVE_PATH = "user://statistics.json"
 # =============================================================================
 
 var battle: Dictionary = {}
+var _round_summary: Dictionary = {}
 
 # Previous round per-rune data (snapshotted before reset)
 var _previous_round_score_by_rune: Dictionary = {}
@@ -118,9 +119,16 @@ func _notification(what: int) -> void:
 
 func _on_battle_started(_panel_count: int) -> void:
 	_reset_battle_stats()
+	_round_summary.clear()
+	var bus = get_node_or_null("/root/EventBus")
+	if bus and bus.round_ledger:
+		bus.round_ledger.summary.round_number = run.get("rounds_played", 0) + 1
 
 
 func _on_battle_ended(total_score: int, target_score: int, victory: bool) -> void:
+	var bus = get_node_or_null("/root/EventBus")
+	if bus and bus.round_ledger:
+		_round_summary = bus.round_ledger.snapshot() if bus.round_ledger.summary.complete else {}
 	battle["ended_at"] = Time.get_ticks_msec()
 	battle["duration_msec"] = battle["ended_at"] - battle["started_at"]
 	battle["total_score"] = total_score
@@ -243,6 +251,7 @@ func _on_economy_transaction(event: EconomyEvent) -> void:
 
 ## Call when starting a new run/game
 func start_new_run() -> void:
+	_round_summary.clear()
 	# Finalize previous run if any
 	if run["rounds_played"] > 0:
 		_finalize_run(false)
@@ -278,6 +287,21 @@ func _finalize_run(victory: bool) -> void:
 ## Get full battle stats dictionary (for UI display)
 func get_battle_stats() -> Dictionary:
 	return battle
+
+
+## GameManager supplies the actual resolution branch before showing its popup.
+## Freeze once: re-opening after Continue must not use the newly paid balance.
+func set_round_reward_preview(victory_bonus: int, interest: int) -> void:
+	if not _round_summary.get("complete", false) or _round_summary.has("mana_round_net"):
+		return
+	_round_summary["mana_victory_bonus"] = victory_bonus
+	_round_summary["mana_interest"] = interest
+	_round_summary["mana_round_net"] = _round_summary.get("mana_net", 0) + victory_bonus + interest
+
+
+## Frozen completed-round data; callers can sort/format without mutating the ledger.
+func get_round_summary() -> Dictionary:
+	return _round_summary.duplicate(true) if _round_summary.get("complete", false) else {}
 
 
 ## Get full run stats dictionary (for UI display)

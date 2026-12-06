@@ -30,6 +30,14 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		ctx.source_rune.last_effect_success = transformed_count > 0
 
 
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return slot.slot != null and slot.slot.has_specific_residue(from_residue_id)
+
+
+func applies_to_cell() -> bool:
+	return true
+
+
 func get_description() -> String:
 	var from_name = _format_residue_name(from_residue_id, false)
 	var to_name = _format_residue_name(to_residue_id, false)

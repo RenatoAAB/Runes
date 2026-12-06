@@ -14,6 +14,7 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 		return
 	var current_mult = slot.rune.stat_modifiers.get("score_multiplier", 1.0)
 	slot.rune.stat_modifiers["score_multiplier"] = current_mult * 3.0
+	ModifierActivationEvents.emit_result(context, slot, "slot_purifier")
 	context.grid.slot_processor.set_slot_data(slot, "purifier_mult", current_mult)
 
 func get_description() -> String:

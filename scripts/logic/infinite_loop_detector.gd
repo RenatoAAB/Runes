@@ -8,14 +8,14 @@ extends RefCounted
 ## Única constante de design: quantas repetições do ciclo confirmam um loop real.
 ## Valores menores = detecção mais rápida, mas risco de falso positivo.
 ## Valores maiores = mais seguro, mas o loop roda mais tempo antes de ser interrompido.
-## 10 garante confiança alta: um ciclo A→B→C precisa repetir 10 vezes (30 ativações).
-const MIN_REPETITIONS: int = 10
+## A volta inicial já conta: A→B→C rompe no 60º acionamento do padrão.
+const MIN_REPETITIONS: int = 20
 
 ## Derivados do grid — calculados em _init():
 ## O maior ciclo possível é o painel inteiro (5×5 = 25 runas).
 ## O buffer precisa caber MIN_REPETITIONS ciclos completos para detecção.
 var max_cycle_length: int = 25
-var buffer_size: int = 250
+var buffer_size: int
 
 ## Buffer circular de ativações: [{rune_id, slot_position, remaining_activations}]
 var activation_buffer: Array[Dictionary] = []
@@ -27,7 +27,32 @@ var detected_loops: Array[Dictionary] = []
 func _init() -> void:
 	# GridManager.GRID_SIZE is 5, so max_cycle_length = 25
 	max_cycle_length = 5 * 5  # Hardcoded to avoid dependency on GridManager class
-	buffer_size = max_cycle_length * MIN_REPETITIONS  # 250
+	buffer_size = max_cycle_length * MIN_REPETITIONS
+
+
+## Count complete, stable repeats at the end of the same chronological buffer.
+## This visual estimate never records a confirmed loop or changes the breaker.
+func heat_candidate() -> Dictionary:
+	var count := activation_buffer.size()
+	for period in range(2, mini(max_cycle_length, count >> 1) + 1):
+		var matched := period
+		while matched < mini(count, period * MIN_REPETITIONS):
+			var early := activation_buffer[count - 1 - matched]
+			var late := activation_buffer[count - 1 - matched + period]
+			if early.rune_id != late.rune_id or early.slot_position != late.slot_position:
+				break
+			if late.remaining_activations < early.remaining_activations:
+				break
+			matched += 1
+		var repeats := floori(float(matched) / period)
+		if repeats >= 2:
+			var cells: Array[Vector2i] = []
+			for index in range(count - period, count):
+				var cell: Vector2i = activation_buffer[index].slot_position
+				if not cells.has(cell):
+					cells.append(cell)
+			return {"cells": cells, "repeats": repeats}
+	return {}
 
 
 ## Records an activation in the buffer.
@@ -91,7 +116,7 @@ func _check_cycle_length(k: int, required_size: int) -> Dictionary:
 		var rep_start := start_idx + rep * k
 		for i in range(k):
 			var entry := activation_buffer[rep_start + i]
-			if entry["rune_id"] != base_pattern[i]:
+			if entry["rune_id"] != base_pattern[i] or entry["slot_position"] != activation_buffer[start_idx+i]["slot_position"]:
 				# Pattern doesn't match at this repetition
 				return {}
 	

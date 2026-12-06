@@ -49,6 +49,9 @@ signal rune_destroyed(slot: GridSlot, rune: RuneInstance)
 ## Emitted when a rune is created during battle
 signal rune_created(slot: GridSlot, rune: RuneInstance)
 
+## Emitted only when a modifier actually applies its benefit.
+signal modifier_effect_applied(slot: GridSlot, modifier_id: String, result: Dictionary)
+
 ## Emitted when a rune is activated (after all its effects execute)
 signal rune_activated(slot: GridSlot, rune: RuneInstance)
 
@@ -110,6 +113,9 @@ var battle_context: BattleContext = null
 ## Reference to GridManager (set during initialization or by battle)
 var grid_manager: GridManager = null
 
+## Observational per-copy record shared across every panel in this battle.
+var round_ledger: RoundResultLedger = null
+
 # =============================================================================
 # LIFECYCLE
 # =============================================================================
@@ -126,6 +132,8 @@ func set_battle_references(context: BattleContext, grid: GridManager) -> void:
 
 	battle_context = context
 	grid_manager = grid
+	if battle_context:
+		battle_context.round_ledger = round_ledger
 
 	if battle_context and not battle_context.rune_activation_started.is_connected(_relay_rune_activation_started):
 		battle_context.rune_activation_started.connect(_relay_rune_activation_started)
@@ -138,6 +146,9 @@ func _relay_rune_activation_started(slot: GridSlot, rune: RuneInstance, batch_id
 
 ## Call at the start of a new battle sequence
 func begin_battle(panel_count: int = 1) -> void:
+	round_ledger = RoundResultLedger.new()
+	if battle_context:
+		battle_context.round_ledger = round_ledger
 	current_battle_events.clear()
 	current_panel_slot_events.clear()
 	current_score = 0
@@ -165,6 +176,8 @@ func end_battle(target_score: int, final_score: int = -1, run_victory_score: int
 	if final_score >= 0:
 		current_score = final_score
 	var victory = current_score >= target_score or (run_victory_score > 0 and current_score >= run_victory_score)
+	if round_ledger:
+		round_ledger.finish(current_score, target_score, victory)
 	battle_ended.emit(current_score, target_score, victory)
 	print("[EventBus] Battle ended. Score: %d/%d - %s" % [
 		current_score, target_score, "Victory!" if victory else "Defeat"
@@ -244,6 +257,8 @@ func _handle_slot_read(event: SlotReadEvent) -> void:
 
 
 func _handle_panel_complete(event: PanelCompleteEvent) -> void:
+	if is_battle_active and round_ledger:
+		round_ledger.record_panel(event)
 	# Copy slot events to the panel event
 	event.slot_events = current_panel_slot_events.duplicate()
 	event.aggregate_from_slots()
@@ -260,6 +275,8 @@ func _handle_panel_complete(event: PanelCompleteEvent) -> void:
 
 
 func _handle_relic_activated(event: RelicActivatedEvent) -> void:
+	if is_battle_active and round_ledger:
+		round_ledger.record_relic(event)
 	relic_activated.emit(event)
 
 	# Debug output
@@ -277,6 +294,8 @@ func _handle_planning_action(event: PlanningEvent) -> void:
 
 
 func _handle_economy_transaction(event: EconomyEvent) -> void:
+	if is_battle_active and round_ledger:
+		round_ledger.record_economy(event)
 	# Update money tracking
 	current_money = event.balance_after
 	
@@ -483,3 +502,30 @@ func process_round_start_effects() -> void:
 			if effect.trigger == GameEnums.EffectTrigger.ON_ROUND_START:
 				var ctx = EffectContext.new(rune, slot, battle_context)
 				effect.execute(ctx)
+
+
+var _modifier_presenters: Array[WeakRef] = []
+func register_modifier_presenter(presenter: Node) -> void:
+	_modifier_presenters.append(weakref(presenter))
+
+func capture_modifier_presentations(grid: GridManager) -> Array[Dictionary]:
+	var captured: Array[Dictionary] = []
+	for index in range(_modifier_presenters.size()-1,-1,-1):
+		var presenter = _modifier_presenters[index].get_ref()
+		if not is_instance_valid(presenter) or presenter.is_queued_for_deletion():
+			_modifier_presenters.remove_at(index);continue
+		if grid and presenter.bound_slot in grid.grid and presenter.is_pending():
+			captured.append({"presenter":weakref(presenter),"epoch":presenter.epoch})
+	return captured
+
+func modifier_presentations_pending(captured: Array[Dictionary]) -> bool:
+	for entry in captured:
+		var presenter = entry.presenter.get_ref()
+		if is_instance_valid(presenter) and presenter.epoch==entry.epoch and presenter.is_pending():return true
+	return false
+
+func cancel_modifier_presentations(captured: Array[Dictionary]) -> void:
+	for entry in captured:
+		var presenter = entry.presenter.get_ref()
+		if is_instance_valid(presenter) and presenter.epoch==entry.epoch:presenter.cancel()
+

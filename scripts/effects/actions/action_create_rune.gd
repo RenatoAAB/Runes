@@ -26,6 +26,9 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		if activation_bonus != 0:
 			var mult = _get_enhancer_multiplier(slot)
 			var final_bonus = activation_bonus * mult
+			if ctx.battle.round_ledger and ctx.battle.round_ledger.active:
+				# Capture this new copy before its initial buff becomes its baseline.
+				ctx.battle.round_ledger.prepare_created_rune_bonus(instance, slot, mult != 1)
 			instance.permanent_buffs["activation_bonus"] = instance.permanent_buffs.get("activation_bonus", 0) + final_bonus
 
 		slot.set_rune(instance)
@@ -35,6 +38,10 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			ctx.battle.event_bus.notify_rune_created(slot, instance)
 		else:
 			ctx.battle.on_rune_created(slot, instance)
+
+
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return not slot.is_void() and slot.is_empty()
 
 
 func get_description() -> String:

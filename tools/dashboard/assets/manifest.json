@@ -3,109 +3,109 @@
 		"description": "×1.05 para cada condição bem sucedida no painel.",
 		"name": "O Alquimista",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_alchemist.png"
 	},
 	"relic:relic_anomalous": {
 		"description": "×1.1 para cada anomalia de mana criada nessa rodada.",
 		"name": "O Anômalo",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_anomalous.png"
 	},
 	"relic:relic_boulder": {
 		"description": "×1.05 para cada ativação de terra da rodada.",
 		"name": "O Rochedo",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_boulder.png"
 	},
 	"relic:relic_bulwark": {
 		"description": "×2 se a maior formação rochosa tem mais de 12 runas.",
 		"name": "O Baluarte",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_bulwark.png"
 	},
 	"relic:relic_child": {
 		"description": "×1.1 por cada formação rochosa no painel.",
 		"name": "A Criança",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_child.png"
 	},
 	"relic:relic_clown": {
 		"description": "×1.1 para cada slot com resíduo rúnico no final do round.",
 		"name": "O Palhaço",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_clown.png"
 	},
 	"relic:relic_collector": {
 		"description": "×1.1 para cada runa de raridade rara ou superior presente no painel.",
 		"name": "O Colecionador",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_collector.png"
 	},
 	"relic:relic_conductor": {
 		"description": "×1.1 para cada runa que foi ativada simultaneamente.",
 		"name": "O Condutor",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_conductor.png"
 	},
 	"relic:relic_creator": {
 		"description": "×1.2 para cada runa criada nesta rodada.",
 		"name": "O Criador",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_creator.png"
 	},
 	"relic:relic_destroyer": {
 		"description": "×1.2 para cada runa destruída nesta rodada.",
 		"name": "O Destruidor",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_destroyer.png"
 	},
 	"relic:relic_engineer": {
 		"description": "×1.1 para cada tipo de slot diferente no painel.",
 		"name": "O Engenheiro",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_engineer.png"
 	},
 	"relic:relic_ether": {
 		"description": "×1.05 para cada ativação de espírito da rodada.",
 		"name": "O Éter",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_ether.png"
 	},
 	"relic:relic_inferno": {
 		"description": "×1.05 para cada ativação de fogo da rodada.",
 		"name": "O Inferno",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_inferno.png"
 	},
 	"relic:relic_ocean": {
 		"description": "×1.05 para cada ativação de água da rodada.",
 		"name": "O Oceano",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_ocean.png"
 	},
 	"relic:relic_return": {
 		"description": "×2 por cada loop infinito criado.",
 		"name": "O Retorno",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_return.png"
 	},
 	"relic:relic_sky": {
 		"description": "×1.05 para cada ativação de ar da rodada.",
 		"name": "O Céu",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_sky.png"
 	},
 	"relic:relic_squire": {
 		"description": "×1.1 para cada ativação restante no painel.",
 		"name": "O Escudeiro",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_squire.png"
 	},
 	"relic:relic_void": {
 		"description": "×1.1 para cada slot vazio no painel.",
 		"name": "O Nada",
 		"rarity": "RARE",
-		"sprite": ""
+		"sprite": "relic/relic_void.png"
 	},
 	"rune:acido": {
 		"description": "Destrua a runa anterior. Se bem sucedido, +5 ativacoes para a proxima runa.",
@@ -824,85 +824,85 @@
 		"description": "Esse slot recebe uma cópia do buff de score permanente que uma runa em cima dele recebeu e o armazena permanentemente. Qualquer runa em cima dele recebe esse adicional ao ser ativada.",
 		"name": "Accumulator",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_accumulator.png"
 	},
 	"slot_modifier:slot_catalyzer": {
 		"description": "Todas as ativações da runa são ativadas de uma vez, mas gasta apenas metade das ativações (arredonda pra cima).",
 		"name": "Catalyzer",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_catalyzer.png"
 	},
 	"slot_modifier:slot_charger": {
 		"description": "A runa aqui em cima tem +1 ativação.",
 		"name": "Charger",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_charger.png"
 	},
 	"slot_modifier:slot_condenser": {
 		"description": "Resíduos mânicos lidos/consumidos aqui nunca desaparecem (ele volta imediatamente).",
 		"name": "Condenser",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_condenser.png"
 	},
 	"slot_modifier:slot_conector": {
 		"description": "Quando uma runa é lida aqui, ativa todas as outras runas que estão em conectores.",
 		"name": "Conector",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_conector.png"
 	},
 	"slot_modifier:slot_dispenser": {
 		"description": "Se esse espaço estiver vazio, crie uma runa aleatória aqui no final do round.",
 		"name": "Dispenser",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_dispenser.png"
 	},
 	"slot_modifier:slot_enhancer": {
 		"description": "A runa aqui ganha qualquer buff x2.",
 		"name": "Enhancer",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_enhancer.png"
 	},
 	"slot_modifier:slot_igniter": {
 		"description": "Se é uma runa de fogo, a runa aqui recebe x3 no score.",
 		"name": "Igniter",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_igniter.png"
 	},
 	"slot_modifier:slot_pressurizer": {
 		"description": "Runas de ar aqui têm seu efeito ativado 2x, mas consomem apenas 1 ativação por leitura.",
 		"name": "Pressurizer",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_pressurizer.png"
 	},
 	"slot_modifier:slot_purifier": {
 		"description": "Se lida com uma anomalia de mana, consome-a e a runa recebe x3 no score.",
 		"name": "Purifier",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_purifier.png"
 	},
 	"slot_modifier:slot_refractor": {
 		"description": "Todas as condições são automaticamente válidas aqui.",
 		"name": "Refractor",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_refractor.png"
 	},
 	"slot_modifier:slot_resonator": {
 		"description": "Se a runa aqui for ativada simultaneamente com outra, recebe x3 no score.",
 		"name": "Resonator",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_resonator.png"
 	},
 	"slot_modifier:slot_stabilizer": {
 		"description": "Se a runa aqui faz parte de uma formação rochosa, ela recebe x2 no score.",
 		"name": "Stabilizer",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_stabilizer.png"
 	},
 	"slot_modifier:slot_transmuter": {
 		"description": "A runa aqui ganha permanentemente um elemento da runa anterior.",
 		"name": "Transmuter",
 		"rarity": "COMMON",
-		"sprite": ""
+		"sprite": "slot_modifier/slot_transmuter.png"
 	},
 	"slot_piece:piece_domino_gold": {
 		"description": "Two slots with a golden multiplier enchantment.",

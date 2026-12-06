@@ -7,6 +7,40 @@ extends TextureRect
 var rune_instance: RuneInstance
 var disabled_material: ShaderMaterial
 
+## Reader focus affects drawn vertices only, never the input rectangle.
+var read_focus_active := false
+var read_focus_lift := false
+var read_focus_elapsed := 0.0
+var loop_heat := 0.0
+var _read_focus_reader: Reader
+var _read_focus_generation := -1
+var _read_focus_material: ShaderMaterial
+
+func set_read_focus(active: bool, source: Reader = null, lift: bool = false) -> void:
+	read_focus_active = active
+	_read_focus_reader = source
+	_read_focus_generation = source._sequence_generation if source else -1
+	read_focus_lift = lift
+	read_focus_elapsed = 0.0
+	if active and not _read_focus_material:
+		_read_focus_material = ShaderMaterial.new()
+		_read_focus_material.shader = preload("res://resources/shaders/rune_read_focus.gdshader")
+	_update_read_material()
+
+func _update_read_material() -> void:
+	if loop_heat > 0.0 and not _read_focus_material:
+		_read_focus_material = ShaderMaterial.new()
+		_read_focus_material.shader = preload("res://resources/shaders/rune_read_focus.gdshader")
+	if read_focus_active or loop_heat > 0.0:
+		_read_focus_material.set_shader_parameter("loop_heat", loop_heat)
+		_read_focus_material.set_shader_parameter("outline", read_focus_active)
+		_read_focus_material.set_shader_parameter("focus_time", read_focus_elapsed)
+		_read_focus_material.set_shader_parameter("lift_pixels", 2.0 if read_focus_active and read_focus_lift else 0.0)
+		_read_focus_material.set_shader_parameter("spent", not rune_instance.can_activate())
+		material = _read_focus_material
+	else:
+		material = null if rune_instance.can_activate() else disabled_material
+
 # Keep the node in its source slot so drop/sale handlers retain their origin.
 # Top-level drawing lifts the actual rune out of container layout and clipping.
 var _dragging := false
@@ -34,15 +68,20 @@ func setup(rune: RuneInstance) -> void:
 	disabled_material = ShaderMaterial.new()
 	disabled_material.shader = load("res://resources/shaders/disabled_rune.gdshader")
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if rune_instance:
-		if rune_instance.can_activate():
-			material = null
-		else:
-			material = disabled_material
+		if read_focus_active:
+			if not is_instance_valid(_read_focus_reader) or not _read_focus_reader.is_running or _read_focus_reader._sequence_generation != _read_focus_generation:
+				set_read_focus(false)
+			else:
+				read_focus_elapsed += delta
+		_update_read_material()
 
 func _on_mouse_entered() -> void:
 	if get_viewport().gui_is_dragging():
+		return
+	var board_cell := get_parent() as SlotUI
+	if board_cell and not board_cell.accepts_planning_hover():
 		return
 	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
 	var highlighter = get_tree().get_first_node_in_group("grid_highlighter")
@@ -59,7 +98,7 @@ func _on_mouse_entered() -> void:
 	if tooltip_manager and tooltip_manager.has_method("show_tooltip"):
 		var context: BattleContext = null
 		var slot: GridSlot = null
-		var can_evaluate = not is_in_inventory
+		var can_evaluate := board_cell != null and board_cell.slot_context == SlotUI.SlotContext.PANEL
 		
 		if can_evaluate and highlighter and highlighter.grid_manager:
 			context = BattleContext.new(highlighter.grid_manager)
@@ -68,8 +107,10 @@ func _on_mouse_entered() -> void:
 		
 		var ctx = EffectContext.new(rune_instance, slot, context)
 		ctx.can_evaluate = can_evaluate
-		var info = TooltipBuilder.build_rune_tooltip(rune_instance, ctx, can_evaluate, shop_price_text)
-		tooltip_manager.set_rune_tooltip(info, is_in_inventory)
+		var header := TooltipBuilder.build_rune_header(rune_instance, shop_price_text)
+		var pages := TooltipBuilder.build_rune_effect_pages(rune_instance, ctx, can_evaluate)
+		var info := TooltipBuilder.build_rune_tooltip(rune_instance, ctx, can_evaluate, shop_price_text, pages)
+		tooltip_manager.show_rune_card(info, can_evaluate or is_in_inventory, is_in_inventory, self, header, pages)
 		
 		# Secondary tooltip: previous round stats
 		var stats_text = TooltipBuilder.build_rune_stats_tooltip(rune_instance)
@@ -86,7 +127,7 @@ func _on_mouse_entered() -> void:
 func _on_mouse_exited() -> void:
 	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
 	if tooltip_manager:
-		tooltip_manager.clear_rune_tooltip()
+		tooltip_manager.clear_rune_tooltip(self)
 		
 	var highlighter = get_tree().get_first_node_in_group("grid_highlighter")
 	if highlighter and not _dragging and not get_viewport().gui_is_dragging():

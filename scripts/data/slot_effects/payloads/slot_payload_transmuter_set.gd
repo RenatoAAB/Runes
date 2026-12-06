@@ -18,6 +18,7 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 		return
 	var picked = candidates[randi_range(0, candidates.size() - 1)]
 	slot.rune.add_permanent_element(picked)
+	ModifierActivationEvents.emit_result(context, slot, "slot_transmuter", {"rune":slot.rune,"element":picked})
 
 func get_description() -> String:
 	return "Permanently gains one element from the previously activated rune"

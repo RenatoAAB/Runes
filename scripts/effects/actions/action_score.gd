@@ -73,7 +73,7 @@ func _count_counter_units(ctx: EffectContext, targets: Array[GridSlot]) -> int:
 func get_description() -> String:
 	if not value:
 		return ""
-	var perm_str = " permanent" if is_permanent else ""
+	var unit := "pontos permanentes" if is_permanent else "pontos"
 	var base_str = value.get_base_str()
 	var per_str = value.get_per_str()
 	var mult_str = " (×%.1f)" % value.final_multiplier if value.final_multiplier != 1.0 else ""
@@ -85,12 +85,12 @@ func get_description() -> String:
 				continue
 			var prefix = "+" if vp.per_value > 0 else ""
 			var val_str := "%s%d" % [prefix, int(vp.per_value)] if vp.per_value == int(vp.per_value) else "%s%.1f" % [prefix, vp.per_value]
-			parts.append("%s%s Score per %s" % [val_str, perm_str, vp.get_description()])
+			parts.append("%s %s por %s" % [val_str, unit, vp.get_description()])
 		return " ".join(parts) + mult_str
 	elif per_str.is_empty():
-		return "%s%s Score%s" % [base_str, perm_str, mult_str]
+		return "%s %s%s" % [base_str, unit, mult_str]
 	else:
-		return "%s%s Score %s%s" % [base_str, perm_str, per_str, mult_str]
+		return "%s %s %s%s" % [base_str, unit, per_str, mult_str]
 
 
 func get_description_with_context(ctx: EffectContext) -> String:
@@ -113,13 +113,13 @@ func get_description_with_context(ctx: EffectContext) -> String:
 			var per_prefix = "+" if adjusted_per > 0 else ""
 			var per_str := "%s%d" % [per_prefix, int(adjusted_per)] if adjusted_per == int(adjusted_per) else "%s%.1f" % [per_prefix, adjusted_per]
 			var total_prefix = "+" if display_value > 0 else ""
-			return "[color=yellow]%s[/color] Score per %s (total: %s%d)" % [per_str, vp.get_description(), total_prefix, display_value]
+			return "[color=yellow]%s[/color] pontos por %s (total %s%d)" % [per_str, vp.get_description(), total_prefix, display_value]
 
 	var has_external_buff = (display_value != resolved)
 	if has_external_buff:
 		# External buffs modified the value — highlight in yellow
 		var prefix = "+" if display_value > 0 else ""
-		return "[color=yellow]%s%d[/color] Score" % [prefix, display_value]
+		return "[color=yellow]%s%d[/color] pontos" % [prefix, display_value]
 	return get_description()
 
 
@@ -144,6 +144,30 @@ func _get_total_score_multiplier(rune: RuneInstance) -> float:
 	if not rune:
 		return 1.0
 	return rune.stat_modifiers.get("score_multiplier", 1.0) * rune.permanent_buffs.get("score_multiplier", 1.0)
+
+
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return apply_mode == ApplyMode.SOURCE or not slot.is_empty()
+
+
+func get_preview_amount(ctx: EffectContext, targets: Array[GridSlot]) -> String:
+	if not value:
+		return ""
+	if not ctx:
+		return "%+d" % value.resolve_int(null) if value.per.is_empty() else ""
+	if targets.is_empty():
+		return ""
+	var base_amount := value.resolve_int(ctx, targets)
+	var recipients: Array[GridSlot] = []
+	if apply_mode == ApplyMode.SOURCE:
+		recipients.append(ctx.source_slot)
+	else:
+		recipients = targets
+	var amounts: Array[int] = []
+	for slot in recipients:
+		if slot.rune:
+			amounts.append(base_amount * _get_enhancer_multiplier(slot) if is_permanent else _resolve_temporary_score(base_amount, slot.rune, ctx, targets))
+	return _format_preview_range(amounts)
 
 
 func get_value_source_slots(ctx: EffectContext) -> Array[GridSlot]:

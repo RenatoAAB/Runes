@@ -30,8 +30,19 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		ctx.battle.grid.slot_changed.emit(slot.grid_position)
 
 
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return not slot.is_empty()
+
+
+func has_random_preview_targets(count: int) -> bool:
+	return max_targets > 0 and count > max_targets
+
+
 func get_description() -> String:
-	return "Destroys target runes"
+	return "Destrói as runas selecionadas" if max_targets <= 0 else "Destrói até %d ao acaso" % max_targets
+
+func get_preview_description(_ctx: EffectContext, selector: EffectSelector, _effect_index: int) -> String:
+	return "A própria runa se desfaz" if selector is SelectorSelf else get_description()
 
 
 func get_keywords() -> Array[StringName]:

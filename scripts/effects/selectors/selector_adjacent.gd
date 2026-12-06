@@ -31,11 +31,11 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 
 
 func get_description() -> String:
-	var desc = "Adjacent"
+	var desc = "Casas vizinhas"
 	if include_diagonals:
-		desc += " (incl. diag)"
+		desc += " e diagonais"
 	if include_self:
-		desc += " + Self"
+		desc += " e a própria casa"
 	if filter:
 		var f_desc = filter.get_description()
 		if not f_desc.is_empty():

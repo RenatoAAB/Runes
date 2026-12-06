@@ -44,7 +44,7 @@ var elemental_weights: Dictionary = {
 	GameEnums.Element.SPIRIT: 0.20
 }
 var overclock_purchased_this_round: bool = false
-## A sealed altar preserves its offer, including an empty altar after purchase.
+## A sealed altar preserves its offer until it is purchased or manually released.
 var relic_sealed: bool = false
 
 # --- Scroll (Pergaminho) State ---
@@ -721,7 +721,7 @@ func buy_overclock() -> bool:
 	return true
 
 
-## Price of the next altar action. Buying a relic does not release its seal.
+## Price of a manual altar action. Purchasing a relic releases its seal for free.
 func get_relic_seal_cost() -> int:
 	return ShopConfig.RELIC_UNSEAL_COST if relic_sealed else ShopConfig.RELIC_SEAL_COST
 
@@ -875,6 +875,8 @@ func buy_relic(index: int) -> RelicInstance:
 	
 	# Remove from shop
 	available_relics.remove_at(index)
+	# Release only after a successful purchase; restock on the next round refresh.
+	relic_sealed = false
 	
 	# Create instance
 	var relic_instance = RelicInstance.new(relic_data)

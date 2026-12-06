@@ -18,13 +18,14 @@ func get_preview_links(ctx: EffectContext, source_slots: Array[GridSlot]) -> Arr
 	if not ctx or not destination_selector:
 		return links
 
+	# A destination selector is relative to the activating rune for every source.
+	var candidates := destination_selector.get_preview(ctx)
+	var show_alternatives := target_mode == TargetMode.RANDOM or destination_selector.has_random_selection()
 	for source_slot in source_slots:
 		if not source_slot or source_slot.is_void() or source_slot.is_empty():
 			continue
 
 		# For preview, bypass allow_swap so the intended destination is always shown.
-		# Destination is relative to the activating rune (ctx), not the rune being moved.
-		var candidates := destination_selector.select(ctx)
 		for slot in candidates:
 			if not slot or slot.is_void() or slot == source_slot:
 				continue
@@ -32,7 +33,8 @@ func get_preview_links(ctx: EffectContext, source_slots: Array[GridSlot]) -> Arr
 				"source": source_slot.grid_position,
 				"destination": slot.grid_position,
 			})
-			break
+			if not show_alternatives:
+				break
 
 	return links
 

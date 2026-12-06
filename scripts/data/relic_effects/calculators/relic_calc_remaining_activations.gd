@@ -16,3 +16,7 @@ func calculate_multiplier(stats: BattleRoundStatistics) -> float:
 
 func get_description() -> String:
 	return "×%.1f por cada ativação restante no painel." % per_activation_multiplier
+
+
+func get_activation_count(stats: BattleRoundStatistics) -> int:
+	return maxi(0, stats.remaining_activations_total)

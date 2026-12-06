@@ -161,22 +161,54 @@ function displayName(key) {
 
 /* ---------------- data access ---------------- */
 
-async function fetchAll(table, orderCol) {
-  const url = localStorage.getItem(LS.url) || "";
-  const key = localStorage.getItem(LS.key) || "";
+function connectionConfig(rawUrl, rawKey) {
+  const url = (rawUrl || "").trim().replace(/\/$/, "");
+  const key = (rawKey || "").trim();
+  if (!url || !key) throw new Error("Preencha a URL do Supabase e a chave pública em ⚙.");
+  let parsed;
+  try { parsed = new URL(url); } catch (_) { throw new Error("URL do Supabase inválida."); }
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password
+      || parsed.search || parsed.hash || parsed.pathname !== "/") {
+    throw new Error("Use a URL do projeto Supabase, sem caminhos, parâmetros ou credenciais.");
+  }
+  const headers = { apikey: key };
+  if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) {
+    let payload;
+    try {
+      const parts = key.split(".");
+      if (parts.length !== 3) throw new Error();
+      payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    } catch (_) {
+      throw new Error("Use uma chave anon ou publishable; chaves secretas não são aceitas.");
+    }
+    if (!payload || payload.role !== "anon") throw new Error("Use a chave anon pública, nunca service_role ou um token de usuário.");
+    headers.Authorization = "Bearer " + key;
+  }
+  return { url, key, headers };
+}
+
+function savedConnection() {
+  return connectionConfig(localStorage.getItem(LS.url), localStorage.getItem(LS.key));
+}
+
+async function fetchAll(table, orderCol, config = savedConnection()) {
   const page = 1000;
   let from = 0, out = [];
   for (;;) {
     // deterministic order (primary key) so Range pagination never skips/duplicates
-    const res = await fetch(`${url.replace(/\/$/, "")}/rest/v1/${table}?select=*&order=${orderCol}`, {
+    const res = await fetch(`${config.url}/rest/v1/${table}?select=*&order=${orderCol}`, {
       headers: {
-        apikey: key,
-        Authorization: "Bearer " + key,
+        ...config.headers,
         Range: `${from}-${from + page - 1}`,
         Prefer: "count=exact",
       },
+    }).catch(() => {
+      throw new Error("Não foi possível conectar ao Supabase. Confira a URL do projeto e a conexão de rede.");
     });
-    if (!res.ok) throw new Error(`${table}: HTTP ${res.status} ${await res.text()}`);
+    if (!res.ok) {
+      const detail = (await res.text()).split(config.key).join("[chave omitida]");
+      throw new Error(`${table}: HTTP ${res.status} ${detail}`);
+    }
     const chunk = await res.json();
     out = out.concat(chunk);
     if (chunk.length < page) return out;
@@ -187,9 +219,10 @@ async function fetchAll(table, orderCol) {
 async function refresh() {
   const status = document.getElementById("status");
   try {
+    const config = savedConnection();
     status.textContent = "carregando…";
     document.getElementById("content").style.opacity = 0.5;
-    const [runs, items] = await Promise.all([fetchAll("runs", "run_id"), fetchAll("run_items", "id")]);
+    const [runs, items] = await Promise.all([fetchAll("runs", "run_id", config), fetchAll("run_items", "id", config)]);
     state.runs = runs;
     state.items = items;
     try {
@@ -199,6 +232,7 @@ async function refresh() {
     render();
   } catch (err) {
     status.textContent = "erro: " + err.message;
+    document.getElementById("settings").hidden = false;
   } finally {
     document.getElementById("content").style.opacity = 1;
   }
@@ -815,7 +849,7 @@ function render() {
 
 /* ---------------- boot ---------------- */
 
-function boot() {
+async function boot() {
   // settings
   const settings = document.getElementById("settings");
   const urlInput = document.getElementById("cfg-url");
@@ -823,8 +857,14 @@ function boot() {
   urlInput.value = localStorage.getItem(LS.url) || "";
   keyInput.value = localStorage.getItem(LS.key) || "";
   document.getElementById("cfg-save").onclick = () => {
-    localStorage.setItem(LS.url, urlInput.value.trim());
-    localStorage.setItem(LS.key, keyInput.value.trim());
+    let config;
+    try { config = connectionConfig(urlInput.value, keyInput.value); }
+    catch (err) {
+      document.getElementById("status").textContent = "erro: " + err.message;
+      return;
+    }
+    localStorage.setItem(LS.url, config.url);
+    localStorage.setItem(LS.key, config.key);
     settings.hidden = true;
     refresh();
   };
@@ -879,12 +919,31 @@ function boot() {
     state.items = window.RUNES_TEST_DATA.items;
   } else {
     cachedAt = loadCache();
-    if (!localStorage.getItem(LS.url)) settings.hidden = false;
+    if (!localStorage.getItem(LS.url) || !localStorage.getItem(LS.key)) settings.hidden = false;
   }
   initFilters();
   render();
   if (cachedAt) {
     document.getElementById("status").textContent += ` · cache de ${cachedAt.toLocaleString("pt-BR")}`;
+  }
+  // serve.py exposes only the public game configuration on the loopback server.
+  // A regular static server (or file://) still supports manual configuration.
+  if (!window.RUNES_TEST_DATA && ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    try {
+      const res = await fetch("local-config.json", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        const config = connectionConfig(data.url, data.key);
+        localStorage.setItem(LS.url, config.url);
+        localStorage.setItem(LS.key, config.key);
+        urlInput.value = config.url;
+        keyInput.value = config.key;
+        settings.hidden = true;
+        await refresh();
+      }
+    } catch (_) {
+      // Optional local setup must not block snapshots or manual connections.
+    }
   }
 }
 

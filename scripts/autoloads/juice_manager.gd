@@ -10,6 +10,7 @@ var _score_juice: Node = null
 var _drag_drop_juice: Node = null
 var _level_target_juice: Node = null
 var _slot_juice: Node = null
+var _mana_activation: Node = null
 var _score_popup_juice: Node = null
 
 ## Overlay that hosts effects which must not be clipped by, tinted with, or freed
@@ -36,6 +37,7 @@ func _ready() -> void:
 	_score_juice = _create_child("res://scripts/ui/juice/score_juice.gd", "ScoreJuice")
 	_drag_drop_juice = _create_child("res://scripts/ui/juice/drag_drop_juice.gd", "DragDropJuice")
 	_level_target_juice = _create_child("res://scripts/ui/juice/level_target_juice.gd", "LevelTargetJuice")
+	_mana_activation = _create_child("res://scripts/ui/juice/rune_mana_activation.gd", "RuneManaActivation")
 	_slot_juice = _create_child("res://scripts/ui/juice/slot_juice.gd", "SlotJuice")
 	_score_popup_juice = _create_child("res://scripts/ui/juice/score_popup_juice.gd", "ScorePopupJuice")
 
@@ -76,6 +78,7 @@ func _connect_event_bus() -> void:
 		event_bus.rune_activation_started.connect(_on_rune_activation_started)
 	if event_bus.has_signal("rune_destroyed"):
 		event_bus.rune_destroyed.connect(_on_rune_destroyed)
+	event_bus.infinite_loop_detected.connect(_slot_juice.on_loop_resolved)
 	if event_bus.has_signal("rune_created"):
 		event_bus.rune_created.connect(_on_rune_created)
 
@@ -113,6 +116,8 @@ func register_level_labels(level_label: Label, target_label: Label) -> void:
 ## Register the grid UI slots dictionary for slot effects
 func register_grid_ui_slots(slots: Dictionary) -> void:
 	_grid_ui_slots = slots
+	if _mana_activation:
+		_mana_activation.setup(slots)
 	var layer := _ensure_fx_layer()
 	if _slot_juice:
 		_slot_juice.set_grid_ui_slots(slots)
@@ -177,8 +182,8 @@ func _on_drag_ended(success: bool) -> void:
 
 
 func _on_rune_activation_started(slot: GridSlot, rune: RuneInstance, batch_id: int) -> void:
-	if _slot_juice:
-		_slot_juice.on_rune_activated(slot, rune, batch_id)
+	if _mana_activation:
+		_mana_activation.on_activation(slot, rune, batch_id)
 
 
 func _on_rune_destroyed(slot: GridSlot, rune: RuneInstance) -> void:

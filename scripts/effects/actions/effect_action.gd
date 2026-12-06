@@ -1,6 +1,8 @@
 class_name EffectAction
 extends Resource
 
+var _modifier_observations: Array[Dictionary] = []
+
 ## Base class for the action performed by a GameEffect.
 ## Actions use ValueResolver for dynamic values and report value source slots for highlights.
 
@@ -23,6 +25,36 @@ func get_description_with_context(ctx: EffectContext) -> String:
 func get_description_colored(effect_index: int) -> String:
 	return get_description()
 
+## True when execution may choose only some of the preview candidates.
+func has_random_preview_targets(_count: int) -> bool:
+	return false
+
+
+## The recipient is the grid cell, independently of its occupant.
+func applies_to_cell() -> bool:
+	return false
+
+
+## Compact magnitude for the illustrated card, using the same inputs as gameplay.
+func get_preview_amount(_ctx: EffectContext, _targets: Array[GridSlot]) -> String:
+	return ""
+
+
+func _format_preview_range(amounts: Array[int]) -> String:
+	if amounts.is_empty():
+		return ""
+	var low: int = amounts.min()
+	var high: int = amounts.max()
+	return "%+d" % low if low == high else "%+d a %+d" % [low, high]
+
+
+func accepts_preview_target(_slot: GridSlot) -> bool:
+	return true
+
+## The selector is available to actions whose result depends on the receiving slots.
+func get_preview_description(ctx: EffectContext, _selector: EffectSelector, effect_index: int) -> String:
+	return get_description_with_context(ctx) if ctx else get_description_colored(effect_index)
+
 
 func get_value_source_slots(ctx: EffectContext) -> Array[GridSlot]:
 	return []
@@ -36,7 +68,18 @@ func get_keywords() -> Array[StringName]:
 func _get_enhancer_multiplier(target_slot: GridSlot) -> int:
 	if not target_slot or not target_slot.slot or not target_slot.slot.data:
 		return 1
-	return 2 if target_slot.slot.data.id == "slot_enhancer" else 1
+	var multiplier := 2 if target_slot.slot.data.id == "slot_enhancer" else 1
+	# The helper also serves previews: only an executing ledger scope may mark
+	# a candidate, and observe() requires an actual subsequent stat change.
+	var tree = Engine.get_main_loop() as SceneTree
+	var bus = tree.root.get_node_or_null("EventBus") if tree else null
+	if multiplier != 1 and bus and bus.round_ledger and target_slot.rune:
+		bus.round_ledger.mark_enhancer(target_slot)
+	if multiplier != 1 and not _modifier_observations.is_empty():
+		var scope: Dictionary = _modifier_observations.back()
+		if not scope.has(target_slot.get_instance_id()):
+			scope[target_slot.get_instance_id()] = {"slot":target_slot,"rune":target_slot.rune,"state":_modifier_buff_state(target_slot.rune)}
+	return multiplier
 
 
 ## Formats residue id into a user-facing name (optionally colorized with residue palette).
@@ -99,6 +142,7 @@ func _activate_with_slot_pipeline(ctx: EffectContext, slot: GridSlot) -> bool:
 	if battle.grid and battle.grid.residue_processor:
 		residue_snapshot = battle.grid.residue_processor.before_activation(slot, target_rune)
 
+	var actual := 0
 	for i in range(activation_cycles):
 		var is_pressurizer_bonus = pressurizer_double_effect and (i == 1)
 		slot.on_before_rune_read(battle)
@@ -106,9 +150,11 @@ func _activate_with_slot_pipeline(ctx: EffectContext, slot: GridSlot) -> bool:
 			# Bonus execution: duplicate effects while preserving activation cost.
 			var original_activations = target_rune.current_activations
 			target_rune.current_activations = max(target_rune.get_max_activations() - 1, 0)
+			if target_rune.can_activate(): actual += 1
 			target_rune.on_activate(battle, slot)
 			target_rune.current_activations = original_activations
 		else:
+			if target_rune.can_activate(): actual += 1
 			target_rune.on_activate(battle, slot)
 		slot.on_rune_activation(battle)
 
@@ -121,6 +167,39 @@ func _activate_with_slot_pipeline(ctx: EffectContext, slot: GridSlot) -> bool:
 	if should_preserve:
 		target_rune.current_activations = activations_before
 
+	if battle.round_ledger:
+		if pressurizer_double_effect and actual > 1:
+			battle.round_ledger.record_modifier(target_rune, slot, "effects", actual)
+		if should_preserve and actual > 0:
+			battle.round_ledger.record_modifier(target_rune, slot, "charges_preserved", actual)
+	if pressurizer_double_effect and actual > 1:
+		ModifierActivationEvents.emit_result(battle, slot, "slot_pressurizer")
 	battle.current_slot = previous_slot
 	battle.current_rune = previous_rune
 	return true
+
+
+func begin_modifier_observation() -> void:
+	_modifier_observations.append({})
+
+func end_modifier_observation(ctx: EffectContext) -> void:
+	var scope: Dictionary = _modifier_observations.pop_back()
+	for entry in scope.values():
+		var slot: GridSlot = entry.slot
+		var rune := slot.rune
+		if rune and (entry.rune==null or entry.rune==rune) and _modifier_buff_changed(entry.state,_modifier_buff_state(rune)):
+			ModifierActivationEvents.emit_result(ctx.battle,slot,"slot_enhancer",{"rune":rune})
+
+func _modifier_buff_changed(before: Dictionary, after: Dictionary) -> bool:
+	for duration in ["permanent","round"]:
+		var previous: Dictionary = before.get(duration,{})
+		var current: Dictionary = after.get(duration,{})
+		var attributes := previous.duplicate();attributes.merge(current)
+		for attribute in attributes:
+			var neutral := 1.0 if str(attribute).ends_with("multiplier") else 0.0
+			if not is_equal_approx(float(previous.get(attribute,neutral)),float(current.get(attribute,neutral))):return true
+	return false
+
+func _modifier_buff_state(rune: RuneInstance) -> Dictionary:
+	if not rune:return {}
+	return {"permanent":rune.permanent_buffs.duplicate(true),"round":rune.stat_modifiers.duplicate(true)}

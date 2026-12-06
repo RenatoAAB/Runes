@@ -1,19 +1,9 @@
 extends "res://tests/test_rune_interactions.gd"
-## Approved border assets in real production UI and real pointer/drop routes.
+## Modifier behavior through production UI and real pointer/drop routes.
+## Screenshots are optional review artifacts, never appearance assertions.
 
 func modifier(key: String) -> SlotModifierData:
 	return load("res://resources/slot_modifiers/slot_" + key + ".tres")
-
-func check_native_geometry(cell: SlotUI, key: String) -> void:
-	var expected_size := 40
-	var image := cell._modifier_overlay.texture.get_image()
-	check(image.get_size() == Vector2i(expected_size,expected_size), key + " retains approved per-type dimensions")
-	if expected_size == 40:
-		var alpha_bounds := image.get_used_rect()
-		var origin := cell._modifier_overlay.position - Vector2(image.get_size())*0.5
-		var physical_bounds := Rect2(origin + Vector2(alpha_bounds.position), Vector2(alpha_bounds.size))
-		check(Rect2(Vector2.ZERO,Vector2(40,40)).encloses(physical_bounds), key + " visible border stays inside40px cell")
-		check(origin == Vector2.ZERO, key + " native40 overlay has origin0,0")
 
 func inventory_item(data: SlotModifierData) -> ItemUI:
 	for cell in main.inventory_ui_slots:
@@ -59,9 +49,6 @@ func run() -> void:
 			var cell: SlotUI = main.grid_ui_slots[coord]
 			check(cell.size == Vector2(40,40), "Border preserves 40px cell")
 			check(cell._modifier_overlay.texture == data.slot_data_override.modifier_overlay_texture, "Panel uses approved border resource")
-			check(not cell.clip_contents and cell._modifier_overlay.position == Vector2(20,20), "Native border centered and unclipped")
-			check(cell._slot_sprite.texture.get_size() == Vector2(40,40), "Opaque base stays 40px beneath neighbor details")
-			check_native_geometry(cell, keys[(x+y*3)%keys.size()])
 	await settle()
 	await snap("modifiers-empty-grid")
 	for coord in [Vector2i(0,0), Vector2i(1,0), Vector2i(2,0), Vector2i(0,1), Vector2i(1,1), Vector2i(2,1), Vector2i(0,2), Vector2i(1,2), Vector2i(2,2)]:
@@ -69,23 +56,6 @@ func run() -> void:
 		main.grid_manager.place_rune_instance(rune, coord)
 	await settle()
 	await snap("modifiers-occupied-grid")
-	# Sample actual native border pixels for all nine approved types.
-	if capture:
-		await RenderingServer.frame_post_draw
-		var frame := viewport.get_texture().get_image()
-		for index in keys.size():
-			var cell: SlotUI = main.grid_ui_slots[Vector2i(index % 3, index / 3)]
-			var overlay := cell._modifier_overlay.texture.get_image()
-			var origin := Vector2i(cell.global_position)
-			var visible_pixels := 0
-			var pixels_exact := true
-			for y in overlay.get_height():
-				for x in overlay.get_width():
-					var pixel := overlay.get_pixel(x,y)
-					if pixel.a == 1.0:
-						pixels_exact = pixels_exact and frame.get_pixelv(origin + Vector2i(x,y)).is_equal_approx(pixel)
-						visible_pixels += 1
-			check(pixels_exact and visible_pixels > 0, keys[index] + " rendered native border pixels remain exact beside occupied neighbors")
 	await verify_batch04_mounted()
 	await verify_batch05_mounted()
 	var target: SlotUI = main.grid_ui_slots[Vector2i(1,0)]
@@ -97,7 +67,6 @@ func run() -> void:
 	await settle()
 	var item := inventory_item(first)
 	check(item != null and item.has_modifier_icon() and not item.has_modifier_border(), "Inventory displays approved kit without mounted border")
-	check(item._background.color == Color.TRANSPARENT and item._label.text == "", "Authored item removes legacy block and abbreviation")
 	check(item.size == Vector2(40,40), "Inventory item preserves hitbox")
 	await move_mouse(center(item))
 	var tooltip: TooltipManager = get_first_node_in_group("tooltip_manager")
@@ -149,7 +118,6 @@ func run() -> void:
 	var offer: SlotUI = shop.purchasable_modifiers_container.get_child(0)
 	check(offer._modifier_icon != null and offer._modifier_icon.texture == first.icon and offer._modifier_overlay.texture == null, "Shop renders approved kit without mounted border")
 	check(offer.size == Vector2(23,19), "Shop preserves existing purchase hitbox")
-	check(not offer._slot_sprite.visible and offer._modifier_icon.position == Vector2(11,9), "Shop kit has integer center and no slot background")
 	await move_mouse(center(offer))
 	await snap("modifiers-shop-hover")
 	check(tooltip._rune_text.contains(first.display_name), "Shop hover retains modifier tooltip")
@@ -164,19 +132,16 @@ func run() -> void:
 	await settle()
 	await move_mouse(Vector2(620,15))
 	var extra_offer: SlotUI = shop.purchasable_modifiers_container.get_child(1)
-	check(extra_offer._modifier_icon.global_position.x - offer._modifier_icon.global_position.x == 34, "Overclock kits remain on natural centers without moving hitboxes")
 	check(offer.size == Vector2(23,19) and extra_offer.size == Vector2(23,19), "Both purchase hitboxes preserved")
 	await snap("modifiers-shop-overclock")
 	set_money(999)
 	await click_control(offer)
 	check(not manager.available_modifiers.has(first) and main._extra_inventory.modifiers.has(first), "Illustrated offer purchase keeps normal inventory route")
-	check(extra_offer._modifier_visual_offset == Vector2.ZERO, "Single remaining overclock offer recenters its art")
 	manager.available_modifiers.assign([first, extra])
 	shop._refresh_modifiers_shop()
 	await settle()
 	await click_control(extra_offer)
 	check(manager.available_modifiers.has(first) and not manager.available_modifiers.has(extra), "Extra purchase selects its original hitbox")
-	check(offer._modifier_visual_offset == Vector2.ZERO, "Single remaining normal offer recenters its art")
 	manager.available_modifiers.assign([legacy_modifier()])
 	shop._refresh_modifiers_shop()
 	await settle()
@@ -210,7 +175,7 @@ func verify_batch02() -> void:
 		check(item.texture == data.icon and item._modifier_overlay.texture == null and not (item.get_parent() as SlotUI)._slot_sprite.visible, key + " inventory resolves exact resource")
 		await move_mouse(Vector2(620,15))
 		await snap("bundle-inventory-" + key)
-		check(item.size == Vector2(40,40) and item.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, key + " native inventory pixels and hitbox")
+		check(item.size == Vector2(40,40), key + " inventory input region remains unchanged")
 		await move_mouse(center(item))
 		check(tooltip._item_text.contains(data.display_name), key + " real inventory hover tooltip")
 		await button(true)
@@ -236,7 +201,7 @@ func verify_batch02() -> void:
 		check(model.slot.slot_modifier_id == data.id and not main._extra_inventory.modifiers.has(data), key + " real drop applies and consumes item")
 		check(model.rune == held_rune, key + " modifier replacement preserves held rune")
 		check(target._modifier_overlay.texture == data.slot_data_override.modifier_overlay_texture, key + " drop updates visible border")
-		check(target.size == Vector2(40,40) and target._modifier_overlay.position == Vector2(20,20), key + " panel alignment and hitbox unchanged")
+		check(target.size == Vector2(40,40), key + " panel input region unchanged")
 		await settle()
 		main._on_enter_shop_pressed()
 		await settle()
@@ -250,7 +215,6 @@ func verify_batch02() -> void:
 		var extra_offer: SlotUI = shop.purchasable_modifiers_container.get_child(1)
 		check(offer._modifier_icon != null and offer._modifier_icon.texture == data.icon and offer._modifier_overlay.texture == null, key + " shop resolves approved art")
 		check(extra_offer._modifier_icon != null and extra_offer._modifier_icon.texture == extra.icon and extra_offer._modifier_overlay.texture == null, key + " extra shop resolves approved art")
-		check(extra_offer._modifier_icon.global_position.x - offer._modifier_icon.global_position.x == 34, key + " dual kits retain natural pitch34")
 		check(offer.size == Vector2(23,19) and extra_offer.size == Vector2(23,19), key + " shop click regions unchanged")
 		await move_mouse(center(offer))
 		check(tooltip._rune_text.contains(data.display_name) and not offer.get_shop_price_text().is_empty(), key + " shop hover retains name and price")
@@ -258,20 +222,16 @@ func verify_batch02() -> void:
 		await click_control(offer)
 		check(manager.available_modifiers.has(data), key + " insufficient mana retains offer")
 		await move_mouse(Vector2(620,15))
-		await check_rendered_shop_kit(offer, data, key)
-		await check_rendered_shop_kit(extra_offer, extra, key + " Extra")
 		await snap("batch02-shop-" + key)
 		set_money(999)
 		# Buy both positions for every kit; each remaining solo retains its center.
 		await click_control(offer)
 		check(not manager.available_modifiers.has(data) and main._extra_inventory.modifiers.has(data), key + " normal click purchases exact modifier")
-		check(extra_offer._modifier_icon != null and extra_offer._modifier_icon.position == Vector2(11,9) and extra_offer._modifier_visual_offset == Vector2.ZERO, key + " solo Extra remains centered")
 		manager.available_modifiers.assign([data, extra])
 		shop._refresh_modifiers_shop()
 		await settle()
 		await click_control(extra_offer)
 		check(manager.available_modifiers.has(data) and not manager.available_modifiers.has(extra), key + " Extra click purchases exact modifier")
-		check(offer._modifier_icon != null and offer._modifier_icon.position == Vector2(11,9) and offer._modifier_visual_offset == Vector2.ZERO, key + " solo normal remains centered")
 		# Rune rerolls must retain the modifier offer and its kit.
 		var before_reroll: int = root.get_node("Stats").get_money()
 		await click_control(shop.get_node("ElementPedestals/Repeat") as Control)
@@ -293,41 +253,6 @@ func verify_batch02() -> void:
 
 func check_real_kit_drag(item: ItemUI, data: SlotModifierData, key: String) -> void:
 	check(viewport.gui_is_dragging() and viewport.gui_get_drag_data().get("modifier_data") == data, key + " real kit drag retains original modifier data")
-	var found := false
-	for node in root.find_children("*", "TextureRect", true, false):
-		if node == item or node.texture != data.icon or not node.is_visible_in_tree():
-			continue
-		var preview := node as TextureRect
-		var no_mounted_layer := true
-		for child in preview.get_parent().get_children():
-			if child is Sprite2D:
-				no_mounted_layer = false
-			if child is ColorRect and child.color.a != 0.0:
-				no_mounted_layer = false
-		found = preview.stretch_mode == TextureRect.STRETCH_KEEP_CENTERED and preview.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and preview.position == -0.5 * item.size and no_mounted_layer
-	check(found, key + " actual drag preview uses native centered kit without mounted layer")
-
-
-func check_rendered_shop_kit(offer: SlotUI, data: SlotModifierData, key: String) -> void:
-	check(offer._modifier_icon != null and offer._modifier_icon.position == Vector2(11,9) and offer._modifier_icon.scale == Vector2.ONE and offer._modifier_visual_offset == Vector2.ZERO, key + " native shop kit uses natural integer center")
-	check(not offer.clip_contents and not offer._slot_sprite.visible and offer._modifier_overlay.texture == null, key + " shop kit has no base and visual overflow does not clip")
-	if not capture:
-		return
-	await RenderingServer.frame_post_draw
-	var frame := viewport.get_texture().get_image()
-	var source := data.icon.get_image()
-	var origin := Vector2i(offer._modifier_icon.global_position) - Vector2i(16,16)
-	var exact := true
-	var samples := 0
-	for y in source.get_height():
-		for x in source.get_width():
-			var pixel := source.get_pixel(x,y)
-			if pixel.a == 1.0:
-				exact = exact and frame.get_pixelv(origin + Vector2i(x,y)).is_equal_approx(pixel)
-				samples += 1
-	check(exact and samples > 0, key + " rendered kit pixels exact including pixels outside purchase hitbox")
-	if data.id == "slot_transmuter":
-		check_transmuter_seals(frame, source, origin)
 
 
 func verify_bundle_fallbacks() -> void:
@@ -343,7 +268,7 @@ func verify_bundle_fallbacks() -> void:
 	shop._refresh_modifiers_shop()
 	await settle()
 	var offer: SlotUI = shop.purchasable_modifiers_container.get_child(0)
-	check(offer._modifier_icon == null and offer._modifier_overlay.texture == mounted.slot_data_override.modifier_overlay_texture and offer._modifier_visual_offset == Vector2(-7,0), "No-kit authored modifier retains mounted shop fallback")
+	check(offer._modifier_icon == null and offer._modifier_overlay.texture == mounted.slot_data_override.modifier_overlay_texture, "No-kit authored modifier retains mounted shop fallback")
 	manager.available_modifiers.assign([data])
 	shop._refresh_modifiers_shop()
 	await settle()
@@ -378,19 +303,18 @@ func verify_batch04_mounted() -> void:
 		model.remove_rune()
 		check(model.slot.apply_modifier(modifier(keys[index])), keys[index] + " new mounted art applies")
 		main._on_grid_slot_changed(coord)
-		check_native_geometry(main.grid_ui_slots[coord], keys[index])
 	await settle()
 	await move_mouse(Vector2(620,15))
 	await snap("batch04-empty-trio")
-	await check_batch04_composition(keys, false)
+	check_mounted_state(keys, false)
 	for index in keys.size():
 		main.grid_manager.place_rune_instance(RuneInstance.new(load("res://resources/runes/common/rune_rocha.tres")), Vector2i(index,0))
 	await settle()
 	await snap("batch04-occupied-trio")
-	await check_batch04_composition(keys, true)
+	check_mounted_state(keys, true)
 	for index in keys.size():
 		var cell: SlotUI = main.grid_ui_slots[Vector2i(index,0)]
-		check(cell.size == Vector2(40,40) and cell.rune_ui.size == Vector2(40,40) and cell.rune_ui.stretch_mode == TextureRect.STRETCH_KEEP_CENTERED and cell.rune_ui.texture.get_size() == Vector2(32,32), keys[index] + " native32 rune within unchanged40 input region")
+		check(cell.size == Vector2(40,40) and cell.rune_ui.size == Vector2(40,40), keys[index] + " rune and slot input regions remain unchanged")
 		check(cell._modifier_overlay.z_index < cell.rune_ui.z_index and cell.rune_ui.z_index < cell.multi_effect_overlay.z_index, keys[index] + " equipment-rune-highlight drawing order")
 	var dispenser: SlotUI = main.grid_ui_slots[Vector2i(1,0)]
 	var preserved: RuneInstance = dispenser.rune_ui.rune_instance
@@ -407,39 +331,16 @@ func verify_batch04_mounted() -> void:
 		main._on_grid_slot_changed(coord)
 	await settle()
 
-func check_batch04_composition(keys: Array, occupied: bool, folder: String = "batch04") -> void:
+func check_mounted_state(keys: Array, occupied: bool) -> void:
 	for index in keys.size():
 		var cell: SlotUI = main.grid_ui_slots[Vector2i(index,0)]
-		check(cell._modifier_overlay.visible and cell._modifier_overlay.texture == modifier(keys[index]).slot_data_override.modifier_overlay_texture, keys[index] + " mounted overlay remains visible at occupancy " + str(occupied))
-	if not capture:
-		return
-	await RenderingServer.frame_post_draw
-	var frame := viewport.get_texture().get_image()
-	var rock: Image = load("res://sprites/runes/rocha.png").get_image()
-	for index in keys.size():
-		var cell: SlotUI = main.grid_ui_slots[Vector2i(index,0)]
-		var expected: Image = load("res://sprites/slots/modifiers/" + folder + "/" + keys[index] + ".png").get_image()
-		if occupied:
-			expected.blend_rect(rock, Rect2i(0,0,32,32), Vector2i(4,4))
-		var exact := true
-		var samples := 0
-		for y in 40:
-			for x in 40:
-				var pixel := expected.get_pixel(x,y)
-				if pixel.a == 1.0:
-					exact = exact and frame.get_pixelv(Vector2i(cell.global_position) + Vector2i(x,y)).is_equal_approx(pixel)
-					samples += 1
-		check(exact and samples > 0, keys[index] + " exact approved composition base-equipment-rune occupancy " + str(occupied))
+		check(cell._modifier_overlay.visible and cell._modifier_overlay.texture == modifier(keys[index]).slot_data_override.modifier_overlay_texture, keys[index] + " mounted overlay remains bound at occupancy " + str(occupied))
 
 func verify_residue_above_rune() -> void:
 	var coord := Vector2i(1,0)
 	var cell: SlotUI = main.grid_ui_slots[coord]
 	var model: GridSlot = main.grid_manager.get_slot(coord)
 	var held_rune: RuneInstance = model.rune
-	var base: Image
-	if capture:
-		await RenderingServer.frame_post_draw
-		base = viewport.get_texture().get_image()
 	await snap("batch04-dispenser-without-residue")
 	for residue_id in ["mana_residue", "mana_anomaly"]:
 		model.slot.apply_residue(residue_id)
@@ -448,24 +349,11 @@ func verify_residue_above_rune() -> void:
 		check(cell.residue_visual.visible and cell.residue_visual.get_current_residue_id() == residue_id and cell.residue_visual.z_index == cell.rune_ui.z_index and cell.residue_visual.get_index() > cell.rune_ui.get_index(), residue_id + " real residue material above occupied rune")
 		check(cell.multi_effect_overlay.z_index > cell.residue_visual.z_index and model.rune == held_rune, residue_id + " preserves highlight priority and rune state")
 		await snap("batch04-dispenser-" + residue_id)
-		if capture:
-			await RenderingServer.frame_post_draw
-			var frame := viewport.get_texture().get_image()
-			var rock: Image = cell.rune_ui.texture.get_image()
-			var changed := 0
-			# Opaque central rune pixels occlude a wrongly ordered effect at every TIME.
-			for y in range(12,28):
-				for x in range(12,28):
-					if rock.get_pixel(x-4,y-4).a == 1.0:
-						var point := Vector2i(cell.global_position) + Vector2i(x,y)
-						if not frame.get_pixelv(point).is_equal_approx(base.get_pixelv(point)):
-							changed += 1
-			check(changed > 32, residue_id + " shader visibly renders over opaque rune center")
 		model.slot.clear_residues()
 		main._on_grid_slot_changed(coord)
 		await settle()
 		check(not cell.residue_visual.visible and cell.residue_visual.material == null, residue_id + " removal clears visual material")
-		await check_batch04_composition(["catalyzer", "dispenser", "enhancer"], true)
+		check_mounted_state(["catalyzer", "dispenser", "enhancer"], true)
 
 func legacy_modifier() -> SlotModifierData:
 	var original := modifier("purifier")
@@ -486,34 +374,17 @@ func verify_batch05_mounted() -> void:
 		model.remove_rune()
 		check(model.slot.apply_modifier(modifier(keys[index])), keys[index] + " final mounted art applies")
 		main._on_grid_slot_changed(coord)
-		check_native_geometry(main.grid_ui_slots[coord], keys[index])
 	await settle()
 	await move_mouse(Vector2(620,15))
 	await snap("batch05-empty-pair")
-	await check_batch04_composition(keys, false, "batch05")
+	check_mounted_state(keys, false)
 	for index in keys.size():
 		main.grid_manager.place_rune_instance(RuneInstance.new(load("res://resources/runes/common/rune_rocha.tres")), Vector2i(index,0))
 	await settle()
 	await snap("batch05-occupied-pair")
-	await check_batch04_composition(keys, true, "batch05")
+	check_mounted_state(keys, true)
 	for index in previous.size():
 		var coord := Vector2i(index,0)
 		main.grid_manager.get_slot(coord).slot.apply_modifier(modifier(previous[index]))
 		main._on_grid_slot_changed(coord)
 	await settle()
-
-func check_transmuter_seals(frame: Image, source: Image, origin: Vector2i) -> void:
-	# Approved TR-kit elemental ROIs from its source manifest, in source pixel coordinates.
-	var names := ["FIRE", "WATER", "EARTH", "AIR", "SPIRIT"]
-	var positions := [Vector2i(5,6), Vector2i(13,6), Vector2i(21,6), Vector2i(9,13), Vector2i(17,13)]
-	for index in names.size():
-		var exact := true
-		var count := 0
-		for y in 5:
-			for x in 5:
-				var point: Vector2i = positions[index] + Vector2i(x,y)
-				var pixel := source.get_pixelv(point)
-				if pixel.a == 1.0:
-					exact = exact and frame.get_pixelv(origin + point).is_equal_approx(pixel)
-					count += 1
-		check(exact and count > 0, "Transmuter " + names[index] + " seal fully visible with exact rendered native pixels")

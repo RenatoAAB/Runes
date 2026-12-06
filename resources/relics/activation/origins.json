@@ -1,0 +1,20 @@
+{
+  "res://resources/relics/icons/alchemist_idle.tres": "res://resources/relics/activation/alchemist.png",
+  "res://resources/relics/icons/anomalous_idle.tres": "res://resources/relics/activation/anomalous.png",
+  "res://resources/relics/icons/boulder_idle.tres": "res://resources/relics/activation/boulder.png",
+  "res://resources/relics/icons/bulwark_idle.tres": "res://resources/relics/activation/bulwark.png",
+  "res://resources/relics/icons/child_idle.tres": "res://resources/relics/activation/child.png",
+  "res://resources/relics/icons/clown_idle.tres": "res://resources/relics/activation/clown.png",
+  "res://resources/relics/icons/collector_idle.tres": "res://resources/relics/activation/collector.png",
+  "res://resources/relics/icons/conductor_idle.tres": "res://resources/relics/activation/conductor.png",
+  "res://resources/relics/icons/creator_idle.tres": "res://resources/relics/activation/creator.png",
+  "res://resources/relics/icons/destroyer_idle.tres": "res://resources/relics/activation/destroyer.png",
+  "res://resources/relics/icons/engineer_idle.tres": "res://resources/relics/activation/engineer.png",
+  "res://resources/relics/icons/ether_idle.tres": "res://resources/relics/activation/ether.png",
+  "res://resources/relics/icons/inferno_idle.tres": "res://resources/relics/activation/inferno.png",
+  "res://resources/relics/icons/ocean_idle.tres": "res://resources/relics/activation/ocean.png",
+  "res://resources/relics/icons/return_idle.tres": "res://resources/relics/activation/return.png",
+  "res://resources/relics/icons/sky_idle.tres": "res://resources/relics/activation/sky.png",
+  "res://resources/relics/icons/squire_idle.tres": "res://resources/relics/activation/squire.png",
+  "res://resources/relics/icons/void_idle.tres": "res://resources/relics/activation/void.png"
+}

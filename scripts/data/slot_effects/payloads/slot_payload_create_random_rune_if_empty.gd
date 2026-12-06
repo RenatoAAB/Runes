@@ -16,6 +16,8 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 		return
 	var instance = RuneInstance.new(rune_data)
 	slot.set_rune(instance)
+	# Establish presentation hold synchronously before UI and creation juice.
+	ModifierActivationEvents.emit_result(context, slot, "slot_dispenser", {"rune":instance})
 	if context.grid:
 		context.grid.slot_changed.emit(slot.grid_position)
 	if context.event_bus:

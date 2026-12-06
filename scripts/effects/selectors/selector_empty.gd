@@ -88,7 +88,7 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 
 
 func get_preview(ctx: EffectContext) -> Array[GridSlot]:
-	if selection_mode == SelectionMode.RANDOM:
+	if has_random_selection():
 		# Show all candidates for preview
 		if not ctx or not ctx.battle or not ctx.battle.grid:
 			return []
@@ -101,6 +101,10 @@ func get_preview(ctx: EffectContext) -> Array[GridSlot]:
 			candidates.append(slot)
 		return candidates
 	return select(ctx)
+
+
+func has_random_selection() -> bool:
+	return selection_mode == SelectionMode.RANDOM
 
 
 func get_description() -> String:

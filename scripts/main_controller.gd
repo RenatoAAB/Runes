@@ -1,6 +1,38 @@
 class_name MainController
 extends Node
 
+const LOOP_SCREEN := preload("res://scripts/ui/juice/loop_screen.gd")
+@onready var _panel_inscription: Node2D = $UI/GameUI/PanelInscription
+var _loop_warning: CanvasLayer
+
+@export_enum("Off", "Outline", "Outline + lift") var rune_read_focus_mode := 2
+var _reading_rune_ui: RuneUI
+var _reading_rune_instance: RuneInstance
+var _reading_rune_coord := Vector2i(-1,-1)
+
+func _restore_rune_read_focus(coord: Vector2i) -> void:
+	if coord != _reading_rune_coord or not _reading_rune_instance:
+		return
+	var slot: GridSlot = grid_manager.get_slot(coord)
+	if not slot or slot.rune != _reading_rune_instance or not reader.is_running:
+		_clear_rune_read_focus()
+		return
+	var elapsed := _reading_rune_ui.read_focus_elapsed if is_instance_valid(_reading_rune_ui) else 0.0
+	if is_instance_valid(_reading_rune_ui):
+		_reading_rune_ui.set_read_focus(false)
+	_reading_rune_ui = grid_ui_slots[coord].rune_ui
+	if is_instance_valid(_reading_rune_ui):
+		_reading_rune_ui.set_read_focus(true, reader, rune_read_focus_mode == 2)
+		_reading_rune_ui.read_focus_elapsed = elapsed
+
+func _clear_rune_read_focus() -> void:
+	if is_instance_valid(_reading_rune_ui):
+		_reading_rune_ui.set_read_focus(false)
+	_reading_rune_ui = null
+	_reading_rune_instance = null
+	_reading_rune_coord = Vector2i(-1,-1)
+
+
 ## The "Glue" script that connects Logic to UI.
 ## Attaches to the Root Node of the Main Scene.
 
@@ -20,9 +52,9 @@ var reader: Reader = null
 @export var grid_container: Control # GridContainer
 @export var inventory_container: Control # Single container for runes + extra items
 @export var relic_slots_container: Control # Container for 3 relic slots per panel
-@export var score_label: Label
+@export var score_label: DiegeticNumerals
 @export var level_label: Label
-@export var target_value_label: Label
+@export var target_value_label: DiegeticNumerals
 @export var money_label: Label
 @export var panel_label: Label  # Shows current panel (e.g., "Panel 1/3")
 @export var enter_shop_button: Button
@@ -39,6 +71,7 @@ var _shop_manager: ShopManager = null
 var _panel_manager: PanelManager = null
 var _extra_inventory: ExtraInventoryManager = null
 var _relic_slot_uis: Array[SlotUI] = []
+var _relic_activation_visuals: Dictionary = {}
 var _current_panel_index: int = 0
 var _bound_grid_manager: GridManager = null
 var _bound_reader: Reader = null
@@ -129,6 +162,7 @@ func _ready() -> void:
 	# await get_tree().process_frame
 	
 	# Initialize panel system
+	_panel_inscription.setup(self)
 	_initialize_panel_system()
 	
 	_generate_grid_ui()
@@ -145,12 +179,16 @@ func _ready() -> void:
 		grid_manager.slot_changed.connect(_on_grid_slot_changed)
 		
 	if reader:
+		if not reader.loop_heat_changed.is_connected(_on_loop_heat_changed):
+			reader.loop_heat_changed.connect(_on_loop_heat_changed)
 		if not reader.step_started.is_connected(_on_reader_step):
 			reader.step_started.connect(_on_reader_step)
 		if not reader.step_completed.is_connected(_on_reader_step_done):
 			reader.step_completed.connect(_on_reader_step_done)
 		if not reader.score_updated.is_connected(_on_score_updated):
 			reader.score_updated.connect(_on_score_updated)
+		if not reader.relic_activation_pulse.is_connected(_on_relic_activation_pulse):
+			reader.relic_activation_pulse.connect(_on_relic_activation_pulse)
 		if not reader.relic_step_started.is_connected(_on_relic_step_started):
 			reader.relic_step_started.connect(_on_relic_step_started)
 		if not reader.relic_step_completed.is_connected(_on_relic_step_completed):
@@ -218,6 +256,8 @@ func _ready() -> void:
 	if shop_ui:
 		shop_ui.z_index = 2
 	
+	if OS.is_debug_build():
+		add_child(preload("res://scenes/debug/rune_console.tscn").instantiate())
 	print("[MainController] Initialization complete!")
 	# Signal that initialization is complete - GameManager waits for this
 	initialization_complete.emit()
@@ -228,8 +268,7 @@ func _register_juice_manager() -> void:
 	var juice = get_node_or_null("/root/JuiceManager")
 	if not juice:
 		return
-	juice.register_score_label(score_label)
-	juice.register_level_labels(level_label, target_value_label)
+	juice.register_level_labels(level_label, null)
 	juice.register_grid_ui_slots(grid_ui_slots)
 
 
@@ -265,6 +304,7 @@ func _initialize_panel_system() -> void:
 	# Connect panel manager signals
 	_panel_manager.panel_switched.connect(_on_panel_switched)
 	_panel_manager.panel_unlocked.connect(_on_panel_unlocked)
+	_panel_manager.panel_battle_started.connect(_follow_reading_panel)
 	
 	# Create ExtraInventoryManager for relics, modifiers, pieces
 	_extra_inventory = ExtraInventoryManager.new()
@@ -304,12 +344,16 @@ func _bind_panel_nodes(panel: PanelInstance) -> void:
 	if grid_manager and not grid_manager.slot_changed.is_connected(_on_grid_slot_changed):
 		grid_manager.slot_changed.connect(_on_grid_slot_changed)
 	if reader:
+		if not reader.loop_heat_changed.is_connected(_on_loop_heat_changed):
+			reader.loop_heat_changed.connect(_on_loop_heat_changed)
 		if not reader.step_started.is_connected(_on_reader_step):
 			reader.step_started.connect(_on_reader_step)
 		if not reader.step_completed.is_connected(_on_reader_step_done):
 			reader.step_completed.connect(_on_reader_step_done)
 		if not reader.score_updated.is_connected(_on_score_updated):
 			reader.score_updated.connect(_on_score_updated)
+		if not reader.relic_activation_pulse.is_connected(_on_relic_activation_pulse):
+			reader.relic_activation_pulse.connect(_on_relic_activation_pulse)
 		if not reader.relic_step_started.is_connected(_on_relic_step_started):
 			reader.relic_step_started.connect(_on_relic_step_started)
 		if not reader.relic_step_completed.is_connected(_on_relic_step_completed):
@@ -319,18 +363,29 @@ func _bind_panel_nodes(panel: PanelInstance) -> void:
 	
 	_bound_grid_manager = grid_manager
 	_bound_reader = reader
+	_panel_inscription.bind_reader(reader)
 
 
 func _disconnect_panel_nodes() -> void:
+	_clear_rune_read_focus()
+	_panel_inscription.bind_reader(null)
 	if _bound_grid_manager and _bound_grid_manager.slot_changed.is_connected(_on_grid_slot_changed):
 		_bound_grid_manager.slot_changed.disconnect(_on_grid_slot_changed)
 	if _bound_reader:
+		_on_loop_heat_changed([], 0)
+		if _bound_reader.battle_context:
+			_bound_reader.battle_context.cancel_loop_presentations()
+		if _bound_reader.loop_heat_changed.is_connected(_on_loop_heat_changed):
+			_bound_reader.loop_heat_changed.disconnect(_on_loop_heat_changed)
 		if _bound_reader.step_started.is_connected(_on_reader_step):
 			_bound_reader.step_started.disconnect(_on_reader_step)
 		if _bound_reader.step_completed.is_connected(_on_reader_step_done):
 			_bound_reader.step_completed.disconnect(_on_reader_step_done)
 		if _bound_reader.score_updated.is_connected(_on_score_updated):
 			_bound_reader.score_updated.disconnect(_on_score_updated)
+		_clear_relic_activation_visuals()
+		if _bound_reader.relic_activation_pulse.is_connected(_on_relic_activation_pulse):
+			_bound_reader.relic_activation_pulse.disconnect(_on_relic_activation_pulse)
 		if _bound_reader.relic_step_started.is_connected(_on_relic_step_started):
 			_bound_reader.relic_step_started.disconnect(_on_relic_step_started)
 		if _bound_reader.relic_step_completed.is_connected(_on_relic_step_completed):
@@ -423,7 +478,16 @@ func _on_next_panel_pressed() -> void:
 
 
 func _on_panel_switched(_from_index: int, to_index: int) -> void:
-	_current_panel_index = to_index
+	_show_panel(to_index)
+
+
+func _follow_reading_panel(index: int) -> void:
+	if index != _current_panel_index:
+		_show_panel(index)
+
+
+func _show_panel(index: int) -> void:
+	_current_panel_index = index
 	_bind_active_panel_nodes()
 	_update_panel_navigation()
 	_update_relic_slots_display()
@@ -560,6 +624,8 @@ func _update_slot_preview_roles(links: Array) -> void:
 # --- UI Generation ---
 
 func _generate_grid_ui() -> void:
+	_clear_rune_read_focus()
+	_panel_inscription.reset_panel()
 	# Clear existing children if any (useful for restarts)
 	for child in grid_container.get_children():
 		child.queue_free()
@@ -609,6 +675,7 @@ func _generate_grid_ui() -> void:
 
 
 func _refresh_grid_ui_from_logic() -> void:
+	_panel_inscription.invalidate()
 	if not _panel_manager:
 		return
 	var panel = _panel_manager.get_panel(_current_panel_index)
@@ -751,6 +818,8 @@ func _render_extra_item_at(slot_index: int, extra: Dictionary) -> void:
 	var slot_ui = inventory_ui_slots[slot_index]
 	slot_ui.inventory_index = -1
 	slot_ui.set_extra_item(extra["type"], extra["data"], extra["instance"])
+	if slot_ui.item_ui and not slot_ui.item_ui.piece_rotated.is_connected(_on_dragged_piece_rotated):
+		slot_ui.item_ui.piece_rotated.connect(_on_dragged_piece_rotated)
 
 func _create_slot_ui() -> SlotUI:
 	if slot_scene:
@@ -772,11 +841,13 @@ func _on_inventory_updated() -> void:
 	_update_other_inventory_display()
 
 func _on_grid_slot_changed(coord: Vector2i) -> void:
+	_panel_inscription.invalidate()
 	if grid_ui_slots.has(coord):
 		var slot_ui = grid_ui_slots[coord]
 		var logic_slot = grid_manager.get_slot(coord)
 		slot_ui.set_rune(logic_slot.rune)
 		slot_ui.update_slot_info(logic_slot)
+		_restore_rune_read_focus(coord)
 
 
 func _on_rune_dropped(rune: RuneInstance, target_slot_ui: SlotUI, source_slot_ui: SlotUI) -> void:
@@ -944,7 +1015,7 @@ func _on_piece_dropped(piece: SlotPieceInstance, target_slot_ui: SlotUI) -> void
 	clear_piece_drag_preview()
 	
 	# Unlock slots from the piece
-	var unlocked_count = panel.unlock_slots_from_piece(piece.data, coord, piece_shape)
+	var unlocked_count = panel.unlock_slots_from_piece(piece.data, coord, piece_shape, piece)
 	if unlocked_count > 0:
 		# Remove piece from extra inventory
 		_extra_inventory.remove_piece(piece)
@@ -958,6 +1029,15 @@ func _on_piece_dropped(piece: SlotPieceInstance, target_slot_ui: SlotUI) -> void
 
 
 ## Show drag preview highlighting the grid slots a piece would cover.
+func _on_dragged_piece_rotated(piece: SlotPieceInstance, pointer_position: Vector2) -> void:
+	# Recompute immediately even when the pointer has not changed cells.
+	var coord := _piece_preview_last_coord
+	clear_piece_drag_preview()
+	var slot: SlotUI = grid_ui_slots.get(coord)
+	if slot and slot.get_global_rect().has_point(pointer_position):
+		show_piece_drag_preview(piece, piece.data, coord)
+
+
 ## Called from SlotUI._can_drop_data during piece drag.
 func show_piece_drag_preview(piece: SlotPieceInstance, piece_data: SlotPieceData, base_coord: Vector2i) -> void:
 	# Skip redundant updates for the same coord
@@ -1076,46 +1156,69 @@ func _is_inventory_drop_target_empty(target_slot_ui: SlotUI) -> bool:
 
 # --- Visual Feedback ---
 
-func _on_reader_step(coord: Vector2i) -> void:
-	if grid_ui_slots.has(coord):
-		var slot_ui = grid_ui_slots[coord]
-		slot_ui.set_highlight(Color(1, 1, 0, 0.5)) # Yellow highlight for reader
+func _on_loop_heat_changed(cells: Array, repeats: int) -> void:
+	if cells.is_empty() or repeats < 2 or repeats >= InfiniteLoopDetector.MIN_REPETITIONS:
+		if is_instance_valid(_loop_warning):
+			_loop_warning.clear_warning()
+			_loop_warning = null
+	elif is_instance_valid(grid_container):
+		if not is_instance_valid(_loop_warning):
+			_loop_warning = LOOP_SCREEN.for_canvas(grid_container.get_parent())
+		var predicted_lap := reader._get_dynamic_step_delay()*cells.size() if reader else 0.5
+		_loop_warning.show_lap(repeats,predicted_lap)
+	for coord in grid_ui_slots:
+		var slot: SlotUI = grid_ui_slots[coord]
+		if is_instance_valid(slot):
+			slot.set_loop_heat(repeats if cells.has(coord) else 0)
 
-func _on_reader_step_done(coord: Vector2i) -> void:
-	if grid_ui_slots.has(coord):
-		var slot_ui = grid_ui_slots[coord]
-		slot_ui.set_highlight(Color(0, 0, 0, 0)) # Clear
+
+func _on_reader_step(coord: Vector2i) -> void:
+	_clear_rune_read_focus()
+	if rune_read_focus_mode > 0 and grid_ui_slots.has(coord):
+		_reading_rune_ui = grid_ui_slots[coord].rune_ui
+		if is_instance_valid(_reading_rune_ui):
+			_reading_rune_instance = _reading_rune_ui.rune_instance
+			_reading_rune_coord = coord
+			_reading_rune_ui.set_read_focus(true, reader, rune_read_focus_mode == 2)
+
+func _on_reader_step_done(_coord: Vector2i) -> void:
+	_clear_rune_read_focus()
 
 func _on_score_updated(new_total: int) -> void:
-	if score_label:
-		# Let JuiceManager handle the text update via counting animation
-		var juice = get_node_or_null("/root/JuiceManager")
-		if juice:
-			juice.notify_score_updated(new_total)
-		else:
-			score_label.text = "Score: %d" % new_total
+	if score_label and game_manager.current_phase == GameEnums.GamePhase.BATTLE:
+		score_label.set_value(new_total)
 
 
 ## --- Relic visual highlight callbacks ---
 
-func _on_relic_step_started(relic_index: int, _relic: RelicInstance) -> void:
-	if relic_index >= 0 and relic_index < _relic_slot_uis.size():
-		var slot_ui = _relic_slot_uis[relic_index]
-		slot_ui.set_buff_highlight(Color(1.0, 0.85, 0.0, 0.55))  # Gold highlight
+func _on_relic_step_started(_relic_index: int, _relic: RelicInstance) -> void:
+	pass
 
-func _on_relic_step_completed(relic_index: int, _relic: RelicInstance, multiplier: float) -> void:
-	if relic_index >= 0 and relic_index < _relic_slot_uis.size():
-		var slot_ui = _relic_slot_uis[relic_index]
-		# Brief green/red flash based on multiplier, then clear
-		var flash_color = Color(0.3, 1.0, 0.3, 0.5) if multiplier > 1.0 else Color(0.5, 0.5, 0.5, 0.2)
-		slot_ui.set_buff_highlight(flash_color)
-		var tween = slot_ui.create_tween()
-		tween.tween_property(slot_ui.buff_rect, "color", Color.TRANSPARENT, 0.3)
+func _on_relic_activation_pulse(relic_index: int, relic: RelicInstance, _unit_index: int, _unit_count: int, duration: float) -> void:
+	if relic_index<0 or relic_index>=_relic_slot_uis.size():return
+	var slot_ui:SlotUI=_relic_slot_uis[relic_index]
+	if not slot_ui.item_ui or slot_ui._relic_instance!=relic:return
+	var visual:Node=_relic_activation_visuals.get(relic_index)
+	if not is_instance_valid(visual) or visual.target!=slot_ui.item_ui or visual.bound_texture!=slot_ui.item_ui.texture:
+		if is_instance_valid(visual):
+			visual.clear()
+			visual.queue_free()
+		visual=preload("res://scripts/ui/relic_activation_visual.gd").new()
+		slot_ui.item_ui.add_child(visual)
+		visual.bind(slot_ui.item_ui)
+		_relic_activation_visuals[relic_index]=visual
+	visual.play_unit(duration,_bound_reader)
+
+func _on_relic_step_completed(relic_index: int, _relic: RelicInstance, _multiplier: float) -> void:
+	var visual:Node=_relic_activation_visuals.get(relic_index)
+	if is_instance_valid(visual):visual.clear()
+
+func _clear_relic_activation_visuals() -> void:
+	for visual in _relic_activation_visuals.values():
+		if is_instance_valid(visual):visual.clear()
 
 func _on_relic_processing_finished(_combined_multiplier: float) -> void:
-	# Ensure all highlights are cleared
-	for slot_ui in _relic_slot_uis:
-		slot_ui.set_buff_highlight(Color.TRANSPARENT)
+	_clear_relic_activation_visuals()
 
 
 func _on_economy_changed(_event) -> void:
@@ -1155,20 +1258,27 @@ func _on_level_started(level: int, target: int) -> void:
 	if level_label:
 		level_label.text = "Level %d" % level
 	if target_value_label:
-		target_value_label.text = "%d" % target
+		target_value_label.set_value(target)
 
 
 func _on_phase_changed(new_phase: GameEnums.GamePhase) -> void:
+	# The battle view follows each Reader without changing the player's panel selection.
+	if new_phase != GameEnums.GamePhase.BATTLE and _panel_manager and _current_panel_index != _panel_manager.active_panel_index:
+		_show_panel(_panel_manager.active_panel_index)
 	match new_phase:
 		GameEnums.GamePhase.BATTLE:
 			# Hide shop during battle
 			_hide_shop()
+			if score_label:
+				score_label.set_value(0)
 			# Hide enter shop button during battle
 			if enter_shop_button:
 				enter_shop_button.visible = false
 		GameEnums.GamePhase.RESOLUTION:
 			pass  # BattleResultScreen handles end-of-round display
 		GameEnums.GamePhase.PLANNING:
+			if score_label:
+				score_label.clear_value()
 			# Hide shop view when planning starts (player can reopen it)
 			_hide_shop()
 			# Show enter shop button during planning
@@ -1188,6 +1298,8 @@ func _reset_run_ui() -> void:
 	if _panel_manager:
 		_panel_manager.full_reset_all_panels()
 		_current_panel_index = 0
+		if _bound_grid_manager != _panel_manager.get_panel(0).grid_manager:
+			_bind_active_panel_nodes()
 		_generate_grid_ui()
 		_generate_relic_slots()
 		_update_panel_navigation()
@@ -1213,6 +1325,8 @@ func _show_shop() -> void:
 	# Hide battle/panel-specific elements
 	if score_label:
 		score_label.visible = false
+	if target_value_label:
+		target_value_label.visible = false
 	if level_label:
 		level_label.visible = false
 	if activator_node:
@@ -1278,6 +1392,8 @@ func _hide_shop() -> void:
 	# Show battle/panel-specific elements
 	if score_label:
 		score_label.visible = true
+	if target_value_label:
+		target_value_label.visible = true
 	if level_label:
 		level_label.visible = true
 	if activator_node:

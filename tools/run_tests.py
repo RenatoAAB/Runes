@@ -11,6 +11,20 @@ import tempfile
 import time
 
 SUITES = {
+    "rune_console": "tests/test_rune_console.gd",
+    "reader_split": "tests/test_reader_split.gd",
+    "panel_inscription": "tests/test_panel_inscription.gd",
+    "diegetic_numerals": "tests/test_diegetic_numerals.gd",
+    "modifier_activation": "tests/test_modifier_activation.gd",
+    "relic_activation_ui": "tests/test_relic_activation_ui.gd",
+    "relic_activation": "tests/test_relic_activation.gd",
+    "read_focus": "tests/test_rune_read_focus.gd",
+    "mana_activation": "tests/test_rune_mana_activation.gd",
+    "mana_visual": "tests/test_mana_piece_integration.gd",
+    "round_data": "tests/test_round_result_data.gd",
+    "round_ui": "tests/test_round_result_ui.gd",
+    "pace": "tests/test_reading_pace.gd",
+    "loop_screen": "tests/test_loop_screen.gd",
     "ui": "tests/test_rune_interactions.gd",
     "slot_presentation": "tests/test_slot_modifier_presentation.gd",
     "highlights": "tests/test_highlight_rules.gd",
@@ -102,13 +116,13 @@ def main():
         return env
 
     report = {'source': str(source), 'source_hashes': before, 'suites': {}, 'passed': False}
-    imported = execute([args.godot, '--headless', '--path', str(project), '--editor', '--import'],
+    imported = execute([args.godot, '--audio-driver', 'Dummy', '--headless', '--path', str(project), '--editor', '--import'],
                        output, 'import', args.timeout, environment('import'))
     report['import'] = imported
     if imported['returncode'] == 0 and not imported['script_errors']:
         for name in args.suite or SUITES:
-            command = [args.godot, '--path', str(project), '--script', 'res://' + SUITES[name]]
-            if args.render and name in ('ui', 'slot_presentation'):
+            command = [args.godot, '--audio-driver', 'Dummy', '--path', str(project), '--script', 'res://' + SUITES[name]]
+            if args.render and name in ('ui', 'slot_presentation', 'round_ui', 'mana_activation', 'relic_activation_ui', 'diegetic_numerals', 'panel_inscription'):
                 command += ['--rendering-method', 'gl_compatibility', '--resolution', '640x360', '--position', '-2000,-2000', '--', '--capture']
             else:
                 command.insert(1, '--headless')
@@ -125,3 +139,5 @@ def main():
 
 if __name__ == '__main__':
     raise SystemExit(main())
+
+

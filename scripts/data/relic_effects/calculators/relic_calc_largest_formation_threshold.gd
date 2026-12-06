@@ -14,3 +14,7 @@ func calculate_multiplier(stats: BattleRoundStatistics) -> float:
 
 func get_description() -> String:
 	return "×%.1f se a maior formacao rochosa tiver mais de %d runas." % [threshold_multiplier, threshold_size]
+
+
+func get_activation_count(stats: BattleRoundStatistics) -> int:
+	return maxi(0, 1 if stats.largest_earth_formation_size > threshold_size else 0)

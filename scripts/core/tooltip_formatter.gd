@@ -22,21 +22,12 @@ extends Object
 # A chave é case-insensitive na busca (ver format()).
 # ---------------------------------------------------------------------------
 const TERMS: Dictionary = {
-	"Mana Residue": "[mana_residue_fx][color=#66B3FF]Mana\u00A0Residue[/color][/mana_residue_fx]",
-	"Mana Anomaly":  "[mana_anomaly_fx][color=#EAF2FF]Mana\u00A0Anomaly[/color][/mana_anomaly_fx]",
-	"Anomalia de Mana": "[mana_anomaly_fx][color=#EAF2FF]Anomalia\u00A0de\u00A0Mana[/color][/mana_anomaly_fx]",
-	"anomalia de mana": "[mana_anomaly_fx][color=#EAF2FF]anomalia\u00A0de\u00A0mana[/color][/mana_anomaly_fx]",
-}
-
-# ---------------------------------------------------------------------------
-# Ícones de elemento
-# ---------------------------------------------------------------------------
-const ELEMENT_ICON_PATHS: Dictionary = {
-	GameEnums.Element.FIRE:   "res://sprites/icons/elements/fire-element-icon.png",
-	GameEnums.Element.WATER:  "res://sprites/icons/elements/water-element-icon.png",
-	GameEnums.Element.EARTH:  "res://sprites/icons/elements/earth-element-icon.png",
-	GameEnums.Element.AIR:    "res://sprites/icons/elements/air-element-icon.png",
-	GameEnums.Element.SPIRIT: "res://sprites/icons/elements/spirit-element-icon.png",
+	"Mana Residue": TooltipTexts.RESIDUE_LABEL,
+	"Mana Anomaly": TooltipTexts.ANOMALY_LABEL,
+	"Anomalia de Mana": TooltipTexts.ANOMALY_LABEL,
+	"anomalia de mana": TooltipTexts.ANOMALY_LABEL,
+	TooltipTexts.MANA_RESIDUE: TooltipTexts.RESIDUE_LABEL,
+	TooltipTexts.MANA_ANOMALY: TooltipTexts.ANOMALY_LABEL,
 }
 
 # ---------------------------------------------------------------------------
@@ -57,20 +48,11 @@ static func format(text: String) -> String:
 
 ## Retorna BBCode de ícone para um único elemento.
 static func element_icon(element: GameEnums.Element, size: int = 9) -> String:
-	var path: String = ELEMENT_ICON_PATHS.get(element, "")
-	if path.is_empty():
-		return GameEnums.Element.keys()[element]
-	return "[img=%dx%d]%s[/img]" % [size, size, path]
+	return ElementIcons.get_bbcode(element, size)
 
 ## Retorna BBCode de ícones para um array de elementos, separados por separator.
 static func element_icons(elements: Array[GameEnums.Element], size: int = 9, sep: String = " ") -> String:
-	if elements.is_empty():
-		return ""
-	var normalized := GameEnums.normalize_elements(elements)
-	var parts: Array[String] = []
-	for elem in normalized:
-		parts.append(element_icon(elem, size))
-	return sep.join(parts)
+	return ElementIcons.join(elements, size, sep)
 
 # ---------------------------------------------------------------------------
 # Colorização de texto
@@ -91,6 +73,67 @@ static func colorize_condition(text: String, is_met: bool, can_evaluate: bool = 
 ## Retorna o marcador colorido de efeito (●).
 static func effect_marker(effect_index: int) -> String:
 	return EffectColors.get_color_marker(effect_index)
+
+## The notebook and the planning plate use the same symbolic vocabulary.
+## New actions inherit symbols from their keywords. Unmapped actions keep their effect marker.
+const ACTION_SYMBOLS := {
+	Keywords.SCORE: "laser",
+	Keywords.CHARGED: "lightning",
+	Keywords.TRIGGER: "lightning",
+	Keywords.DESTROY: "destroyed_x",
+	Keywords.CREATE: "plus",
+	Keywords.MOVE: "arrow",
+	&"repeat": "arrow_self",
+	Keywords.PETRIFIED: "petrified",
+}
+
+## Tokens are shared by the illustrated seal, the board stamp and full text.
+const GLYPH_DIR := "res://sprites/ui/notebook_icons/"
+
+static func action_glyphs(action: EffectAction) -> PackedStringArray:
+	var marks := PackedStringArray()
+	if not action:
+		return marks
+	if "actions" in action:
+		for part in action.actions:
+			marks.append_array(action_glyphs(part))
+		return marks
+	var keys := action.get_keywords()
+	for keyword in keys:
+		var symbol: String = ACTION_SYMBOLS.get(keyword, "")
+		if not symbol.is_empty() and not marks.has(symbol):
+			marks.append(symbol)
+	if "residue_id" in action and action.residue_id in ["mana_residue", "mana_anomaly"]:
+		marks.append("−" if keys.has(Keywords.ABSORB) else "+")
+		marks.append(action.residue_id)
+	elif "from_residue_id" in action and "to_residue_id" in action:
+		for id in [action.from_residue_id, "›", action.to_residue_id]:
+			if id in ["mana_anomaly", "mana_residue", "›"]:
+				marks.append(id)
+	elif "specific_residue_ids" in action:
+		marks.append_array(["−", "mana"])
+	return marks
+
+
+static func glyph_texture(mark: String) -> Texture2D:
+	if mark in ["−", "+", "›"]:
+		return null
+	return load(GLYPH_DIR + mark + ".png")
+
+
+static func glyph_text(marks: PackedStringArray, size := 13) -> String:
+	var parts := PackedStringArray()
+	for mark in marks:
+		if mark in ["−", "+", "›"]:
+			parts.append(mark)
+		else:
+			parts.append("[img=%dx%d]%s%s.png[/img]" % [size, size, GLYPH_DIR, mark])
+	return "".join(parts)
+
+
+static func action_symbols(action: EffectAction) -> String:
+	return glyph_text(action_glyphs(action))
+
 
 ## Coloca texto em negrito.
 static func bold(text: String) -> String:

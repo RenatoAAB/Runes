@@ -2,6 +2,17 @@
 
 Padrão estabelecido em 2026-10-23: mudanças de comportamento precisam de testes automatizados; bugs precisam de um caso que falhe antes da correção. A regra está no `AGENTS.md` e vale também para ajustes visuais que alterem interação.
 
+## Política de cobertura — 2026-11-08
+
+Testes automatizados validam comportamento, não aparência. Não comparar screenshots,
+pixels, paletas, fontes, dimensões de sprites ou parâmetros estéticos com uma arte
+de referência. Em UI, preservar testes de input real, conteúdo e identidade dos
+dados, feedback de estado, contagem/ordem de ativações, cancelamento, limpeza e
+conservação de estado. Capturas opcionais servem para revisão humana e não
+determinam aprovação/reprovação da suíte.
+
+Esta direção substitui as antigas exigências de igualdade visual descritas no histórico abaixo.
+
 ## Executar
 
 Requisitos: Python 3 e Godot 4.5.1 (versão usada pelo projeto). Sem bibliotecas Python externas ou plugin de testes.
@@ -20,11 +31,51 @@ Erros de script, timeout, retorno diferente de zero, assertion falha ou falta do
 
 ## Cobertura inicial
 
+### Caderno de fim de rodada
+
+As suítes `round_data` e `round_ui` cobrem o resumo por cópia de runa e a tela
+de produção aprovada na revisão visual `round-result-screen-r04`.
+O caderno mostra os pontos totais de cada cópia de runa, somando todas as
+ativações. O histórico permanece no ledger para auditoria, sem linhas na
+interface. Ganhos permanentes ficam separados do placar.
+O saldo de mana considera transações efetivamente aplicadas durante o combate;
+recompensas concedidas ao continuar permanecem no fluxo de economia existente.
+A tela usa uma camada modal acima do tabuleiro, bloqueia cliques externos,
+permite scroll vertical e só avança pelo botão de continuar ou reiniciar.
+Casos sem ocorrências opcionais não criam linhas de buffs, resíduos ou criação.
+
+A composição atual `round-notes-arrows-r05` usa cards fluidos sem bordas, símbolos e
+badges sobrepostos, omitindo o texto de restantes. `round_ui` preserva Reader →
+ledger → Stats → UI, Diamante real, clique modal, rolagem até o fim e Continuar;
+a legenda abre/fecha com input real. Fixtures adicionais testam nomes longos,
+estados sem arte própria (com nome canônico), buffs agrupados, lote de 20 cargas
+em uma execução e omissão de efeitos ausentes. Fonte 28 com transform 0.5.
+
+
+
+Buffs externos mostram símbolo com badge, quantidade/multiplicidade, seta para
+a esquerda e fonte menor. Ganhos permanentes próprios e buffs temporários da
+mesma instância mostram seta curva. Nomes/tipos iguais nunca determinam origem;
+IDs ausentes ou inválidos não são tratados como próprios. O teste executa quatro
+buffs de +20 entre duas Rochas idênticas, ganho permanente próprio e buff de
+ativações temporário próprio com ações reais, Reader, ledger, Stats e controles
+renderizados. Fixtures cobrem duração, fonte ausente, nomes longos e fontes iguais.
+O padrão permanente é explicado na legenda; apenas temporários usam 'nesta rodada'.
+Divisórias e tipografia são revisadas visualmente, sem assertions estéticas. O fim termina nas relíquias
+ou últimas runas, com até 12px de respiro: todo bloco final redundante foi removido,
+mantendo total/meta no cabeçalho. Input real mantém legenda, rolagem e Continuar.
+
+Durante ajustes: `python tools/run_tests.py --godot <executável> --suite round_data --suite round_ui --render --timeout 240`.
+Executar todas as suítes antes de concluir. Capturas e casos concretos executados
+ficam no relatório da integração; assertions não comprovam todo o catálogo.
+
+
 | Suíte | O que verifica | Limites |
 |---|---|---|
 | `ui` | Hover de efeitos na cena real; efeito chega ao overlay; arraste da própria runa; bordas de destino aceito/rejeitado; slot bloqueado/ocupado; limpeza ao sair/cancelar/soltar; hover após soltura; tooltip sobreposto; petrificação e fases bloqueadas | Casos determinísticos de runas. Não equivale a validar todas as peças, relíquias ou combinações de tela |
 | `highlights` | Alvos ortogonais/diagonais, condições verdadeiras/falsas, múltiplos efeitos, condição e fonte de valor independentes, limpeza, preview sem mutação do jogo | Contratos do highlighter com componentes reais; não todas as runas do catálogo |
 | `conditions` | Condições de execução, composição AND/OR, refrator, resíduos, efeitos aninhados e contagem sem efeitos colaterais do preview | Reutiliza `tools/test_gameplay_conditions.gd`; não todas as condições existentes |
+| `pace` | Curva instalada (0.50s inicial, 0.20s ap�s 25 ativa��es), acelera��o monot�nica e limite de 0.05s; modos alternativos e fallback; Reader real com timers, reset por sequ�ncia/painel e contagem de slots vazios/desabilitados/esgotados, preserva��o de cargas e repeti��es | Execu��o headless com toler�ncia ao scheduler; n�o mede percep��o visual nem sincroniza��o musical |
 | `victory` | Resolução real, vitória/derrota, economia/histórico, reinício e Readers de múltiplos painéis | Reutiliza `tools/test_run_victory.gd`; não a campanha inteira |
 
 A validação da oficina em `Runes[ART]/tools/godot-active-validation` continua sendo complementar. Sua quantidade de checks não comprova cobertura do tabuleiro ou de todas as mecânicas. Não é dependência do runner deste repositório.
@@ -55,139 +106,254 @@ Fonte de intenção: `Runes/spec/systems/ui_ux.md` e `Runes/impl/testing_checkli
 
 ## Arte animada das relíquias aprovadas
 
-A suíte UI aplica os mesmos casos aos ícones aprovados Alquimista L1, Escudeiro S1, Destruidor N3 Abissal, Criador C3, Engenheiro E1, Anômalo A1, Rochedo AtlasEyes, Baluarte ShieldLines, Criança Child, Inferno, Oceano, Céu, Éter Cross, Nada Chalices, Retorno Ouroboros, Colecionador, Condutor e Palhaço (32×32, 12 frames de200ms), ausência de fundo opaco, compra real com/sem mana, custo único, arraste real do inventário ao painel, preservação da instância, limpeza após compra/remover/substituir e fallback de relíquias sem arte usando uma cópia local de dados com icon=null. Com `--render`, captura loja/inventário/equipado e amostra um ciclo completo de frames. A remoção usa a ação existente para validar limpeza visual; não demonstra o gesto de clique no slot equipado (o ItemUI preexistente captura esse clique).
+A suíte UI aplica os mesmos casos aos ícones aprovados Alquimista L1, Escudeiro S1, Destruidor N3 Abissal, Criador C3, Engenheiro E1, Anômalo A1, Rochedo AtlasEyes, Baluarte ShieldLines, Criança Child, Inferno, Oceano, Céu, Éter Cross, Nada Chalices, Retorno Ouroboros, Colecionador, Condutor e Palhaço compra real com/sem mana, custo único, arraste real do inventário ao painel, preservação da instância, limpeza após compra/remover/substituir e fallback de relíquias sem arte usando uma cópia local de dados com icon=null. Com `--render`, captura loja/inventário/equipado e amostra um ciclo completo de frames. A remoção usa a ação existente para validar limpeza visual; não demonstra o gesto de clique no slot equipado (o ItemUI preexistente captura esse clique).
 
 ## Apresentação e vínculos de relíquias na loja
 
-`test_rune_interactions.gd` também verifica o controlador visual composto na cena de produção. Todas as 18 ofertas mantêm uma única cópia nativa, sem placa sólida; compra, tooltip e hitbox continuam no SlotUI original. O ponteiro real confirma outline e nome/preço no tooltip. A base visual fica 4 pixels acima do centro original, com glow branco; hover e compra são exercitados também no centro elevado, mantendo a hitbox fixa. Amostras de posições demonstram flutuação livre, imobilidade selada e retomada após liberar, sem pausar o AnimatedTexture compartilhado. O render também amostra os dois níveis das correntes e compara a intensidade desenhada com a luminância/alpha atual do círculo, sem relógio independente; a geometria selada continua fixa. Os três extremos dos vínculos são conferidos contra pixels opacos da máscara do círculo existente; a leitura das linhas e do glow exige também revisão das capturas 1×/nearest, incluindo efeitos isolados.
+`test_rune_interactions.gd` também verifica o controlador visual composto na cena de produção. Todas as 18 ofertas mantêm uma única cópia nativa, sem placa sólida; compra, tooltip e hitbox continuam no SlotUI original. O ponteiro real confirma outline e nome/preço no tooltip. A base visual fica 4 pixels acima do centro original, com glow branco; hover e compra são exercitados também no centro elevado, mantendo a hitbox fixa. Amostras de posições demonstram flutuação livre, imobilidade selada e retomada após liberar, sem pausar o AnimatedTexture compartilhado. O render também amostra os dois níveis das correntes e compara a intensidade desenhada com a luminância/alpha atual do círculo, sem relógio independente; a geometria selada continua fixa. A geometria dos vínculos é inspecionada manualmente; a leitura das linhas e do glow exige também revisão das capturas 1×/nearest, incluindo efeitos isolados.
 
-Entradas reais cobrem selar/liberar por 1 mana, rejeição sem mana, compra selada por 10 mana e reroll pelo pedestal neutro mantendo a oferta selada. O refresh de rodada verifica permanência da oferta ou do altar selado vazio/vermelho; liberar o altar vazio não repõe uma oferta antes da rodada seguinte. Trocas repetidas no mesmo frame, Atlas/cálices/ouroboros/Palhaço, esconder/reabrir livre e selado, desabilitar o controlador, fallback sem ícone e ausência de oferta cobrem limpeza e restauração. As ações de refresh preparam/exercitam o modelo de rodada; não simulam uma partida completa até a próxima rodada.
+Entradas reais cobrem selar/liberar por 1 mana, rejeição sem mana, compra selada por 10 mana e reroll pelo pedestal neutro mantendo a oferta selada. A compra selada com saldo exato de 10 mana libera o selo automaticamente, sem custo adicional e sem repor a oferta imediatamente. O refresh seguinte repõe uma oferta de um pool determinístico, preservando a relíquia comprada e o saldo. Índices inválidos e compra sem mana preservam selo, oferta e inventário; cliques repetidos não duplicam a compra. A UI verifica limpeza dos vínculos, ausência do círculo vermelho, retorno dos cristais ao estado livre e tooltip do altar vazio. Sem compra, o refresh preserva a oferta selada; a liberação manual continua custando 1 mana. Trocas repetidas no mesmo frame, Atlas/cálices/ouroboros/Palhaço, esconder/reabrir livre e selado, desabilitar o controlador, fallback sem ícone e ausência de oferta cobrem limpeza e restauração. As ações de refresh preparam/exercitam o modelo de rodada; não simulam uma partida completa até a próxima rodada.
 
 Para a coleção e esses cenários renderizados, use `python tools/run_tests.py --godot <executável> --render --timeout 240`. Esse limite acomoda a amostragem dos 18 loops; não altera os tempos de jogo.
 
-### Approved slot modifier presentation (batch01)
+### Comportamento dos modificadores
 
-`slot_presentation` exercises the approved Accumulator A1, Conector C1.1 and
-Stabilizer S1 in the production scene. Borders use native 50px transparent
-layers above 40px bases at the unchanged 40px panel pitch. The suite covers
-mixed adjacent empty/occupied cells, exact rendered external pixels (with
-`--render`), inventory hover, modifier drag cancellation, locked rejection,
-application/replacement and consumption, removal/context/locked cleanup,
-shop insufficient-mana rejection and purchase, legacy fallback and empty offers.
-The two overclock offers separate only their artwork by 7px each; both purchase
-hitboxes remain 23x19, and either remaining solo offer recenters after purchase.
+`slot_presentation` mantém os 14 tipos na cena de produção: hover/tooltip,
+arraste real, cancelamento, destino bloqueado, aplicação/substituição, consumo
+do inventário, conservação da runa, compra/venda, reroll e limpeza de estados.
+Resíduos e anomalias continuam cobertos por aplicação/remoção e preservação
+da runa. Foram removidos os testes de composição exata, pixels de equipamento,
+selos elementais, geometria de sprites e comparação de frames dos shaders.
+Capturas de painel, inventário e loja são opcionais para revisão humana.
 
-The existing `ui` suite starts with authored borders on its source/destination
-cells, so its real rune hover, highlighting, drag/drop, invalid destination,
-cancellation and state-conservation cases also run with border overflow enabled.
-Run all suites with `python tools/run_tests.py --godot <path> --render`; screenshots
-are emitted by the isolated `slot_presentation` and `ui` test copies. Static
-art integration adds no modifier mechanics; gameplay suites retain their prior
-expectations. Neighbor decorations may naturally overlap at a 40px grid pitch;
-opaque neighbor bases must never erase their external border pixels.
+## Ritmo de leitura � ajuste 2026-10-29
 
-Batch02 extends the same suite with r07 Charger CH5 (including its complementary
-terminal), Condenser CD1 and Resonator R5. The mixed board includes all six
-installed types; batch01 assertions and interaction coverage are retained.
-Each new modifier exercises native inventory art, real hover, cancelled drag,
-locked rejection, application/consumption and held-rune conservation, dual shop
-offers, name/price tooltip, insufficient mana, purchase at the original hitbox,
-solo recentering and complete offer cleanup. Render captures include empty and
-occupied mixed grids plus all three new shop pairings. Runtime UI is unchanged.
+Curva inversa instalada: coeficiente `0.06`, intervalo inicial `0.50s`, m�nimo `0.05s`. Ap�s 9 ativa��es contadas: aproximadamente `0.325s`; ap�s 25: `0.20s`. A contagem reinicia por sequ�ncia de cada painel. Slots vazios/desabilitados/esgotados e slots que preservam cargas n�o avan�am a contagem; repeti��es no mesmo slot contam uma vez. A su�te `pace` verifica esses contratos no Reader de produ��o e compara tempos reais de passos iniciais/tardios. N�o altera contagem de ativa��es encadeadas.
 
-Batch03 updates only Accumulator to AC10-A and Charger to CH10-A from approved
-r10. Those two now use native40x40 overlays at origin0,0; Conector, Stabilizer,
-Condenser and Resonator remain at their previously installed50x50 dimensions.
-The existing presentation suite checks dimensions per type and physical alpha
-bounds inside40 for the two updated types. The rendered overflow regression
-samples Conector beside the new40px art, preserving coverage of the other four.
-Empty/occupied mixed-grid captures show the approved rock rune over both revised
-frames. Its opaque pixels do not intersect either approved overlay; r10 may use
-44/42 pixels of the inner32 margin respectively, as recorded in source QA.
-Real Accumulator application now explicitly preserves an occupied rune instance;
-the existing occupied Charger test, inventory, drag/cancel/rejection, shop dual
-and solo offers, purchase and tooltip routes remain in the same suite.
+## Round result mana and residue ownership (r06)
+
+`round_data` exercises real Reader/effect/EventBus/Stats paths: environmental
+reader collection and condenser restoration never belong to the occupied rune
+or an enclosing rune effect. Only successful ActionConsumeResidue attributes
+consumption to its actual source, including another occupied target. Missing
+residue, rejected conditions, clear and transform actions never invent card
+consumption. Aggregate removals remain observational (including environmental
+collection); explicit attribution never adds an aggregate count or mana credit.
+
+`round_ui --render` runs the real Reader, Stats, GameManager resolution and
+production controls. It checks combat delta plus eligible victory mana and
+pre-bonus interest (including the cap), frozen re-opening before/after Continue,
+actual pointer Continue payment exactly once, defeat/final-win restart without
+a round payout, reset and the occupied rune card without passive consumption.
+Combat mana_net/gained/spent remain historical applied transactions;
+mana_round_net includes the frozen pending passive reward. Opening a result
+never credits money. The run-ending branch grants no normal victory reward.
 
 
-Batch04 updates only Condenser to approved CD12.3 from r12, native40x40 at
-origin0,0. The same suite now verifies three40px types (Accumulator, Charger,
-Condenser) beside three preserved50px types (Conector, Stabilizer, Resonator).
-The occupied-grid capture uses the approved rock proof rune on Condenser too;
-its opaque pixels do not intersect the new overlay. Source QA records62 new
-pixels in the inner32 margin and zero central24 coverage. Existing real
-Condenser hover, inventory, drag/cancel, locked rejection, occupied-rune
-conservation, shop dual/solo purchase and cleanup cases remain active.
-Runtime UI, all six SlotData resources and the other five modifiers are unchanged.
+## Modificadores no caderno — round-notes-modifiers-r07
+
+O ledger registra operações observadas, com origem explícita de slot separada da
+origem da runa. Fatores usam razão antes/depois, adições usam delta e restaurações
+internas conhecidas de Igniter, Resonator, Purifier, Stabilizer e Accumulator
+sincronizam apenas o atributo restaurado. Não há filtro global de valores negativos.
+Buffs multiplicativos de runas conservam fatores por aplicação; a UI mostra o produto
+quando agrupa aplicações. Vitrificado conserva o comportamento anterior.
+
+A suíte round_data inclui caminhos válidos/rejeitados de Igniter, Resonator,
+Stabilizer, Pressurizer, Purifier, Transmuter, Conector e Refractor; Charger no início
+da rodada; Catalyzer com cinco execuções e três cargas consumidas (ceil do runtime);
+Accumulator com cópias aplicadas e armazenamento máximo; Dispenser vazio/ocupado;
+Condenser ocupado/vazio e consumo explícito; Enhancer em buff, ganho próprio misto,
+criação com bônus e composite de bônus zero seguido por ação não amplificada.
+Também verifica fator preexistente, upgrade separado, buffs negativos legítimos,
+fatores reais, reativação da mesma runa no Pressurizer e efeitos reais dentro do
+escopo Igniter. A presença no slot não cria evidência nominal de modificador.
+
+A suíte round_ui executa Derretimento oficial no Reader: 600 pontos, laser ×3 ←
+Igniter e petrificação separados, sem badges + no fator nem +2/-2 de restauração.
+A segunda captura usa buffs reais: +20 com Enhancer ×2 e +50 sem amplificação,
+mais restauração de Condenser vazio sem destinatário fictício. Capturas em 1×/2×,
+controles renderizados, símbolos nearest, fonte 28/escala 0.5, separadores, scroll,
+modalidade e Continuar permanecem cobertos. Regressão Igniter falhou antes da
+correção em três assertions (buff aditivo indevido, fator ausente, condição falsa).
+
+Limites: os testes exercitam cenários determinísticos, não todas as combinações do
+catálogo, eventos simultâneos ou receitas de runas. Catalyzer e Conector mantêm a
+semântica efetiva do runtime mesmo onde a especificação antiga diverge. A correção
+não muda payloads, balanceamento, sprites, fonte, configuração ou saves.
+
+## Totais por runa no sumário — 2026-10-31
+
+O resumo omite sequências de pontos por ativação. Bônus aditivos dos modificadores
+são somados por fonte e detalhe (incluindo a multiplicidade de cada registro).
+O Acumulador mostra o total de bônus aplicado e o valor final armazenado; os
+saldos intermediários de armazenamento não são somados. A consolidação ocorre
+apenas na apresentação, sem modificar o snapshot, a pontuação ou as mecânicas.
+Multiplicadores aplicados a execuções independentes não viram um produto fictício.
+
+A regressão `accumulator_summary_regression` executa Gelo com 6 e 20 cargas no
+Acumulador, seguido de Pressão, com Reader, efeitos reais, ledger, Stats e popup
+de produção. Verifica totais, atribuição à cópia correta, cópia inativa separada,
+duas anotações do Acumulador, histórico interno intacto e snapshot imutável.
+As capturas `round-result-accumulator-6` e `round-result-accumulator-20` cobrem a
+composição; os casos existentes mantêm modal, legenda, rolagem e Continuar com
+input real. A falha é reproduzida no código anterior, nos dois tamanhos.
 
 
-Batch05 installs the approved softened r08 Conector C1.1, Stabilizer S1 and
-Resonator R5. All six authored modifiers now use native40x40 at origin0,0;
-AC10-A, CH10-A and CD12.3 remain byte-identical. The presentation suite checks
-each physical alpha bound inside its40px cell, captures all six empty and
-occupied, and compares the real rendered opaque border pixels against the
-approved overlays beside occupied neighbors. The former50px overflow probe
-is replaced by this authorized40px geometry and rendered-pixel assertion.
-The existing inventory/tooltip/cancel/locked-drop/conservation/shop dual/solo
-matrix now iterates all six types, with actual occupied targets. Legacy
-Enhancer fallback, context cleanup and both purchase directions remain tested.
-UI, resources, mechanics and hitboxes are unchanged.
+## Continuous mana and piece-owned low dividers
+
+The `mana_visual` suite tests production SlotUI lifecycle and piece ownership.
+It does not assert the approved palette or aesthetic shader parameters.
+Cases cover the starter3x3 as one piece, real valid/cancelled/rejected pointer
+drops, four existing rotations of installed shapes, ordered membership and
+shared field/mask, inventory/shop context, rebuild, reset and panel A-B-A.
+Hidden panels pause their shared clock and cost; returning resumes the field.
+Rendered integration evidence compares pixels with the approved review;
+parameter assertions alone do not establish visual equivalence.
+
+Run: `python tools/run_tests.py --godot <executable> --suite mana_visual --render`.
+Review prewarm is never used during actual placement. First waves start from
+a zero field; no periodic reset or static interval is introduced.
+
+### Mature mana loop initialization (R11)
+
+The mana_visual suite now checks immediate mature height/velocity, all installed panel and piece rotations at two epochs, 96-tick periodicity, late placement, reset and parameter invalidation. Run the rendered suite explicitly with Godot --path ISOLATED_PROJECT --script res://tests/test_mana_piece_integration.gd --rendering-method gl_compatibility --resolution 640x360 -- --capture. Use isolated user data (runes-victory-tests).
+
+The compressed resources/visual/mana_loop_states.res is preloaded for export. Regenerate offline using tools/mana_loop_bank_tool.gd enumerate, tools/generate_mana_loop_states.py (NumPy), then mana_loop_bank_tool.gd pack; exact commands are in the Python generator docstring. It enumerates installed PanelData plus all four rotations of each piece, retaining source order. Regenerate after domain/source, Gaussian profile, gain or solver changes. Runtime validates six numerical parameters and field sizes; missing custom content warns explicitly. The bank seeds both fields at the current panel epoch, with no synchronous simulation warmup. UI rebuilds never reseed existing groups.
+
+### Half-speed mana playback (R12)
+
+PLAYBACK_SPEED=0.5 scales only the shared panel wall-clock accumulator once per process frame. The fixed integrator,1.6s simulation period, mature loop bank, palette and topology are unchanged; one visible cycle now takes3.2s. The mana_visual suite has216checks including deterministic60Hz shared-slot calls, exact unchanged simulated trajectory,3.2s loop closure and mature late placement. Do not slow playback by changing solver parameters or regenerating the bank.
 
 
-Modifier bundles integration gives the six authored modifiers their approved32px
-kit icons in shop, inventory and real drag previews. Panel SlotData frames remain
-byte-identical. The presentation suite exercises every kit through inventory
-hover, actual preview/cancel, locked rejection, occupied-panel application, both
-shop purchase positions, solo offers, rune reroll persistence, fountain sale and
-clear. Shop pixels are compared at native integer centers, including their one
-pixel of visual overflow outside the unchanged23x19 hitbox. Inventory cells stay
-40x40. No-icon authored modifiers retain mounted fallback, Enhancer retains its
-placeholder, and reuse/context transitions restore base visibility and clipping.
-No mounting animation, mechanics, saves or scene geometry are changed.
+### R14 — Rotacao de slot pieces durante arraste (2026-11-08)
+
+Segurar a peca com o botao esquerdo e pressionar o direito gira 90 graus no
+sentido horario da tela. Soltar o direito nao gira novamente nem encerra o
+arraste. A miniatura e o highlight acompanham a orientacao imediatamente,
+inclusive sem mover o ponteiro. Cancelar/rejeitar mantem a orientacao escolhida
+na mesma instancia do inventario; nao consome a peca nem cria grupo de mana.
+
+`mana_visual` usa Input.parse_input_event, SubViewportContainer e a cena main
+de producao. Cobre quatro giros/identidade, press/release com esquerdo segurado,
+celulas do preview, highlight parado, cursor fora do painel, cancelamento,
+overlap, fora dos limites, drop sem novo motion, indices de modificadores e
+nao interferencia em modifiers. O caso L em (2,2) muda de invalido/vermelho para
+valido/verde apos tres cliques e e colocado imediatamente. A validacao completa
+tambem preserva os cenarios existentes de runas, reliquias, loja e fases.
+
+Comando focal: `python tools/run_tests.py --godot <executavel> --suite mana_visual`.
+Evidencia renderizada usa o mesmo teste com `--capture` em copia isolada.
 
 
-The approved Igniter IG3, Pressurizer PR1.3 and Refractor RF1 extend the same
-presentation matrix to nine modifiers. All nine have native40x40 mounted
-frames and native32x32 inventory/shop/drag kits. The mixed board now captures
-every type empty and with the approved rock proof rune, and compares every
-opaque frame pixel with the rendered result. The three new kits additionally
-run the existing real hover, cancel, locked rejection, occupied-rune
-conservation, both purchase positions, insufficient mana, reroll, fountain sale
-and cleanup cases. Resources and art only; runtime UI and mechanics unchanged.
+## Mana de ativacao (r04 integrada)
+
+`python tools/run_tests.py --godot <executavel> --suite mana_activation` exercises production presentation: own signed score, null/external source, nested/simultaneous scopes, effective elements, charges/disabled, self-destruction, context replacement, reset with reused identity, rebuild, battle restart/end and teardown. The suite starts a native battle with Input.parse_input_event on the activator's opaque pixel, follows Reader and checks native Labareda100/Acido without invented points. `--render` also saves tests/mana-native-reader.png inside the test clone.
+
+The mana_visual suite preserves real piece drag/drop; ui covers rune interaction. Historical integration-r01 visual equivalence (before the universal base curve) compared72pairs at640x360: five elements,0/25/100/400,two elements,three overlapping sources,shifted origin and irregular piece. GPU evaluates four2px texels and interpolates after per-texel normalization; idle is unchanged. The visual queue retains at most32pulses without limiting gameplay activations or score. Frame+readback benchmark includes engine/synchronization and is not an isolated GPU timestamp.
 
 
-Catalyzer CA1, Dispenser DS5.2 and Enhancer EN1 extend inventory/shop/drag
-coverage to twelve authored modifiers. A dedicated first-row empty/occupied
-render checks the three mounted compositions exactly before restoring the
-previous nine-type board. DS5.2 intentionally occupies the center with an
-opaque depth cavity: it remains visible when empty, and the native rock rune
-draws above it when occupied. Its approved intersection is recorded, not a
-zero-overlap requirement. Each pixel of both rendered states is checked, and
-the overlay resource remains unchanged across occupancy. The real-input
-matrix retains cancel, locked rejection, occupied-rune conservation, both
-purchase positions, insufficient mana, reroll, sale and cleanup. Purifier now
-provides the still-unillustrated legacy fallback because Enhancer has art.
-RuneUI now draws its32px texture centered in the unchanged40px input region,
-above equipment (z2) and below targeting feedback (z3). The focal regression
-first failed all three occupied pixel compositions with the old scaled, z0
-rune; it now checks native geometry, pixel-exact composition, highlight order
-and restoration of z2 after a real cancelled rune drag. Hitboxes and all
-modifier mechanics remain unchanged.
+Universal activation base: every valid activation, including zero/negative own score and native non-scoring Acido, receives strength 0.6. Positive own score adds 0.4 * clamp(log(1 + score/25)/log(17), 0, 1); no artificial score is emitted. Duration retains 0.75 + 0.65 * strength seconds (1.14 seconds at base). Regression cases cover zero, negative, 1/25/100/400/800, monotonic additions, native Reader Acido at score zero, normalized multielement energy, and rejected/disabled/exhausted/no-start events. The base changes presentation only; score, effects and charges remain real. Render evidence compares idle, zero, 100, 400 and native Acido at 640x360 and nearest zoom.
 
-The existing residue shaders remain above runes on the same z2 plane, with
-child order preserved, and highlights remain z3. A rendered comparison of
-mana residue and mana anomaly against the no-effect occupied Dispenser
-requires visible pixel changes over opaque rune pixels; clearing either
-effect must restore the exact approved composition. Shader animation time
-is unrestricted: this check uses the always-visible central opaque region.
+Obscurecido is covered via real GridSlot.add_state/remove_state: effective empty elements produce a neutral mana ripple (mask 0), including score zero and positive own score. No element is restored or invented. Clearing the state restores the elemental response. Elemental shader branches are unchanged; a focused paired render verifies their pixels remain identical after adding the neutral branch.
+
+### Rune reading focus (approved B integration)
+
+`read_focus` runs the production scene and Reader signals at 0.5s and 0.05s. It checks native zero-score Acido, spent state, exact single focus at each step, unchanged rune/slot hitboxes and scale for A/B, external activation isolation, same-identity UI refresh, replacement/destruction, grid rebuild, cancel without completed signal, restart and finish. Existing `mana_activation` and `ui` suites retain real activator/drag/hover input coverage. Render evidence separately compares legacy mana-only, outline-only, lift-only, and both combined at native 640x360 plus nearest crops. Frozen pairs compare opaque body pixels to the unchanged disabled shader. Identification has no score dependency; external/simultaneous activations retain existing mana feedback and do not move the Reader primary focus.
+
+`MainController.rune_read_focus_mode`: 0 legacy/off, 1 outline, 2 same outline plus 2px vertex lift (approved default B). The 32x32 texture UV/body and Control rectangles remain fixed. Outline uses authored transparent margin (all current rune textures audited >=1px); new sprites reaching their texture edges need padded art or a separate expanded-quad implementation. In the editor or a debug build, F3 toggles a separate red overlay for the socket being read, including empty sockets. It starts off and can also be set through Debug Reader Highlight on PanelInscription. The read_focus suite exercises toggling mid-visit, key repeat, cancellation and cleanup between visits. Hover/target semantics remain unchanged. Audio is disabled only for test subprocesses via `--audio-driver Dummy`.
+
+Visual variant B was approved by the user ("pode integrar gostei"). Integration changes the default from 1 to 2; shader, geometry, timing, mana and other presentation bytes remain exactly those in the approved candidate.
 
 
-Purifier PU1.1 and Transmuter TR4 complete all fourteen modifier presentations.
-The real-input matrix now covers every approved kit while retaining the
-previous nine-type board, Catalyzer/Dispenser/Enhancer compositions, native32
-runes, residue/anomaly layering and cleanup. The final pair also has exact
-empty/occupied composition captures. All five TR-kit elemental glyphs have
-source ROI equality checks and individual exact rendered-shop ROI assertions.
-Inventory and real drag captures retain the same native kit resource.
-Since every modifier now has art, legacy placeholder coverage uses a local
-copy without icon/base/overlay textures and verifies the official Purifier
-resource remains illustrated. No runtime, mechanics, hitbox or config changes.
+## Aura de ativação das relíquias integrada
+
+`relic_activation` valida as contagens dos 18 recursos atuais, multiplicadores
+inalterados, zero/1/4/16/40 unidades, ordem e um evento agregado por relíquia.
+Cancelamento síncrono no início, cálculo, evento e pulso impede continuação;
+relíquias desativadas são ignoradas. Nada usa o override do recurso atual (1.1).
+
+`relic_activation_ui` usa a cena real e Reader -> MainController -> aura.
+Verifica que cada unidade inicia a aura no controlador de produção: quatro a
+60/30 FPS e quarenta a 15 FPS, inclusive sem `--render`. Verifica limpeza, textura/material/hitbox,
+troca de relíquia no mesmo ItemUI e cancelamento. Tempos nominais de 220-55ms
+respeitam pelo menos três frames observados; máquinas lentas prolongam a fila.
+A cobertura não garante todas as combinações de hardware nem hitches
+arbitrários. A aura já foi aprovada e integrada. `--render` apenas acrescenta capturas para inspeção humana.
+
+
+## Modifier activation presentation
+
+`python tools/run_tests.py --suite modifier_activation --godot <executable>` exercises actual modifier success/no-op hooks for all fourteen installed modifiers. It covers both Pressurizer and Condenser pipelines, conditional bypass, zero/composite/creation Enhancer buffs, real Transmuter picked elements, Dispenser ROUND_END uniqueness, and production SlotUI/Juice reveal timing. Presentation regressions cover replacement, rebuild, rune destruction, concurrent slots, bounded burst coalescing, and actual Reader completion/restart without relics. Gameplay rules remain unchanged, including the existing Catalyzer ceil charge calculation.
+
+Presentation queues contain at most one current and one latest pending result per slot; repeated successes never queue gameplay. Reader drains only captured visible presentation epochs at the panel boundary, with generation guards and a two-second defensive limit. There is no wait when no presenter exists. Visual approval uses native and nearest Godot captures separately from behavioral assertions; no automated pixel comparison grants approval.
+
+### Anomalia de loop e retomada da leitura
+
+A suíte `pace` percorre ciclos de três e cinco casas. A décima volta completa
+marca o primeiro polígono e a vigésima confirma o loop. A suíte verifica a
+contagem no detector e a retomada em um painel com Fluxo, Rio e Vento.
+O primeiro passo após a pausa usa o intervalo inicial configurado no painel.
+O ledger e o total de ativações continuam na mesma rodada e novas ativações
+voltam a acelerar a leitura. A captura de batalha da revisão de arte registra
+o tremor junto ao polígono, a sucção e a pausa após o fechamento da anomalia.
+
+A suíte `loop_screen` executa uma batalha com o trio e verifica a identidade da
+captura de tela, do retângulo e do material entre o primeiro polígono e a abertura.
+O renderizador acompanha o fechamento do buraco e libera a tela antes da primeira
+casa da retomada. A prova em vídeo permite avaliar o instante comum do tremor, da
+inversão e da aparição do núcleo, e a volta às cores normais quando ele desaparece.
+
+### Inscrição de planejamento no painel
+
+A suíte `panel_inscription` abre `scenes/main.tscn`, lê o catálogo carregado por
+`GameManager` e passa o ponteiro sobre cada runa na loja, no inventário e no
+painel. Em cada local, gira a roda até passar por cada efeito, voltar ao geral
+e chegar ao último pela direção inversa. Confere o índice de origem, a página
+visual, o nome, os símbolos elementais e o preço. A mesma inscrição conserva os selos visíveis enquanto a roda destaca um deles. O teste exige a ordem Aqui, Aqui e Abaixo para a Gota nos três locais. O inventário abre a ficha completa. Segurar Shift mostra os selos e permite percorrê-los com a roda. O painel e a loja abrem nos selos, com Shift para consultar a ficha. A suíte verifica o retorno ao modo padrão e a preservação do selo selecionado. No
+painel, confere a âncora definida na cena. Na loja, clica em uma oferta após
+consultar o efeito e verifica o débito e a entrega de uma única instância.
+Uma runa com ID novo, uma composição com duas ações repetidas e uma descrição
+personalizada exercitam o mesmo caminho das runas do catálogo.
+
+Os casos de interação cobrem afinidade de Terra, condição dispensada pelo
+Refrator, arraste, troca sob o cursor parado e dois Readers. Uma runa de ensaio
+concede carga em duas direções. Girar a roda troca o retrato, a casa e o pulso
+entre os dois destinatários. A consulta preserva as cargas e o próximo sorteio
+dos seletores aleatórios, inclusive em seleções encadeadas e destinos de movimento.
+Na leitura real, a Gota se desfaz, deixa resíduo na origem e dá carga permanente
+à runa de baixo, inclusive com Fortalecedor. Para ver a cena, acrescente
+`--render` ao comando da suíte e abra `project/tests/panel-inscription-*.png`
+na pasta de resultados. As capturas incluem as duas páginas de Derretimento,
+os dois destinatários da runa de ensaio e a Gota nas três superfícies. A captura opcional inclui a casa de Derretimento com e sem a marca de petrificação para inspeção visual.
+
+### Como acrescentar uma runa à apresentação
+
+Defina seus elementos e a sequência de recursos `GameEffect` no `RuneData` da
+runa. Cada efeito descreve seu gatilho, condição, seletor e ação. O
+`TooltipBuilder.build_rune_effect_pages` preserva o índice de cada ocorrência
+para o diagrama e o destaque no tabuleiro. Duas referências ao mesmo efeito
+ocupam duas páginas. Se acrescentar um seletor, implemente a prévia de casas
+possíveis em `get_preview`, inclusive quando a execução escolhe uma delas por
+sorteio. A loja e o inventário mostram o alcance previsto. O painel consulta as
+casas e os destinatários reais. `TooltipBuilder.build_rune_tooltip` monta a
+ficha completa. Uma `description_override` no efeito substitui a descrição
+daquela ação. Uma `description_override` na runa substitui o conjunto de ações.
+O preço vem da oferta e os valores de planejamento vêm da casa sob o ponteiro.
+
+Para uma ação nova, implemente suas descrições e palavras-chave na classe de
+`EffectAction`. Os símbolos compartilhados com o caderno vêm das palavras-chave
+em `TooltipFormatter.ACTION_SYMBOLS` e dos resíduos reconhecidos em
+`action_symbols`. Uma palavra-chave existente já traz o símbolo correspondente.
+A ordem de leitura visual mantém os efeitos da própria casa juntos e cada selo conserva o índice da ação na regra do jogo. A suíte
+passa a incluir a nova runa assim que ela entrar no catálogo do jogo.
+
+O leitor luminoso é exercitado em `read_focus` (contato no slot visitado, ativações simultâneas, saída para o cristal após a última nota com casas esgotadas ou vazias no fim, cancelamento) e em `mana_activation` (acionador real, golpe grave, absorção e descarga antes do resultado). `panel_inscription` acompanha duas sinfonias na mesma batalha. A revisão artística do voo e da descarga usa captura separada da cena normal.
+
+O cenário de `panel_inscription` cobre filtro local por elemento efetivo, persistência durante o voo e expiração, híbridas, ativações simultâneas e limpeza ao cancelar. Na partida de dois painéis verifica os elementos de cada ativação e a desativação da exposição após a descarga. O ritmo e a legibilidade das cores são revisados em captura do jogo.
+
+O teste de inscrição compara a duração do filtro em passos com 0, 25 e 150 ativações e verifica que cor e brilho terminam em um passo e que uma nova nota retoma o intervalo inicial após a recuperação.
+
+A suíte `reader_split` exercita Redemoinho em uma partida, contato simultâneo nos centros, cores efetivas, recomposição, cancelamento, destinos repetidos, velocidade máxima e grupos aninhados.
+
+No build de desenvolvimento, Tab abre o console de runas da partida. Digite o nome ou ID e pressione Enter, ou clique no resultado. Exemplos: `inv quartzo`, `painel plasma @2,3` (coluna, linha, começando em 1). A suíte `rune_console` cobre entrada, destino, capacidade e atualização do painel e do inventário.

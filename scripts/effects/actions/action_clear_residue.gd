@@ -23,6 +23,10 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 						slot.slot.clear_residue(rid)
 
 
+func applies_to_cell() -> bool:
+	return true
+
+
 func get_description() -> String:
 	if specific_residue_ids.is_empty():
 		return "Clear all residues from targets"

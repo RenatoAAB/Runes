@@ -10,11 +10,25 @@ extends Resource
 @export var action: EffectAction
 @export_multiline var description_override: String = ""
 
+enum PreviewCondition { UNMET, MET, BYPASSED }
+
+func _has_refractor(ctx: EffectContext) -> bool:
+	return ctx and ctx.source_slot and ctx.source_slot.slot and ctx.source_slot.slot.data and ctx.source_slot.slot.data.id == "slot_refractor"
+
+## Read-only condition result shared by the tooltip and the board highlights.
+func get_preview_condition(ctx: EffectContext) -> PreviewCondition:
+	if not condition or condition.evaluate(ctx):
+		return PreviewCondition.MET
+	return PreviewCondition.BYPASSED if _has_refractor(ctx) else PreviewCondition.UNMET
 
 func execute(ctx: EffectContext) -> bool:
+	if ctx.battle and ctx.battle.round_ledger:
+		ctx.battle.round_ledger.begin_effect(ctx.source_rune)
 	ctx.begin_effect_execution()
 	var result := _execute(ctx)
 	ctx.end_effect_execution()
+	if ctx.battle and ctx.battle.round_ledger:
+		ctx.battle.round_ledger.end_effect()
 	return result
 
 
@@ -34,10 +48,11 @@ func _execute(ctx: EffectContext) -> bool:
 		condition_met = condition.evaluate_for_execution(ctx)
 	EffectLogger.log_condition(ctx, condition, condition_met)
 
+	var bypassed := false
 	# Slot Refractor bypass
-	if not condition_met and ctx.source_slot:
-		if ctx.source_slot.slot and ctx.source_slot.slot.data and ctx.source_slot.slot.data.id == "slot_refractor":
-			condition_met = true
+	if not condition_met and _has_refractor(ctx):
+		condition_met = true
+		bypassed = true
 
 	if not condition_met:
 		if ctx.source_rune:
@@ -55,7 +70,13 @@ func _execute(ctx: EffectContext) -> bool:
 		return false
 
 	# Execute action
+	action.begin_modifier_observation()
 	action.execute(ctx, targets)
+	action.end_modifier_observation(ctx)
+	if bypassed:
+		ModifierActivationEvents.emit_result(ctx.battle, ctx.source_slot, "slot_refractor", {"rune":ctx.source_rune})
+	if bypassed and ctx.battle and ctx.battle.round_ledger:
+		ctx.battle.round_ledger.record_modifier(ctx.source_rune, ctx.source_slot, "condition_bypassed", 1)
 
 	if ctx.source_rune:
 		ctx.source_rune.last_effect_success = true
@@ -80,7 +101,7 @@ func get_description_colored(effect_index: int, is_condition_met: bool = true, c
 	# Action description (includes ValueResolver text + optional resolved values)
 	var action_desc = ""
 	if action:
-		action_desc = action.get_description_with_context(ctx) if ctx else action.get_description_colored(effect_index)
+		action_desc = action.get_preview_description(ctx, selector, effect_index)
 
 	# Selector description (colored)
 	var selector_desc_colored = ""
@@ -97,7 +118,7 @@ func get_description_colored(effect_index: int, is_condition_met: bool = true, c
 		elif "target" in main_desc:
 			main_desc = main_desc.replace("target", selector_desc_colored)
 		else:
-			main_desc += " on " + selector_desc_colored
+			main_desc = selector_desc_colored + " · " + main_desc
 
 	# Keep base text unchanged; color only the specific domain term to match effect highlight.
 	main_desc = _colorize_formation_term(main_desc, effect_index)
@@ -113,8 +134,7 @@ func get_description_colored(effect_index: int, is_condition_met: bool = true, c
 		var cond_desc = condition.get_description()
 		if not cond_desc.is_empty() and cond_desc != "Always":
 			var cond_colored = condition.get_description_colored(is_condition_met, can_evaluate)
-			var connector = "when" if trigger == GameEnums.EffectTrigger.ON_ADJACENT_ACTIVATED else "if"
-			parts.append(connector + " " + cond_colored)
+			parts.append("se " + cond_colored)
 
 	return TooltipFormatter.format(" ".join(parts))
 
@@ -199,17 +219,17 @@ func _auto_description() -> String:
 func _get_trigger_prefix() -> String:
 	match trigger:
 		GameEnums.EffectTrigger.ON_DESTROY:
-			return "When destroyed,"
+			return "Ao ser destruída,"
 		GameEnums.EffectTrigger.ON_ADJACENT_ACTIVATED:
-			return "When an adjacent rune is activated,"
+			return "Quando uma runa vizinha ativa,"
 		GameEnums.EffectTrigger.ON_CREATED:
-			return "When created,"
+			return "Ao ser criada,"
 		GameEnums.EffectTrigger.ON_BUFF_RECEIVED:
-			return "When this rune receives a permanent buff,"
+			return "Ao receber um bônus permanente,"
 		GameEnums.EffectTrigger.ON_ROUND_END:
-			return "At end of round,"
+			return "Ao fim da rodada,"
 		GameEnums.EffectTrigger.ON_ROUND_START:
-			return "At start of round,"
+			return "No início da rodada,"
 		GameEnums.EffectTrigger.ON_ACTIVATED:
-			return "When this rune activates,"
+			return "Ao ativar,"
 	return ""
