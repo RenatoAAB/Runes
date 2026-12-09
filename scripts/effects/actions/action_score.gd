@@ -150,6 +150,10 @@ func accepts_preview_target(slot: GridSlot) -> bool:
 	return apply_mode == ApplyMode.SOURCE or not slot.is_empty()
 
 
+func get_preview_unit(_on_board: bool) -> String:
+	return "pontos permanentes" if is_permanent else "pontos"
+
+
 func get_preview_amount(ctx: EffectContext, targets: Array[GridSlot]) -> String:
 	if not value:
 		return ""

@@ -314,7 +314,7 @@ func check_relic_presentation() -> void:
 	await move_mouse(state.visual.global_position)
 	var tooltip: TooltipManager = get_first_node_in_group("tooltip_manager")
 	check(state.hovered and state.outline.get_shader_parameter("show_outline"), "Real offer hover shows proxy outline")
-	check(tooltip.panel.visible and tooltip.label.text.contains(data.display_name) and tooltip.label.text.contains("10"), "Real offer hover preserves relic identity and price tooltip")
+	check(tooltip.notebook.is_visible_in_tree() and tooltip.header.get_parsed_text().contains(data.display_name) and tooltip.notebook.meta.get_parsed_text().contains("10"), "Real offer hover preserves relic identity and price tooltip")
 	await snap("presentation-hover")
 	await move_mouse(Vector2(620,15))
 	check(not state.hovered and not state.outline.get_shader_parameter("show_outline"), "Leaving offer clears visual hover")

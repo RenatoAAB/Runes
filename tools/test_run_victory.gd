@@ -35,8 +35,8 @@ func finish_battle(manager: GameManager, score: int, target: int) -> void:
 	var bus = root.get_node("EventBus")
 	bus.begin_battle()
 	bus.current_score = score
-	panels.panel_scores.assign([score])
-	panels._finish_multi_panel_battle()
+	panels.is_battle_running = true
+	panels._finish_battle(score)
 
 func _run() -> void:
 	# Run with APPDATA pointing to a temporary runes-victory-tests directory.
@@ -64,6 +64,7 @@ func _run() -> void:
 	manager.add_to_group("game_manager")
 	panels = PanelManager.new()
 	root.add_child(panels)
+	panels.initialize_default()
 	manager.set_panel_manager(panels)
 	manager.game_won.connect(func(): wins += 1)
 	manager.game_lost.connect(func(_level: int): losses += 1)
@@ -120,29 +121,21 @@ func _run() -> void:
 	check(losses == 1 and endings[-1] == [false, 1], "Loss event remains intact")
 	check(stats.history["runs_won"] == initial_won + 2, "Loss does not count as win")
 	check(stats.history["runs_completed"] == initial_completed + 3, "Every terminal outcome counts once")
-	manager.current_phase = GameEnums.GamePhase.BATTLE
-	manager.current_target_score = 2_000_000
-	bus.begin_battle(2)
-	bus.current_score = 1_000
-	panels.panel_scores.assign([1_000, 1_000])
-	panels._finish_multi_panel_battle()
-	check(manager._run_victory_pending, "Combined panels reach the finish line")
-	check(battle_results[-1] == [1_000_000, 2_000_000, true], "EventBus reports combined score instead of last panel")
-	check(stats.get_battle_stats()["total_score"] == 1_000_000, "History receives combined score")
+	finish_battle(manager, 1_000, 2_000_000)
+	check(not manager._run_victory_pending, "One thousand on the board is below the finish line")
+	check(battle_results[-1] == [1_000, 2_000_000, false], "The battle event carries the exact score")
+	check(stats.get_battle_stats()["total_score"] == 1_000, "History and result agree about the board")
 	manager._result_screen.continue_button.pressed.emit()
-	check(wins == 3 and stats.history["runs_won"] == initial_won + 3, "Multi-panel win finalizes correctly")
-	# Exercise actual Readers, including their start/end hooks, in two panels.
-	for i in range(2):
-		var panel := PanelInstance.new(null, i)
-		panels.panels.append(panel)
-		panel.setup_grid_and_reader(root, 0.0)
-		panel.reader.reading_pace = null
-		var data := RuneData.new()
-		data.id = "victory_test"
-		var score_effect := load("res://resources/effects/rune_effects/ge_s3_score_100.tres").duplicate(true) as GameEffect
-		score_effect.action.value.base = 1_000
-		data.effects.assign([score_effect])
-		panel.grid_manager.place_rune(data, Vector2i(0, 0))
+	check(wins == 2 and stats.history["runs_won"] == initial_won + 2, "A lost board cannot count as a win")
+	panels.setup_panel(root, 0.0)
+	var panel := panels.get_active_panel()
+	panel.reader.reading_pace = null
+	var data := RuneData.new()
+	data.id = "victory_test"
+	var score_effect := load("res://resources/effects/rune_effects/ge_s3_score_100.tres").duplicate(true) as GameEffect
+	score_effect.action.value.base = 1_000_000
+	data.effects.assign([score_effect])
+	panel.grid_manager.place_rune(data, Vector2i.ZERO)
 	var starts_before := battle_starts
 	var results_before := battle_results.size()
 	var hooks_before := round_end_hooks
@@ -151,17 +144,16 @@ func _run() -> void:
 	var deadline := Time.get_ticks_msec() + 5000
 	while manager.current_phase == GameEnums.GamePhase.BATTLE and Time.get_ticks_msec() < deadline:
 		await process_frame
-	check(manager._run_victory_pending, "Real Readers produce a combined run victory")
-	check(battle_starts == starts_before + 1, "Managed Readers do not restart battle statistics")
-	check(battle_results.size() == results_before + 1, "Managed Readers finalize battle only once")
-	check(round_end_hooks == hooks_before + 2, "Round-end hooks execute once per panel")
-	check(stats.run["rounds_played"] == 1, "Two panels count as one round")
+	check(manager._run_victory_pending, "The board reaches the finish line in a real read")
+	check(battle_starts == starts_before + 1, "The Reader starts battle statistics once")
+	check(battle_results.size() == results_before + 1, "The Reader finalizes the battle once")
+	check(round_end_hooks == hooks_before + 1, "Round-end hooks execute once")
+	check(stats.run["rounds_played"] == 1, "The board counts as one round")
 	check(stats.battle["total_score"] == 1_000_000, "Real Reader score reaches history intact")
 	if manager._result_screen:
 		manager._result_screen.continue_button.pressed.emit()
-	for panel in panels.panels:
-		panel.reader.queue_free()
-		panel.grid_manager.queue_free()
+	panel.reader.queue_free()
+	panel.grid_manager.queue_free()
 	manager.queue_free()
 	panels.queue_free()
 	await process_frame

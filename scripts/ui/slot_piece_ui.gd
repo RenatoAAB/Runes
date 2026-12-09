@@ -143,20 +143,12 @@ func _on_mouse_exited() -> void:
 
 
 func _show_tooltip() -> void:
-	if not piece:
+	if not piece or get_viewport().gui_is_dragging():
 		return
 	
 	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
-	if tooltip_manager and tooltip_manager.has_method("show_tooltip"):
-		var info = piece.get_display_info()
-		var text = "[b]%s[/b]\nSize: %d slots\nRotation: %d°" % [
-			info.name, info.size, info.rotation * 90
-		]
-		if info.has("modifiers") and not info.modifiers.is_empty():
-			text += "\n[color=yellow]Modifiers:[/color]"
-			for mod_name in info.modifiers:
-				text += "\n  • " + mod_name
-		tooltip_manager.show_tooltip(text, self)
+	if tooltip_manager:
+		tooltip_manager.show_piece(piece.data, piece)
 
 
 func _hide_tooltip() -> void:
@@ -175,6 +167,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 	if not piece:
 		return null
 	
+	_hide_tooltip()
 	piece_drag_started.emit(piece)
 	
 	# Create drag preview showing the full piece shape

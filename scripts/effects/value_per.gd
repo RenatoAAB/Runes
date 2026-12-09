@@ -275,7 +275,16 @@ func _count_targets(targets: Array[GridSlot], ctx: EffectContext) -> int:
 func _get_self_remaining(ctx: EffectContext) -> int:
 	if not ctx.source_rune:
 		return 0
-	return max(0, ctx.source_rune.get_max_activations() - ctx.source_rune.current_activations + 1)
+	var rune := ctx.source_rune
+	var remaining := rune.get_max_activations() - rune.current_activations
+	var preserves := ctx.source_slot != null and ctx.source_slot.preserves_charges()
+	if ctx.previewing_read:
+		if not preserves and not rune.next_activation_free and not rune.data.free_reads:
+			remaining -= 1
+	elif preserves and rune.paid_current_charge:
+		# The slot refunds this payment after its reading effects finish.
+		remaining += 1
+	return maxi(0, remaining)
 
 
 func _count_targets_with_remaining(targets: Array[GridSlot], ctx: EffectContext) -> int:

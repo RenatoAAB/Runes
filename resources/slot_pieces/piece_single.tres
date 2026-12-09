@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_data")
 id = "piece_single"
-display_name = "Single Slot"
-description = "A simple single slot expansion."
+display_name = "Slot Único"
+description = "Abre um slot no painel."
 rarity = 0
 shape = [Vector2i(0, 0)]
 slot_types = []

@@ -28,6 +28,57 @@ func wheel(point: Vector2, direction := MOUSE_BUTTON_WHEEL_DOWN) -> void:
 	viewport.push_input(event,true)
 	await settle()
 
+func result_key(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = pressed
+	viewport.push_input(event, true)
+	await settle()
+
+func visible_report_label(popup: BattleResultScreen, value: String) -> Label:
+	for node in popup.content.get_children():
+		if node is Label and node.text == value and popup.scroll.get_global_rect().encloses(node.get_global_rect()):
+			return node
+	return null
+
+func inspect_top_rows(popup: BattleResultScreen) -> void:
+	var rune_point := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
+	var old_scroll := popup.scroll.scroll_vertical
+	await move_mouse(rune_point)
+	check(popup.notebook.visible and popup.notebook.header.get_parsed_text() == "Rocha", "Hover on the first physical rune opens its loose sheet")
+	check(popup.notebook.result.get_parsed_text().contains("450 pontos · 3 ativações"), "The hovered copy shows its own frozen round contribution")
+	await capture_pair("round-result-hover-rune")
+	await result_key(KEY_SHIFT, true)
+	check(popup.notebook.diagram.visible and popup.notebook.diagram.pages.size() == 2, "Holding Shift exposes both effects of the historical rune")
+	await capture_pair("round-result-hover-shift")
+	await wheel(rune_point)
+	check(popup.notebook.diagram.focus_position == 0 and popup.scroll.scroll_vertical == old_scroll, "Shift and the wheel focus the first effect without changing the selected report row")
+	await wheel(rune_point)
+	check(popup.notebook.diagram.focus_position == 1 and popup.notebook.result.get_parsed_text().contains("450 pontos"), "The next effect retains the historical outcome")
+	await result_key(KEY_SHIFT, false)
+	check(not popup.notebook.diagram.visible and popup.notebook.visible and popup.scroll.scroll_vertical == old_scroll, "Releasing Shift returns to the compact sheet on the same row")
+	var modifier := visible_report_label(popup, popup.summary.runes[1].modifiers[0].name)
+	check(modifier != null, "The modifier name is visible in the second rune's report")
+	if modifier:
+		await move_mouse(center(modifier))
+		check(popup.notebook.header.get_parsed_text() == modifier.text and popup.notebook.result.get_parsed_text().contains("×2"), "The nested modifier takes precedence over its enclosing rune and shows its recorded factor")
+		check(not popup.notebook.label.get_parsed_text().is_empty(), "The historical modifier also supplies its catalog rule")
+		await capture_pair("round-result-hover-modifier")
+	await move_mouse(center(popup.legend_button))
+	check(not popup.notebook.visible, "Leaving the report closes the sheet without dismissing the modal")
+
+func inspect_last_relic(popup: BattleResultScreen) -> void:
+	var row: Dictionary = popup.summary.relics.back()
+	var name_label := visible_report_label(popup, row.name)
+	check(name_label != null, "The last relic is reachable in the scrolled report")
+	if not name_label: return
+	await move_mouse(center(name_label))
+	check(popup.notebook.header.get_parsed_text() == row.name and not popup.notebook.label.get_parsed_text().is_empty(), "The last relic opens its own catalog sheet")
+	var outcome := popup.notebook.result.get_parsed_text()
+	check(outcome.contains("×1,1 nos pontos do painel") and not outcome.contains("ativação"), "Relic hover identifies the final score factor actually applied")
+	await capture_pair("round-result-hover-relic")
+
 func texts(node: Node) -> Array[String]:
 	var result: Array[String] = []
 	if node is Label or node is RichTextLabel: result.append(node.text)
@@ -61,7 +112,7 @@ func fixture_summary() -> Dictionary:
 		{"source_instance_id":1,"source_name":rows[1].name,"source_icon":rows[1].icon,"attribute":"activation_bonus","duration":"permanent","amount":2,"count":1},
 		{"source_instance_id":2,"source_name":rows[1].name,"source_icon":rows[1].icon,"attribute":"score_bonus","duration":"round","amount":15,"count":1}]
 	var enhancer: SlotModifierData = load("res://resources/slot_modifiers/slot_enhancer.tres")
-	rows[1].modifiers = [{"name":enhancer.display_name,"icon":enhancer.icon,"multiplier":1,"buff_multiplier":2}]
+	rows[1].modifiers = [{"id":enhancer.id,"name":enhancer.display_name,"icon":enhancer.icon,"multiplier":1,"buff_multiplier":2}]
 	for i in 20: rows[2].history.append({"score":10+25*i,"batch_id":1})
 	rows[2].permanent_gains = {"score_bonus":500}
 	rows[4].residues_consumed = {"mana_anomaly":1}
@@ -73,7 +124,7 @@ func fixture_summary() -> Dictionary:
 	for path in ["res://resources/relics/relic_anomalous.tres","res://resources/relics/relic_creator.tres"]:
 		if ResourceLoader.exists(path):
 			var relic: RelicData = load(path)
-			relics.append({"name":relic.display_name,"icon":relic.icon,"activations":1,"multiplier":1.1})
+			relics.append({"relic_id":relic.id,"notebook_definition":relic,"name":relic.display_name,"icon":relic.icon,"activations":1,"multiplier":1.1})
 	return {"schema_version":1,"complete":true,"round_number":3,"mana_net":6,"runes":rows,"relics":relics,"panels":[],"total_score":7128,"target_score":7000}
 
 func capture_pair(label: String) -> void:
@@ -144,7 +195,7 @@ func run() -> void:
 		return
 	check(not "\n".join(texts(popup.content)).contains(" > "),"Short and long execution histories are replaced by final rune scores")
 	check(texts(popup.content).has("450") and texts(popup.content).has("4.950"),"Final totals remain visible for three and twenty executions")
-	check(all_controls(popup.content).all(func(n): return not n is Button),"No expansion control or second detail view exists")
+	check(all_controls(popup.content).all(func(n): return not n is Button),"Report rows stay readable without clicking an expansion control")
 	var content_text := "\n".join(texts(popup.content))
 	check(content_text.contains("80") and content_text.contains("(4 × 20)") and content_text.contains("Quartzo"),"Received buff shows actual grouped amount, count and source")
 	check(content_text.contains("500") and popup.flow_records.any(func(f): return f.type=="own_gain"),"Own permanent gain is present separately from points")
@@ -159,10 +210,12 @@ func run() -> void:
 	check_buff_directions(popup)
 	check(texts(popup.legend_panel).any(func(t): return t.contains("mana_residue_fx")) and texts(popup.legend_panel).any(func(t): return t.contains("mana_anomaly_fx")),"Mana legend uses original tooltip effects on paper")
 	check(popup.flow_records.filter(func(f): return f.get("card_index",-1)==3).all(func(f): return f.type in ["","lightning"]),"Zero-event rune omits all optional effects")
+	await inspect_top_rows(popup)
 	await move_mouse(center(popup.legend_button))
 	await button(true)
 	await button(false)
 	check(popup.legend_panel.visible and continued==0,"Real click opens symbol legend without continuing")
+	check(texts(popup.legend_panel).any(func(t): return t.contains("Shift para ver as notas")), "The legend explains how to inspect the report items")
 	await capture_pair("round-result-legend")
 	await move_mouse(center(popup.legend_button))
 	await button(true)
@@ -187,6 +240,7 @@ func run() -> void:
 	check(popup.scroll.scroll_vertical==int(popup.scroll.get_v_scroll_bar().max_value-popup.scroll.get_v_scroll_bar().page),"Real wheel reaches end of complete report")
 	check(popup.content.get_children().all(func(n): return not (n is Label or n is RichTextLabel) or reached.has(n.get_instance_id())),"Every report text line is reachable by real wheel")
 	await capture_pair("round-result-bottom")
+	await inspect_last_relic(popup)
 	check(popup.continue_button.get_global_rect()==continue_rect,"Continue stays fixed while report scrolls")
 	await move_mouse(center(popup.continue_button))
 	await button(true)
@@ -232,9 +286,11 @@ func run() -> void:
 		if control is Label:
 			check(control.position.x+control.size.x*control.scale.x<=popup.CONTENT_WIDTH,"Long real-content label remains inside notebook width")
 	check(popup.content.get_children().any(func(n): return n is Label and n.text.contains("\n")),"Adversarial long name actually wraps without scaling font")
-	check(popup._width(popup.score_label.get_parsed_text(),28,1.0)<=popup.score_label.size.x,"Large score header fits without font distortion")
+	var score_font_size := popup.score_label.get_theme_font_size("normal_font_size")
+	check(popup._width(popup.score_label.get_parsed_text(),score_font_size,1.0)<=popup.score_label.size.x,"Large score header fits at its configured title size")
 	popup.queue_free()
 	await settle()
+	await inspect_oversized_record(stats)
 	var batch := fixture_summary()
 	batch.runes[0].activations=1
 	batch.runes[0].charges_consumed=20
@@ -242,7 +298,7 @@ func run() -> void:
 	stats._round_summary=batch
 	popup=BattleResultScreen.create_popup(main,true,1200,100)
 	await settle()
-	check("\n".join(texts(popup.content)).contains("20 consumidas"),"One execution spending twenty charges stays distinct from twenty executions")
+	check("\n".join(texts(popup.content)).contains("20 cargas gastas"),"One execution spending twenty charges stays distinct from twenty executions")
 	check(not "\n".join(texts(popup.content)).contains(" > "),"Batch consumption never introduces an execution score sequence")
 	popup.queue_free()
 	await settle()
@@ -254,6 +310,40 @@ func run() -> void:
 	await enhancer_ui_regression()
 	await accumulator_summary_regression()
 	finish()
+
+func inspect_oversized_record(stats: Node) -> void:
+	var record := fixture_summary()
+	var saved := RuneData.new()
+	saved.id = "historic_custom_rune"
+	saved.rune_name = "Anotação antiga"
+	saved.description_override = "Uma regra longa da runa registrada no fim desta rodada. ".repeat(30)
+	record.runes[0].notebook_definition = saved
+	record.runes[0].notebook_elements = [int(GameEnums.Element.WATER)]
+	record.runes[1].modifiers[0].id = "anomalous_slot_enhancer"
+	record.runes[1].modifiers[0].name = "Anômalo Enhancer"
+	stats._round_summary = record
+	var popup := BattleResultScreen.create_popup(main, true, 7128, 7000)
+	await settle()
+	var point := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
+	await move_mouse(point)
+	check(popup.notebook.header.get_parsed_text() == saved.rune_name and popup.notebook.meta.get_parsed_text().contains("Água"), "An unavailable catalog entry renders its stored definition and historical element")
+	var before := popup.scroll.scroll_vertical
+	var note_before := popup.notebook._body.position.y
+	await result_key(KEY_PAGEDOWN, true)
+	await result_key(KEY_PAGEDOWN, false)
+	check(popup.notebook._body.position.y < note_before and popup.scroll.scroll_vertical == before, "Page Down reads a long historical sheet without scrolling the report")
+	await result_key(KEY_PAGEUP, true)
+	await result_key(KEY_PAGEUP, false)
+	check(popup.notebook._body.position.y == note_before and popup.visible, "Page Up returns to the start of the same sheet")
+	var variant_label := visible_report_label(popup, "Anômalo Enhancer")
+	check(variant_label != null, "The older shop variant is reachable in the historical report")
+	if variant_label:
+		await move_mouse(center(variant_label))
+		var rule := popup.notebook.label.get_parsed_text().replace("\u00a0", " ")
+		check(popup.notebook.header.get_parsed_text() == variant_label.text and rule.contains("Anomalia Mânica"), "The historical anomalous variant retains both its modifier rule and its anomaly")
+		check(not preload("res://resources/slot_modifiers/slot_enhancer.tres").is_anomalous, "Inspecting an older variant preserves the shared catalog resource")
+	popup.queue_free()
+	await settle()
 
 func production_provenance() -> void:
 	# Test-only resource copies use production actions and the real Reader. Both
@@ -361,8 +451,8 @@ func petrification_regression() -> void:
 	await settle()
 	var rendered := "\n".join(texts(popup.content))
 	check(popup.flow_records.filter(func(f): return f.kind=="petrified" and f.type=="residues_produced").size()==1 and rendered.contains("petrificou"),"Real Diamante shows petrification using its dedicated state symbol")
-	check(popup.flow_records.any(func(f): return f.type=="lightning") and not rendered.contains("consumidas"),"Single execution uses capacity-to-executions group without redundant consumed label")
-	check(not rendered.contains("Resíduo mânico") and not rendered.contains("Anomalia mânica"),"Petrification alone never acquires a mana label or FX")
+	check(popup.flow_records.any(func(f): return f.type=="lightning") and not rendered.contains("carga gasta") and not rendered.contains("cargas gastas"),"Single execution uses capacity-to-executions group without redundant consumed label")
+	check(not rendered.contains("Resíduo Mânico") and not rendered.contains("Anomalia Mânica"),"Petrification alone never acquires a mana label or FX")
 	await capture_pair("round-result-diamante")
 	popup.queue_free()
 	await settle()
@@ -430,6 +520,12 @@ func production_capture() -> void:
 	await settle()
 	check(popup.summary==report,"Production notebook consumes the exact Stats snapshot")
 	await capture_pair("round-result-production-top")
+	var first: RuneInstance = grid.grid[0].rune
+	first.set_max_activations_override(1)
+	var point := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
+	await move_mouse(point)
+	check(popup.notebook.meta.get_parsed_text().contains("30 ativações") and popup.notebook.result.get_parsed_text().contains("3 ativações"), "Mutating the live rune after the Reader finishes preserves the sheet's historical capacity and actual executions")
+	first.clear_max_activations_override()
 	for i in 12: await wheel(Vector2(300,180))
 	await capture_pair("round-result-production-scroll")
 	popup.queue_free()
@@ -520,7 +616,7 @@ func modifier_ui_regression() -> void:
 	for slot in grid.grid:
 		slot.remove_rune()
 		slot.slot = SlotInstance.new()
-	var melt: RuneData = load("res://resources/runes/common/rune_derretimento.tres")
+	var melt: RuneData = load("res://resources/runes/rare/rune_supernova.tres")
 	grid.grid[0].set_rune(RuneInstance.new(melt))
 	grid.grid[0].slot.apply_modifier(load("res://resources/slot_modifiers/slot_igniter.tres"))
 	var bus := root.get_node("EventBus")
@@ -538,8 +634,8 @@ func modifier_ui_regression() -> void:
 	reader._activate_rune(grid.grid[0],grid.grid[0].grid_position,0)
 	bus.end_battle(500,reader.total_score,0,false)
 	var report: Dictionary = root.get_node("Stats").get_round_summary()
-	check(report.runes[0].points==600 and report.runes[0].residues_produced.get("petrified",0)==1,"Official Derretimento with Igniter scores 600 and petrifies separately")
-	var popup := BattleResultScreen.create_popup(main,true,600,500)
+	check(report.runes[0].points==1800 and report.runes[0].residues_produced.get("petrified",0)==1,"Official Supernova with Igniter scores 1800 and petrifies separately")
+	var popup := BattleResultScreen.create_popup(main,true,1800,500)
 	await settle()
 	var rendered := "\n".join(texts(popup.content))
 	check(rendered.contains("×3") and rendered.count("Igniter")==1 and not rendered.contains("nesta rodada"),"Rendered Igniter factor appears once without temporary fake buffs")
@@ -599,10 +695,15 @@ func enhancer_ui_regression() -> void:
 	var popup := BattleResultScreen.create_popup(main,true,0,0)
 	await settle()
 	var gains: Array = popup.flow_records.filter(func(f):return f.type in ["buff","own_gain"])
-	check(gains.size()==2 and gains.any(func(f):return f.parts.any(func(p):return p.get("text","")=="20") and f.parts.any(func(p):return p.get("text","")=="buff ×2")),"Actual enhanced own +20 is visibly linked to Enhancer x2")
-	check(gains.any(func(f):return f.parts.any(func(p):return p.get("text","")=="50") and not f.parts.any(func(p):return p.get("text","")=="buff ×2")),"Unenhanced +50 remains separate with no misleading amplification")
+	check(gains.size()==2 and gains.any(func(f):return f.parts.any(func(p):return p.get("text","")=="20") and f.parts.any(func(p):return p.get("text","")=="bônus ×2")),"Actual enhanced own +20 is visibly linked to Enhancer x2")
+	check(gains.any(func(f):return f.parts.any(func(p):return p.get("text","")=="50") and not f.parts.any(func(p):return p.get("text","")=="bônus ×2")),"Unenhanced +50 remains separate with no misleading amplification")
 	check("\n".join(texts(popup.content)).count("Enhancer")==1 and not popup.flow_records.any(func(f):return f.type=="modifier" and f.kind=="buff_multiplier"),"No duplicate nominal Enhancer row is rendered")
 	check(popup.flow_records.any(func(f):return f.type=="modifier" and f.kind=="restored_residue"),"Empty Condenser restoration renders as a slot event without a phantom rune")
+	var enhancer_label := visible_report_label(popup, "Enhancer")
+	check(enhancer_label != null, "Actual linked amplifier is reachable in the report")
+	if enhancer_label:
+		await move_mouse(center(enhancer_label))
+		check(popup.notebook.header.get_parsed_text() == "Enhancer" and popup.notebook.result.get_parsed_text().contains("bônus ×2"), "Hovering the modifier within an actual amplified gain opens its recorded effect")
 	await capture_pair("round-result-enhancer-linked")
 	popup.queue_free()
 	bus.set_battle_references(null,null)
@@ -635,11 +736,11 @@ func accumulator_summary_regression() -> void:
 		battle.score_event.connect(reader._on_score_event)
 		reader._activate_rune(grid.grid[0],grid.grid[0].grid_position,0)
 		reader._activate_rune(grid.grid[1],grid.grid[1].grid_position,reader.total_score)
-		# Independent expected sums: +10 per execution, permanent +10 per
-		# available charge, and a second copy of the prior permanent gain.
+		# Each read scores its base and both prior bonuses, then Gelo
+		# grows by 10 per charge left after paying for that read.
 		var permanent := 0
 		var applied := 0
-		for remaining in range(charges,0,-1):
+		for remaining in range(charges - 1,-1,-1):
 			applied += permanent
 			permanent += 10*remaining
 		var expected: int = charges*10+2*applied
@@ -655,9 +756,10 @@ func accumulator_summary_regression() -> void:
 		check(modifiers.size()==2,"Accumulator has just total applied bonus and final stored value, regardless of activation count")
 		var applied_rows: Array = modifiers.filter(func(f):return f.kind=="score_bonus")
 		var stored_rows: Array = modifiers.filter(func(f):return f.kind=="stored_score")
-		check(applied_rows.size()==1 and applied_rows[0].parts.any(func(p):return p.get("text","")==popup._number(applied)+" aplicados no total"),"Accumulator sums applied bonuses across all executions")
-		check(stored_rows.size()==1 and stored_rows[0].parts.any(func(p):return p.get("text","")==popup._number(permanent)+" armazenado"),"Accumulator shows final storage, never sum of cumulative snapshots")
+		check(applied_rows.size()==1 and applied_rows[0].parts.any(func(p):return p.get("text","")==popup._number(applied)+" pontos aplicados"),"Accumulator sums applied bonuses across all executions")
+		check(stored_rows.size()==1 and stored_rows[0].parts.any(func(p):return p.get("text","")==popup._number(permanent)+" pontos guardados"),"Accumulator shows final storage, never sum of cumulative snapshots")
 		var rendered := "\n".join(texts(popup.content))
+		check(rendered.contains("Pressão") and not rendered.contains("Pressao"), "Round notes use the same accented rune title as the notebook")
 		check(not rendered.contains(" > ") and not rendered.contains("nesta ativação"),"Summary omits execution score sequences and per-activation bonus rows")
 		check(popup.row_bounds.size()==3 and rendered.contains(popup._number(expected)),"One card per physical rune with final score, including inactive duplicate")
 		check(report==stats.get_round_summary() and popup.summary==report,"Rendering aggregates without mutating the Stats snapshot")

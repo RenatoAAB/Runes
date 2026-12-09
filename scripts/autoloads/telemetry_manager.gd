@@ -13,9 +13,9 @@ const MAX_QUEUE_FILES = 200
 const MAX_ATTEMPTS = 3
 const HTTP_TIMEOUT = 15.0
 
-const CONSENT_TEXT = """Esta versão beta envia estatísticas anônimas de jogo (itens usados, pontuações) para ajudar no balanceamento. Nenhum dado pessoal é coletado.
+const CONSENT_TEXT = """Você aceita enviar estatísticas anônimas desta beta, como itens usados e pontuações, para ajudar no balanceamento? Nenhum dado pessoal é coletado.
 
-This beta build sends anonymous gameplay statistics (items used, scores) to help balance the game. No personal data is collected."""
+Allow this beta to send anonymous gameplay statistics, such as items used and scores, to help balance the game? No personal data is collected."""
 
 # --- Config / identity ---
 var _enabled := false
@@ -280,14 +280,11 @@ func _mark_final_loadout() -> void:
 			if rune.data:
 				_item_entry("rune", str(rune.data.id))["in_final_loadout"] = true
 
-	var panel_manager = get_tree().get_first_node_in_group("panel_manager")
-	if panel_manager and panel_manager.get("panels") != null:
-		for panel in panel_manager.panels:
-			if not panel.grid_manager:
-				continue
-			for slot in panel.grid_manager.grid:
-				if slot.rune and slot.rune.data:
-					_item_entry("rune", str(slot.rune.data.id))["in_final_loadout"] = true
+	var grid := _board_grid()
+	if grid:
+		for slot in grid.grid:
+			if slot.rune and slot.rune.data:
+				_item_entry("rune", str(slot.rune.data.id))["in_final_loadout"] = true
 
 	var extra = get_tree().get_first_node_in_group("extra_inventory")
 	if extra:
@@ -309,49 +306,37 @@ func _get_final_loadout_keys() -> Array:
 	return keys
 
 
-## Snapshot of each panel's 5x5 grid at run end: one array of 25 cells per panel,
-## row-major (index = y*5 + x), each cell a rune id string or null for empty.
+## Keep the historical outer array in the analytics payload.
 const _GRID_SIZE := 5
 
+func _board_grid() -> GridManager:
+	var manager := get_tree().get_first_node_in_group("panel_manager") as PanelManager
+	var board := manager.get_active_panel() if manager else null
+	return board.grid_manager if board else null
+
 func _get_final_grid() -> Array:
-	var panels_out: Array = []
-	var panel_manager = get_tree().get_first_node_in_group("panel_manager")
-	if panel_manager and panel_manager.get("panels") != null:
-		for panel in panel_manager.panels:
-			if not panel.grid_manager:
-				continue
-			var cells: Array = []
-			cells.resize(_GRID_SIZE * _GRID_SIZE)
-			cells.fill(null)
-			for slot in panel.grid_manager.grid:
-				if slot.rune and slot.rune.data:
-					var idx: int = slot.grid_position.y * _GRID_SIZE + slot.grid_position.x
-					if idx >= 0 and idx < cells.size():
-						cells[idx] = str(slot.rune.data.id)
-			panels_out.append(cells)
-	return panels_out
+	var grid := _board_grid()
+	if not grid:
+		return []
+	var cells: Array = []
+	cells.resize(_GRID_SIZE * _GRID_SIZE)
+	for slot in grid.grid:
+		var index := slot.grid_position.y * _GRID_SIZE + slot.grid_position.x
+		if index >= 0 and index < cells.size() and slot.rune and slot.rune.data:
+			cells[index] = str(slot.rune.data.id)
+	return [cells]
 
-
-## Parallel snapshot of the slot modifier applied at each grid position (same
-## layout as _get_final_grid): one array of 25 cells per panel, modifier id or null.
 func _get_final_modifier_grid() -> Array:
-	var panels_out: Array = []
-	var panel_manager = get_tree().get_first_node_in_group("panel_manager")
-	if panel_manager and panel_manager.get("panels") != null:
-		for panel in panel_manager.panels:
-			if not panel.grid_manager:
-				continue
-			var cells: Array = []
-			cells.resize(_GRID_SIZE * _GRID_SIZE)
-			cells.fill(null)
-			for slot in panel.grid_manager.grid:
-				var mod_id := str(slot.slot.slot_modifier_id) if slot.slot else ""
-				if mod_id != "":
-					var idx: int = slot.grid_position.y * _GRID_SIZE + slot.grid_position.x
-					if idx >= 0 and idx < cells.size():
-						cells[idx] = mod_id
-			panels_out.append(cells)
-	return panels_out
+	var grid := _board_grid()
+	if not grid:
+		return []
+	var cells: Array = []
+	cells.resize(_GRID_SIZE * _GRID_SIZE)
+	for slot in grid.grid:
+		var index := slot.grid_position.y * _GRID_SIZE + slot.grid_position.x
+		if index >= 0 and index < cells.size() and slot.slot and not str(slot.slot.slot_modifier_id).is_empty():
+			cells[index] = str(slot.slot.slot_modifier_id)
+	return [cells]
 
 
 ## Effective target-score curve parameters, read live from GameManager (which

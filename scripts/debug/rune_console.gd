@@ -132,7 +132,7 @@ func _insert_selected() -> void:
 	if not grid:
 		status.text = "Painel indisponível."
 		return
-	var panel: PanelInstance = game._panel_manager.get_panel(game._current_panel_index)
+	var panel: PanelInstance = game._panel_manager.get_active_panel()
 	for slot in grid.grid:
 		var coord := slot.grid_position
 		if selected_cell != Vector2i(-1,-1) and coord != selected_cell: continue

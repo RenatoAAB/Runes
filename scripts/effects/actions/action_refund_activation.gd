@@ -17,12 +17,12 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 	for slot in targets:
 		if slot.is_empty():
 			continue
-		if slot.rune.current_activations > 0:
+		if slot.rune.paid_current_charge and slot.rune.current_activations > 0:
 			slot.rune.current_activations -= 1
 
 
 func get_description() -> String:
-	return "Refunds the current activation charge"
+	return "Esta ativação não gasta carga"
 
 
 func get_keywords() -> Array[StringName]:

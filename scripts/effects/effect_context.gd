@@ -9,6 +9,8 @@ var source_slot: GridSlot
 var battle: BattleContext
 var effect_index: int = 0
 var can_evaluate: bool = true
+var previewing_read := false
+var previous_read_index := -1
 
 ## One contribution per GameEffect execution, including conditions inside actions.
 ## A stack preserves the parent scope when copied effects reuse this context.

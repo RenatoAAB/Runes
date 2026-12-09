@@ -25,7 +25,7 @@ EN:
 | BattleContext | [scripts/logic/battle_context.gd](scripts/logic/battle_context.gd) | Runtime state API for effects |
 | GridManager | [scripts/logic/grid_manager.gd](scripts/logic/grid_manager.gd) | Grid state, placement, spatial queries |
 | GameManager | [scripts/logic/game_manager.gd](scripts/logic/game_manager.gd) | High-level phase and progression control |
-| PanelManager | [scripts/logic/panel_manager.gd](scripts/logic/panel_manager.gd) | Multi-panel flow and panel aggregation |
+| PanelManager | [scripts/logic/panel_manager.gd](scripts/logic/panel_manager.gd) | Round execution on the runic board and publication of its final score |
 | ShopManager | [scripts/logic/shop_manager.gd](scripts/logic/shop_manager.gd) | Economy/shop lifecycle |
 
 ## Battle Flow / Fluxo de Batalha

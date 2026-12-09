@@ -183,11 +183,11 @@ func _update_tooltip() -> void:
 		if manager.available_relics.is_empty():
 			message = "Selo ativo sem relíquia.\nNão haverá nova oferta na próxima rodada.\nLiberar selo: %d Mana." % cost
 		else:
-			message = "Selo ativo: esta relíquia fica para as próximas rodadas.\nComprar libera o selo sem custo adicional.\nLiberar manualmente: %d Mana." % cost
+			message = "Oferta selada entre rodadas.\nComprar a relíquia desfaz o selo.\nSoltar antes da compra custa %d de mana." % cost
 	elif manager.available_relics.is_empty():
 		message = "Altar livre e vazio.\nAguarde a próxima rodada para uma nova oferta."
 	else:
-		message = "Selar relíquia: %d Mana.\nMantém a oferta entre rodadas, até comprar ou liberar o selo.\nComprar libera sem custo adicional. Liberação manual: %d Mana." % [cost,ShopConfig.RELIC_UNSEAL_COST]
+		message = "Sele esta oferta por %d de mana.\nEla fica na loja entre rodadas. Comprar a relíquia desfaz o selo.\nSoltar antes da compra custa %d de mana." % [cost,ShopConfig.RELIC_UNSEAL_COST]
 	if (manager.relic_sealed or not manager.available_relics.is_empty()) and not manager.can_toggle_relic_seal():
 		message += "\nMana insuficiente."
 	info_label.text = message

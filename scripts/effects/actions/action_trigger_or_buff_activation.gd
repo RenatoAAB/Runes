@@ -37,6 +37,14 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		ctx.battle.end_simultaneous_batch()
 
 
+func get_empty_preview_text() -> String:
+	return "Nenhuma runa ao alcance"
+
+
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return slot and slot.rune and (slot.rune.can_activate() or (buff_condition and buff_condition.evaluate(EffectContext.new(slot.rune, slot))))
+
+
 func get_description() -> String:
 	return "Activate targets simultaneously; targets runes with no charges receive +%d charge instead" % buff_amount
 

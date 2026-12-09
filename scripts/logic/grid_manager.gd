@@ -34,7 +34,10 @@ func _init_grid() -> void:
 	grid.clear()
 	for y in range(GRID_SIZE):
 		for x in range(GRID_SIZE):
-			grid.append(GridSlot.new(Vector2i(x, y)))
+			var cell := GridSlot.new(Vector2i(x, y))
+			cell.grid_manager = self
+			cell.slot.grid_cell = weakref(cell)
+			grid.append(cell)
 
 # --- Core Accessors ---
 
@@ -291,6 +294,7 @@ func process_round_end() -> void:
 
 func clear_grid(reset_slot_types: bool = false) -> void:
 	for slot in grid:
+		slot.loose_souls = 0
 		if reset_slot_types:
 			# Recreate slot runtime data to remove applied modifiers and permanent metas.
 			slot.set_slot(SlotInstance.new())

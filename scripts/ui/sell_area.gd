@@ -82,6 +82,9 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	# Rune instances
 	if data.has("rune_instance") and data["rune_instance"] is RuneInstance:
 		var rune = data["rune_instance"] as RuneInstance
+		if rune.alive:
+			_update_display_default()
+			return false
 		var price = ShopConfig.get_rune_sell_price(rune.data.rarity, rune.data.tier)
 		_update_display_sell(rune.data.rune_name, price)
 		return true
@@ -161,6 +164,8 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 
 
 func _sell_rune(rune: RuneInstance, source_ui: Variant) -> void:
+	if rune.alive:
+		return
 	var price = ShopConfig.get_rune_sell_price(rune.data.rarity, rune.data.tier)
 	_emit_sell_event(price, "sell_rune_%s" % rune.data.id)
 	var origin := _describe_sell_source(source_ui)

@@ -11,6 +11,10 @@ import tempfile
 import time
 
 SUITES = {
+    "notebook_rules": "tests/test_notebook_rules.gd",
+    "notebook_ui": "tests/test_notebook_ui.gd",
+    "runes_v5": "tests/test_runes_v5.gd",
+    "phoenix_heat": "tests/test_phoenix_heat.gd",
     "rune_console": "tests/test_rune_console.gd",
     "reader_split": "tests/test_reader_split.gd",
     "panel_inscription": "tests/test_panel_inscription.gd",
@@ -122,7 +126,7 @@ def main():
     if imported['returncode'] == 0 and not imported['script_errors']:
         for name in args.suite or SUITES:
             command = [args.godot, '--audio-driver', 'Dummy', '--path', str(project), '--script', 'res://' + SUITES[name]]
-            if args.render and name in ('ui', 'slot_presentation', 'round_ui', 'mana_activation', 'relic_activation_ui', 'diegetic_numerals', 'panel_inscription'):
+            if args.render and name in ('notebook_ui', 'runes_v5', 'phoenix_heat', 'ui', 'slot_presentation', 'round_ui', 'mana_activation', 'relic_activation_ui', 'diegetic_numerals', 'panel_inscription'):
                 command += ['--rendering-method', 'gl_compatibility', '--resolution', '640x360', '--position', '-2000,-2000', '--', '--capture']
             else:
                 command.insert(1, '--headless')

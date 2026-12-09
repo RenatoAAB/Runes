@@ -10,6 +10,12 @@ const BLAST := Vector2i(2, 2)
 var inscription: Node
 var tooltip: TooltipManager
 var enhanced_receiver: RuneInstance
+var _images := RegEx.create_from_string("\\[img[^\\]]*\\][^\\[]*\\[/img\\]")
+var _markup := RegEx.create_from_string("\\[[^\\]]+\\]")
+
+func words(bbcode: String) -> String:
+	var plain := _markup.sub(_images.sub(bbcode, " ", true), "", true)
+	return " ".join(plain.replace("\u00a0", " ").replace("\n", " ").split(" ", false))
 
 func place(id: String, coord: Vector2i) -> RuneInstance:
 	var data: RuneData = load("res://resources/runes/common/rune_" + id + ".tres")
@@ -63,9 +69,9 @@ func shares_seal_layout() -> bool:
 	main.inventory_manager.set_rune_at(0, RuneInstance.new(starter))
 	await settle()
 	await move_mouse(center(main.inventory_ui_slots[0].rune_ui))
-	var details_first: bool = tooltip.label.is_visible_in_tree() and tooltip.label.get_parsed_text().contains("Derretimento") and not tooltip.diagram.is_visible_in_tree()
-	check(details_first, "Inventory hover starts with the full rune sheet before Shift")
-	if not details_first:
+	var compact_first := tooltip.header.is_visible_in_tree() and tooltip.header.get_parsed_text() == "Derretimento" and tooltip.label.get_parsed_text().contains("Calor") and not tooltip.diagram.is_visible_in_tree()
+	check(compact_first, "Inventory hover shows the compact Derretimento rule before Shift")
+	if not compact_first:
 		return false
 	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	check(tooltip.focused_effect_index == -1 and not tooltip.diagram.visible, "Wheel on the inventory sheet leaves the seals at overview")
@@ -198,7 +204,9 @@ func exercise_catalog() -> void:
 	var sample_rune := RuneInstance.new(sample)
 	check(main.grid_manager.place_rune_instance(sample_rune, GOTA), "Place renamed composition")
 	await hover_cell(GOTA)
-	check(displayed_indices() == [2, 1, 0], "Renamed Gota composition keeps local destruction and residue before the lower charge")
+	await shift(true)
+	check(displayed_indices() == [0, 1, 2], "Renamed Gota keeps the lower charge, residue and destruction in execution order")
+	await shift(false)
 	main.grid_manager.remove_rune(GOTA)
 	var repeated: GameEffect = sample.effects[0].duplicate()
 	repeated.description_override = "Efeito repetido de ensaio"
@@ -207,19 +215,15 @@ func exercise_catalog() -> void:
 	check(main.grid_manager.place_rune_instance(sample_rune, GOTA), "Place repeated-effect fixture")
 	await hover_cell(GOTA)
 	await exercise_rune_plate(sample_rune, main.grid_manager.get_slot(GOTA), "", "board")
-	await shift(true)
 	check(tooltip.label.get_parsed_text().count(repeated.description_override) == 2, "Duplicate effects keep both authored rows")
-	await shift(false)
 	main.grid_manager.remove_rune(GOTA)
 	sample.description_override = "DescriÃ§Ã£o especÃ­fica de ensaio"
 	await move_mouse(Vector2(630, 60))
 	check(main.grid_manager.place_rune_instance(sample_rune, GOTA), "Place description override fixture")
 	await hover_cell(GOTA)
 	await exercise_rune_plate(sample_rune, main.grid_manager.get_slot(GOTA), "", "board")
-	await shift(true)
 	var display := tooltip.label.get_parsed_text()
 	check(display.contains(sample.description_override) and not display.contains(repeated.description_override), "Rune-level override takes precedence over effect rows")
-	await shift(false)
 	main.grid_manager.remove_rune(GOTA)
 	await move_mouse(Vector2(630, 60))
 	await exercise_distinct_targets()
@@ -249,11 +253,13 @@ func exercise_purchase(shop: ShopUI, offer: SlotUI) -> void:
 	await settle()
 	await move_mouse(center(offer.rune_ui))
 	var before := inventory.runes.duplicate()
+	await shift(true)
 	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
-	check(tooltip.header.get_parsed_text().contains("%d Mana" % cost), "Focused page keeps the actual paid price")
+	check(tooltip.notebook.meta.get_parsed_text().to_lower().contains("%d mana" % cost), "Focused page keeps the actual paid price")
 	check(root.get_node("Stats").get_money() == cost and inventory.runes == before and manager.available_runes == [data], "Wheel preserves currency, inventory and stock")
 	await button(true)
 	await button(false)
+	await shift(false)
 	var bought := inventory.get_rune_at(first_empty)
 	check(first_empty >= 0 and bought != null and bought.data == data and inventory.get_rune_count() == before.size() + 1 and manager.available_runes.is_empty() and root.get_node("Stats").get_money() == 0, "Clicking inspected offer charges exactly once and delivers the same rune")
 	if bought:
@@ -267,48 +273,50 @@ func exercise_rune_plate(rune: RuneInstance, slot: GridSlot, price: String, loca
 	for i in rune.data.effects.size():
 		if rune.data.effects[i]:
 			expected_indices.append(i)
-	var inventory_default := location == "inventory"
-	if inventory_default:
-		check_rune_plate(rune, slot, price, location)
-		check(not tooltip.diagram.is_visible_in_tree(), "Inventory defaults to the sheet for " + identity)
-		await shift(true)
+	check_rune_plate(rune, slot, price, location)
+	check(not tooltip.diagram.is_visible_in_tree(), "Hover opens the compact rule for " + identity)
+	await wheel(MOUSE_BUTTON_WHEEL_DOWN, false)
+	check(tooltip.focused_effect_index == -1 and not tooltip.diagram.is_visible_in_tree(), "The wheel alone leaves the compact rule selected for " + identity)
+	await shift(true)
 	var indices := displayed_indices()
-	check(tooltip.focused_effect_index == -1 and tooltip.diagram.focus_position == -1, "Hover starts at overview for " + identity)
-	check(tooltip.header.is_visible_in_tree() and tooltip.header.get_parsed_text().contains(rune.data.rune_name), "Overview identifies " + identity)
+	var ctx := EffectContext.new(rune, slot, BattleContext.new(main.grid_manager) if slot else null)
+	ctx.can_evaluate = slot != null
+	var focus_texts: Dictionary = NotebookContent.rune(rune, tooltip.effect_pages, "", price, ctx).get("focus_texts", {})
+	check(tooltip.focused_effect_index == -1 and tooltip.diagram.focus_position == -1 and page_at_lower_left(), "Shift opens the anchored overview for " + identity)
+	check(tooltip.header.is_visible_in_tree() and tooltip.header.get_parsed_text() == NotebookContent.ACCENTS.get(rune.data.rune_name, rune.data.rune_name), "Overview identifies " + identity)
 	for element in GameEnums.normalize_elements(rune.get_elements()):
-		check(tooltip.header.text.contains(ElementIcons.ICON_PATHS[element]), "Overview uses authored elemental icon for %s in %s" % [element, identity])
+		check(tooltip.notebook.meta.text.contains(ElementIcons.ICON_PATHS[element]), "Overview uses the rune's elemental icon for %s in %s" % [element, identity])
 	if not price.is_empty():
-		check(tooltip.header.get_parsed_text().contains(price), "Overview keeps the price for " + identity)
+		check(tooltip.notebook.meta.get_parsed_text().to_lower().contains(price.to_lower()), "Overview keeps the price for " + identity)
 	if rune.data.description_override.is_empty() and not expected_indices.is_empty():
-		var sorted := indices.duplicate()
-		sorted.sort()
-		check(tooltip.diagram.is_visible_in_tree() and sorted == expected_indices, "Shared overview covers every original effect index for " + identity)
+		check(tooltip.diagram.is_visible_in_tree() and indices == expected_indices, "Shared overview follows the original execution order for " + identity)
 		if rune.data.id == "gota":
-			check(indices == [2, 1, 0], "Gota orders destruction, residue and charge the same way in " + location)
+			check(indices == [0, 1, 2], "Gota orders charge, residue and destruction the same way in " + location)
 			await snap("panel-inscription-gota-" + location)
 		for pos in indices.size():
 			await wheel(MOUSE_BUTTON_WHEEL_DOWN, false)
-			check_focused_page(rune, indices, pos, price, identity)
+			check_focused_page(rune, indices, pos, price, identity, focus_texts)
 			if pos == 0 and rune.data.id == "derretimento":
-				await shift(not inventory_default)
-				check(not tooltip.diagram.is_visible_in_tree() and tooltip.label.get_parsed_text().contains("200"), "Shift opens the full entry while focused in " + location)
-				await shift(inventory_default)
-				check(tooltip.diagram.focus_position == pos and tooltip.focused_effect_index == indices[pos], "Shift restores the same seal in " + location)
+				await shift(false)
+				check(not tooltip.diagram.is_visible_in_tree() and tooltip.focused_effect_index == -1 and tooltip.label.get_parsed_text().contains("Calor"), "Releasing Shift restores the compact rule while focused in " + location)
+				await shift(true)
+				check(tooltip.diagram.focus_position == pos and tooltip.focused_effect_index == indices[pos], "Holding Shift again restores the same seal in " + location)
 				if location != "board":
 					await snap("panel-inscription-%s-foco" % location)
 		await wheel(MOUSE_BUTTON_WHEEL_DOWN, false)
 		check(tooltip.focused_effect_index == -1 and tooltip.diagram.focus_position == -1, "Forward wheel wraps to overview for " + identity)
 		await wheel(MOUSE_BUTTON_WHEEL_UP, false)
-		check_focused_page(rune, indices, indices.size() - 1, price, identity)
+		check_focused_page(rune, indices, indices.size() - 1, price, identity, focus_texts)
 		await wheel(MOUSE_BUTTON_WHEEL_DOWN, false)
 	else:
 		await wheel(MOUSE_BUTTON_WHEEL_DOWN)
-		check(tooltip.focused_effect_index == -1 and tooltip.label.get_parsed_text().contains(rune.data.description_override), "Authored description survives wheel without inventing an effect index for " + identity)
-	await shift(not inventory_default)
-	check_rune_plate(rune, slot, price, location)
+		var entry := NotebookContent.RuneEntries.text_for(rune.data)
+		var expected := NotebookContent.rich(entry[0]) if not entry.is_empty() else rune.data.description_override
+		check(tooltip.focused_effect_index == -1 and words(tooltip.label.text) == words(expected), "A single reading keeps its authored text and has no invented effect index for " + identity)
 	await shift(false)
+	check(not tooltip.diagram.is_visible_in_tree() and tooltip.focused_effect_index == -1, "Releasing Shift closes inspection for " + identity)
 
-func check_focused_page(rune: RuneInstance, indices: Array[int], pos: int, price: String, identity: String) -> void:
+func check_focused_page(rune: RuneInstance, indices: Array[int], pos: int, price: String, identity: String, focus_texts: Dictionary) -> void:
 	var index := indices[pos]
 	var label := "%s, effect %d" % [identity, index]
 	check(tooltip.focused_effect_index == index and tooltip.diagram.focus_position == pos and tooltip.diagram.is_visible_in_tree() and displayed_indices() == indices, "Focus highlights its own seal and preserves every sibling for " + label)
@@ -318,11 +326,12 @@ func check_focused_page(rune: RuneInstance, indices: Array[int], pos: int, price
 		var action := tooltip.diagram.get_node_or_null("Action%d" % row) as RichTextLabel
 		var location := tooltip.diagram.get_node_or_null("Location%d" % row) as RichTextLabel
 		var target := tooltip.diagram.get_node_or_null("Target%d" % row) as RichTextLabel
-		check(action != null and action.is_visible_in_tree() and not action.text.is_empty() and target != null and target.is_visible_in_tree() and row_has_location(location), "Location, action and target of row %d remain engraved for %s" % [row, label])
+		check(action != null and action.is_visible_in_tree() and not action.text.is_empty() and target != null and target.is_visible_in_tree() and location != null and location.is_visible_in_tree() and not location.get_parsed_text().is_empty(), "Location, action and target of row %d remain engraved for %s" % [row, label])
 		if row != pos or not action or not target or not location:
 			continue
 		var page: Dictionary = tooltip.diagram.pages[pos]
-		check(page.index == index and tooltip.label.text.begins_with(tooltip._wrap_text(page.text, 90)) and not tooltip.label.get_parsed_text().strip_edges().is_empty(), "Visible explanation belongs to " + label)
+		var expected: String = words(focus_texts.get(index, page.text))
+		check(page.index == index and words(tooltip.label.text) == expected and not expected.is_empty(), "Visible explanation belongs to " + label)
 		# Assert asset identity and order, independent of the size used in a socket.
 		var after := 0
 		for token: String in page.symbols.split("[/img]", false):
@@ -334,42 +343,49 @@ func check_focused_page(rune: RuneInstance, indices: Array[int], pos: int, price
 				after = at + glyph.length()
 		if rune.data.id == "gota":
 			check(location.get_parsed_text().contains("Abaixo" if index == 0 else "Aqui"), "Gota identifies the lower rune or current cell for " + label)
-		if rune.data.id == "derretimento" and index == 1:
+		if rune.data.id == "derretimento" and index == 0:
 			check(not target.text.contains("sprites/runes") and location.get_parsed_text().contains("Aqui"), "Petrification identifies the cell independently of its occupant in " + identity)
+		if rune.data.id == "fluxo":
+			var rule := words(tooltip.label.text)
+			check(rule.contains("+2 ativações") and rule.contains("próximo slot") and rule.contains("nesta rodada"),
+				"Fluxo describes its actual two temporary activations and next-slot recipient in Portuguese for " + identity)
 	if not rune.data.effects[index].description_override.is_empty():
-		check(tooltip.label.get_parsed_text().contains(rune.data.effects[index].description_override), "Focused page respects the authored effect text for " + label)
+		var entry := NotebookContent.RuneEntries.text_for(rune.data)
+		var expected := rune.data.effects[index].description_override
+		if not entry.is_empty():
+			var focused := NotebookContent.RuneEntries.focused_rule(rune.data, entry[0], index)
+			if not focused.is_empty(): expected = NotebookContent.rich(focused)
+		check(words(tooltip.label.text).contains(words(expected)), "Focused page preserves the catalog rule or the custom effect override for " + label)
 	if not price.is_empty():
-		check(tooltip.header.get_parsed_text().contains(price), "Focused page keeps the offer price for " + label)
+		check(tooltip.notebook.meta.get_parsed_text().to_lower().contains(price.to_lower()), "Focused page keeps the offer price for " + label)
 
 
-## Two adjacent local seals can share one "Aqui" etched on their row.
-func row_has_location(location: RichTextLabel) -> bool:
-	if not location or location.get_parsed_text().is_empty():
-		return false
-	for node in tooltip.diagram.get_children():
-		var other := node as RichTextLabel
-		if other and String(other.name).begins_with("Location") and other.is_visible_in_tree() and is_equal_approx(other.position.y, location.position.y) and other.get_parsed_text() == location.get_parsed_text():
-			return true
-	return false
+func page_at_lower_left() -> bool:
+	var corner := tooltip.panel.get_global_transform() * Vector2(0, tooltip.panel.size.y)
+	var area := viewport.get_visible_rect()
+	return is_zero_approx(corner.x - area.position.x) and absf(corner.y - area.end.y) <= 3
 
 
 func check_rune_plate(rune: RuneInstance, slot: GridSlot, price: String, location: String) -> void:
-	var battle := BattleContext.new(main.grid_manager) if slot else null
-	var ctx := EffectContext.new(rune, slot, battle)
-	ctx.can_evaluate = slot != null
-	var expected := TooltipBuilder.build_rune_tooltip(rune, ctx, ctx.can_evaluate, price)
 	var label := "%s in %s" % [rune.data.id, location]
-	var parsed := tooltip.label.get_parsed_text()
-	check(tooltip.panel.is_visible_in_tree() and parsed.contains(rune.data.rune_name), "Visible tooltip identifies " + label)
-	check(tooltip.label.text.begins_with(tooltip._wrap_text(expected, 90)), "Full generated description for " + label)
-	check(viewport.get_visible_rect().encloses(tooltip.panel.get_global_rect()), "Complete rune card fits inside the playable viewport for " + label)
-	for element in GameEnums.normalize_elements(rune.get_elements()):
-		check(tooltip.label.text.contains(ElementIcons.ICON_PATHS[element]), "Authored elemental icon for %s in %s" % [element, label])
-	check(tooltip.panel.get_theme_stylebox("panel") == tooltip.planning_style, "Common rune plate for " + label)
-	if location == "shop":
-		check(not price.is_empty() and parsed.contains(price), "Shop retains offer price for " + label)
+	var title: String = NotebookContent.ACCENTS.get(rune.data.rune_name, rune.data.rune_name)
+	check(tooltip.panel == tooltip.notebook and tooltip.panel.is_visible_in_tree() and tooltip.inspected_rune == rune
+		and tooltip.header.get_parsed_text() == title, "The shared notebook identifies the hovered instance for " + label)
+	var authored := NotebookContent.RuneEntries.text_for(rune.data)
+	if not authored.is_empty():
+		check(words(tooltip.label.text) == words(NotebookContent.rich(authored[0])), "Compact rule uses the catalog entry and its effect values for " + label)
+	elif not rune.data.description_override.is_empty():
+		check(tooltip.label.get_parsed_text().contains(rune.data.description_override), "Compact rule keeps the rune-level override for " + label)
 	else:
-		check(tooltip.panel.global_position.is_equal_approx(tooltip.planning_anchor.global_position), "Planning rail anchors " + label)
+		var ctx := EffectContext.new(rune, slot, BattleContext.new(main.grid_manager) if slot else null)
+		ctx.can_evaluate = slot != null
+		for page in TooltipBuilder.build_rune_effect_pages(rune, ctx, ctx.can_evaluate):
+			check(words(tooltip.label.text).contains(words(page.text)), "Generic rule includes original effect %d for %s" % [page.index, label])
+	check(page_at_lower_left() and viewport.get_visible_rect().has_point(center(tooltip.header)) and viewport.get_visible_rect().has_point(center(tooltip.notebook.meta)), "Notebook and its identifying text stay anchored in the lower left for " + label)
+	for element in GameEnums.normalize_elements(rune.get_elements()):
+		check(tooltip.notebook.meta.text.contains(ElementIcons.ICON_PATHS[element]), "Elemental identity for %s in %s" % [element, label])
+	if location == "shop":
+		check(not price.is_empty() and tooltip.notebook.meta.get_parsed_text().to_lower().contains(price.to_lower()), "Shop retains offer price for " + label)
 
 func exercise_distinct_targets() -> void:
 	var data: RuneData = load("res://resources/runes/common/rune_gota.tres").duplicate()
@@ -386,6 +402,8 @@ func exercise_distinct_targets() -> void:
 	check(main.grid_manager.place_rune_instance(source, GOTA), "Place two-direction charge fixture")
 	await hover_cell(GOTA)
 	check(inscription.targets.size() == 2 and FIRE in inscription.targets and BELOW in inscription.targets, "Overview lights both real receivers")
+	await shift(true)
+	check(inscription.preview and FIRE in inscription.targets and BELOW in inscription.targets, "Entering inspection keeps both recipients in the overview")
 	for i in 2:
 		var active: Vector2i = [FIRE, BELOW][i]
 		var other: Vector2i = [BELOW, FIRE][i]
@@ -409,6 +427,7 @@ func exercise_distinct_targets() -> void:
 	await wheel(MOUSE_BUTTON_WHEEL_UP)
 	await move_mouse(Vector2(630, 60))
 	check(tooltip.focused_effect_index == -1 and not tooltip.panel.visible and no_insight(), "Leaving a focused rune closes the plate and clears its pulse")
+	await shift(false)
 	check_preview_randomness(source)
 	for cell in [GOTA, FIRE, BELOW]:
 		main.grid_manager.remove_rune(cell)
@@ -441,7 +460,7 @@ func check_preview_randomness(rune: RuneInstance) -> void:
 	randomize()
 
 func check_lago_attunement(progress: String) -> void:
-	var seal := tooltip.diagram.get_node_or_null("Condition0") as RichTextLabel
+	var seal := tooltip.diagram.get_node_or_null("Target0") as RichTextLabel
 	check(seal != null and seal.is_visible_in_tree() and seal.text.contains(ElementIcons.ICON_PATHS[GameEnums.Element.EARTH]) and seal.get_parsed_text().contains(progress), "Lago's visible attunement seal identifies Earth and its contribution " + progress)
 
 
@@ -453,29 +472,25 @@ func exercise_board() -> void:
 	check(starter != null, "Derretimento is reachable from the initial inventory")
 	if starter:
 		await move_mouse(center(starter))
-		check(tooltip.panel.visible and tooltip.panel.global_position.is_equal_approx(tooltip.planning_anchor.global_position) and tooltip.label.get_parsed_text().contains("Derretimento") and not tooltip.diagram.visible, "Inventory hover opens the anchored full sheet")
+		check(tooltip.panel.visible and page_at_lower_left() and tooltip.header.get_parsed_text() == "Derretimento" and not tooltip.diagram.visible, "Inventory hover opens the anchored compact rule")
 	for coord in main.grid_ui_slots:
 		main.grid_manager.remove_rune(coord)
 	place("derretimento", GOTA)
 	await hover_cell(GOTA)
-	check(inscription.preview and tooltip.panel.visible and tooltip.panel.global_position.is_equal_approx(tooltip.planning_anchor.global_position), "The first starter rune opens the anchored planning readout")
+	check(inscription.preview and tooltip.panel.visible and page_at_lower_left() and not tooltip.diagram.visible, "The first starter rune opens the compact notebook in the lower left")
 	await snap("panel-inscription-derretimento")
-	check(tooltip.diagram.get_node("Action0").get_parsed_text().contains("200"), "Overview shows the value beside Derretimento's score symbol")
+	await shift(true)
+	check(tooltip.diagram.pages.size() == 2, "Derretimento shows petrification and panel heat")
 	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
-	var score_stamp := tooltip.diagram.get_node("Action0") as RichTextLabel
-	check(tooltip.focused_effect_index == 0 and tooltip.label.get_parsed_text().contains("200") and score_stamp.text.contains("laser.png") and score_stamp.text.contains("200") and not score_stamp.text.contains("petrified.png"), "Derretimento isolates score and +200 in the first seal")
-	check(inscription.stamped_cells == [GOTA] and inscription.stamp_symbols.contains("laser.png"), "The score is engraved over Derretimentoâ€™s own position")
-	await snap("panel-inscription-derretimento-pontos")
-	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
-	var stone_stamp := tooltip.diagram.get_node("Action1") as RichTextLabel
-	check(tooltip.focused_effect_index == 1 and tooltip.label.get_parsed_text().to_lower().contains("petr") and stone_stamp.text.contains("petrified.png") and not stone_stamp.text.contains("laser.png"), "Derretimento isolates petrification with its distinct notebook symbol")
-	check(inscription.stamped_cells == [GOTA] and inscription.stamp_symbols.contains("petrified.png") and not inscription.stamp_symbols.contains("laser.png"), "The next notch replaces the score glyph with stone on the same real cell")
+	var stone_stamp := tooltip.diagram.get_node("Action0") as RichTextLabel
+	check(tooltip.focused_effect_index == 0 and stone_stamp.text.contains("petrified.png") and inscription.stamped_cells == [GOTA], "First seal petrifies the current cell")
 	await capture_cell_stamp(GOTA)
 	await snap("panel-inscription-derretimento-petrificar")
-	await shift(true)
-	check(tooltip.label.get_parsed_text().contains("200") and "petr" in tooltip.label.get_parsed_text().to_lower(), "Derretimento shows both authored effects")
-	check(tooltip.label.text.contains("notebook_icons/laser.png") and tooltip.label.text.contains("notebook_icons/petrified.png"), "Scoring and petrification use distinct notebook symbols")
+	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	var heat_stamp := tooltip.diagram.get_node("Action1") as RichTextLabel
+	check(tooltip.focused_effect_index == 1 and heat_stamp.text.contains("notebook/icons/heat.png") and tooltip.label.get_parsed_text().contains("painel"), "Second seal explains panel-wide heat")
 	await shift(false)
+	check(tooltip.label.get_parsed_text().contains("Calor") and tooltip.label.get_parsed_text().contains("Petrifique"), "Compact rule shows heat and petrification")
 	main.grid_manager.remove_rune(GOTA)
 	var drop := place("gota", GOTA)
 	var receiver := place("labareda", BELOW)
@@ -485,41 +500,43 @@ func exercise_board() -> void:
 	place("explosao", BLAST)
 	await settle()
 	await hover_cell(LAGO)
+	await shift(true)
 	check(inscription.preview and inscription.attuned_cells == [EARTH] and inscription.targets.is_empty(), "Lago shows contributing Earth before the bonus can apply")
-	check_lago_attunement("1/2")
 	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
-	check(inscription.stamped_cells.is_empty() and tooltip.label.get_parsed_text().contains("1/2"), "Affinity progress updates in the focused rune card")
+	check_lago_attunement("1/2")
+	check(inscription.stamped_cells.is_empty() and (tooltip.diagram.get_node("Target0") as RichTextLabel).get_parsed_text().contains("1/2"), "Affinity progress updates in the focused rune card")
 	check(mana_material(EARTH).get_shader_parameter("affinity_element") == GameEnums.Element.EARTH and mana_material(EARTH).get_shader_parameter("affinity_weight") > 0.0, "The Earth neighbor's real mana material receives the elemental pulse")
 	place("quartzo", SECOND_EARTH)
 	await settle()
 	check(inscription.attuned_cells.size() == 2 and EARTH in inscription.attuned_cells and SECOND_EARTH in inscription.attuned_cells, "Stationary hover picks up second Earth")
 	check_lago_attunement("2/2")
-	check(tooltip.focused_effect_index == 0 and tooltip.label.get_parsed_text().contains("2/2"), "Grid change recomputes the condition on the same page")
+	check(tooltip.focused_effect_index == 0 and (tooltip.diagram.get_node("Target0") as RichTextLabel).get_parsed_text().contains("2/2"), "Grid change recomputes the condition on the same page")
 	check(inscription.targets.size() == 3 and EARTH in inscription.targets and SECOND_EARTH in inscription.targets and FIRE in inscription.targets, "The bonus includes Fire and excludes the diagonal Gota")
 	await snap("panel-inscription-lago")
 	await hover_cell(GOTA)
 	check(inscription.source_rune == drop and effect_page(0).shape_cells == [BELOW] and effect_page(0).target.contains(receiver.data.textures[0].resource_path), "Gota finds the exact source and receiver")
 	check(mana_material(EARTH).get_shader_parameter("affinity_weight") == 0.0 and mana_material(BELOW).get_shader_parameter("insight_phase") >= 0.0, "Leaving Lago clears Earth attunement and starts mana flow at Gota's receiver")
-	check(displayed_indices() == [2, 1, 0] and effect_page(2).shape_cells == [GOTA] and effect_page(1).shape_cells == [GOTA], "Local destruction and residue share the source socket")
+	check(displayed_indices() == [0, 1, 2] and effect_page(2).shape_cells == [GOTA] and effect_page(1).shape_cells == [GOTA], "Local destruction and residue share the source socket")
 	check(effect_page(0).amount == "+1" and effect_page(0).text.to_lower().contains("permanent"), "Permanent +1 belongs to the rune below")
 	await snap("panel-inscription-gota")
-	await shift(true)
-	check(no_insight() and tooltip.panel.is_visible_in_tree() and tooltip.label.get_parsed_text().contains("Gota"), "Shift reveals the native rune details")
 	await shift(false)
-	check(inscription.source_rune == drop and tooltip.diagram.is_visible_in_tree() and tooltip.diagram.focus_position == -1, "Releasing Shift restores Gota's inscription")
-	for index in [2, 1, 0]:
+	check(inscription.source_rune == drop and tooltip.panel.is_visible_in_tree() and tooltip.header.get_parsed_text() == "Gota" and not tooltip.diagram.visible, "Gota's compact rule keeps the board preview")
+	await shift(true)
+	check(inscription.source_rune == drop and tooltip.diagram.is_visible_in_tree() and tooltip.diagram.focus_position == -1, "Shift opens Gota's inscription and keeps the board preview")
+	for index in [0, 1, 2]:
 		await wheel(MOUSE_BUTTON_WHEEL_DOWN)
 		check(tooltip.focused_effect_index == index and inscription.stamp_symbols == effect_page(index).symbols, "Wheel engraves the selected Gota action %d" % index)
 		check(inscription.stamped_cells == ([BELOW] if index == 0 else [GOTA]) and (BELOW in inscription.lit_cells) == (index == 0), "The Gota seal and pulse agree about its recipient for effect %d" % index)
-	await shift(true)
 	await shift(false)
-	check(tooltip.focused_effect_index == 0 and inscription.stamped_cells == [BELOW], "Shift restores Gota's lower charge and the matching board stamp")
+	check(tooltip.focused_effect_index == -1 and inscription.preview and inscription.stamped_cells.is_empty(), "Releasing Shift clears the selected Gota stamp and retains the overview")
+	await shift(true)
+	check(tooltip.focused_effect_index == 2 and inscription.stamped_cells == [GOTA], "Shift restores Gota's destruction and the matching board stamp")
 	await wheel(MOUSE_BUTTON_WHEEL_UP)
 	check(tooltip.focused_effect_index == 1, "Reverse wheel returns to residue")
-	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	await wheel(MOUSE_BUTTON_WHEEL_UP)
 	main.grid_manager.remove_rune(BELOW)
 	await settle()
-	check(inscription.preview and displayed_indices() == [2, 1, 0] and effect_page(0).shape_cells.is_empty() and inscription.stamped_cells.is_empty() and inscription.stamp_symbols.is_empty(), "Removing recipient disables the focused charge and keeps both local seals")
+	check(inscription.preview and displayed_indices() == [0, 1, 2] and effect_page(0).shape_cells.is_empty() and inscription.stamped_cells.is_empty() and inscription.stamp_symbols.is_empty(), "Removing recipient disables the focused charge and keeps both local seals")
 	check(main.grid_manager.place_rune_instance(receiver, BELOW), "Restore original recipient")
 	await settle()
 	check(effect_page(0).target.contains(receiver.data.textures[0].resource_path) and inscription.stamped_cells == [BELOW], "Restored recipient updates under stationary pointer")
@@ -533,14 +550,17 @@ func exercise_board() -> void:
 	check(main.grid_manager.get_slot(GOTA).rune == drop, "Rejected drop preserves Gota")
 	var blast_cell: GridSlot = main.grid_manager.get_slot(BLAST)
 	blast_cell.slot.apply_modifier(load("res://resources/slot_modifiers/slot_accumulator.tres"))
+	blast_cell.slot.set_meta("accumulator_score_bonus", 37)
 	main._on_grid_slot_changed(BLAST)
 	root.get_node("Stats")._previous_round_score_by_rune["explosao"] = 23
+	await shift(false)
 	await hover_cell(BLAST)
-	check(inscription.preview and inscription.source == BLAST and tooltip.focused_effect_index == -1, "ExplosÃ£o opens at its own overview")
+	check(inscription.preview and inscription.source == BLAST and tooltip.focused_effect_index == -1, "Explosão opens at its own overview")
+	check(tooltip.label.get_parsed_text().contains("200") and tooltip.label.get_parsed_text().contains("Calor"), "Explosão shows score and heat")
 	await shift(true)
-	check(tooltip.label.get_parsed_text().contains("400") and tooltip.label.text.contains("notebook_icons/destroyed_x.png"), "ExplosÃ£o shows the score and destruction symbol")
-	check(tooltip.panel.is_visible_in_tree() and tooltip.label.get_parsed_text().contains("buff"), "Modified slot keeps its native description during inspection")
-	check(tooltip.stats_panel.is_visible_in_tree() and tooltip.stats_label.get_parsed_text().contains("+23"), "Previous-round statistics stay visible during inspection")
+	var slot_notes: String = tooltip.label.get_parsed_text()
+	check(inscription.preview and tooltip.panel.is_visible_in_tree() and slot_notes.contains("Neste slot") and slot_notes.contains("Bônus guardado") and slot_notes.contains("+37 pontos"), "Inspection keeps the board preview and the actual storage of the modified slot")
+	check(tooltip.notebook.result.is_visible_in_tree() and tooltip.notebook.result.get_parsed_text().contains("+23"), "The notebook result retains previous-round statistics during inspection")
 	await shift(false)
 	await hover_cell(FIRE)
 	check(inscription.preview and inscription.source == FIRE and tooltip.panel.is_visible_in_tree() and tooltip.header.get_parsed_text().contains("Labareda"), "Ordinary rune uses the planning plate with its name")
@@ -557,7 +577,8 @@ func exercise_board() -> void:
 	check(main.grid_manager.place_rune_instance(drop, GOTA), "Restore original Gota")
 	await settle()
 	check(inscription.source_rune == drop, "Stationary hover finds the restored Gota")
-	await exercise_panels(drop)
+	await shift(true)
+	await exercise_board_modifiers(drop)
 	await exercise_read(receiver)
 
 ## Isolate the canvas over the occupied cell from its animated mana background.
@@ -582,49 +603,35 @@ func capture_cell_stamp(coord: Vector2i) -> void:
 	bare.save_png("res://tests/panel-inscription-casa-sem-carimbo.png")
 
 
-func exercise_panels(drop: RuneInstance) -> void:
-	var panels: PanelManager = main._panel_manager
-	check(panels.unlock_panel(1), "Unlock second panel")
-	panels.setup_all_panels(main)
-	var first_reader: Reader = main.reader
-	panels.switch_to_panel(1)
-	await settle()
-	check(main.reader != first_reader and no_insight(), "Switching panels discards old forecast and binds another Reader")
-	enhanced_receiver = place("explosao", GOTA)
-	await move_mouse(Vector2(630, 60))
-	await hover_cell(GOTA)
-	check(inscription.preview and inscription.source_name == main.grid_manager.get_slot(GOTA).rune.data.rune_name, "Same coordinates in second panel use that panel's rune")
-	var second_grid: GridManager = main.grid_manager
-	second_grid.get_slot(GOTA).slot.apply_modifier(load("res://resources/slot_modifiers/slot_enhancer.tres"))
-	second_grid.slot_changed.emit(GOTA)
-	place("gota", FIRE)
-	await hover_cell(FIRE)
-	check(effect_page(0).amount == "+2" and effect_page(0).shape_cells == [GOTA], "Enhancer at Gota's receiver doubles the predicted permanent charge")
-	place("lago", LAGO)
-	second_grid.get_slot(LAGO).slot.apply_modifier(load("res://resources/slot_modifiers/slot_refractor.tres"))
-	second_grid.slot_changed.emit(LAGO)
+func exercise_board_modifiers(drop: RuneInstance) -> void:
+	var grid: GridManager = main.grid_manager
+	grid.remove_rune(SECOND_EARTH)
+	grid.remove_rune(EARTH)
+	place("gota", EARTH)
+	var target := Vector2i(2,1)
+	enhanced_receiver = place("explosao", target)
+	grid.get_slot(target).slot.apply_modifier(load("res://resources/slot_modifiers/slot_enhancer.tres"))
+	grid.slot_changed.emit(target)
+	await hover_cell(EARTH)
+	check(effect_page(0).amount == "+2" and effect_page(0).shape_cells == [target], "Enhancer at Gota's receiver doubles the predicted permanent charge")
+	grid.get_slot(LAGO).slot.apply_modifier(load("res://resources/slot_modifiers/slot_refractor.tres"))
+	grid.slot_changed.emit(LAGO)
 	await hover_cell(LAGO)
-	check(inscription.attuned_cells.is_empty() and FIRE in inscription.targets, "Refractor allows Lago's actual bonus with no false Earth affinity")
+	check(inscription.attuned_cells.is_empty() and FIRE in inscription.targets, "Refractor allows Lago's bonus with no false Earth affinity")
 	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
-	check(tooltip.label.get_parsed_text().contains("Refrator") and tooltip.label.get_parsed_text().contains("0/2"), "The card explains the bypass separately from actual affinity")
-	panels.switch_to_panel(0)
-	await settle()
-	await move_mouse(Vector2(630, 60))
+	var gate := (tooltip.diagram.get_node("Target0") as RichTextLabel).get_parsed_text()
+	check(gate.contains("Refractor") and gate.contains("0/2"), "The card explains the bypass separately from actual affinity")
 	await hover_cell(GOTA)
-	check(main.reader == first_reader and inscription.source_rune == drop, "Returning restores the first Reader and original Gota")
+	check(inscription.source_rune == drop, "Original Gota and enhanced recipient share the same board")
 
 func exercise_read(receiver: RuneInstance) -> void:
 	var grid: GridManager = main.grid_manager
-	var panels: PanelManager = main._panel_manager
-	var first_reader: Reader = main.reader
-	var second_reader: Reader = panels.get_panel(1).reader
-	for panel in main._panel_manager.get_unlocked_panels():
-		panel.reader.reading_pace = null
-		panel.reader.step_delay = 0.12
-	panels.switch_to_panel(1)
+	var reader: Reader = main.reader
+	reader.reading_pace = null
+	reader.step_delay = 0.12
 	await move_mouse(Vector2(630, 60))
-	await hover_cell(GOTA)
-	check(inscription.preview, "Start from the second panel with ExplosÃ£o under the cursor")
+	await hover_cell(BLAST)
+	check(inscription.preview and inscription.source == BLAST, "The board shows the forecast for the hovered Explosão")
 	await wheel(MOUSE_BUTTON_WHEEL_DOWN)
 	check(tooltip.focused_effect_index == 0, "Start round from a focused effect")
 	var observed := {"notes": 0, "matched": true, "charged": false}
@@ -639,13 +646,11 @@ func exercise_read(receiver: RuneInstance) -> void:
 	var bus := root.get_node("EventBus")
 	bus.rune_activation_started.connect(on_note)
 	main.game_manager.start_battle()
-	check(no_insight() and tooltip.focused_effect_index == -1 and main.reader == first_reader, "Round clears focus and forecast and shows the first Reader under a stationary pointer")
+	check(no_insight() and tooltip.focused_effect_index == -1 and main.reader == reader, "Round clears focus and forecast and shows the board Reader under a stationary pointer")
 	var clear_throughout := true
 	var captured := false
 	var saw_read := false
-	var saw_second_reader := false
 	var moved_cursor := false
-	# Two active panels each finish their absorption and discharge.
 	var deadline := Time.get_ticks_msec() + 18000
 	while main.game_manager.current_phase == GameEnums.GamePhase.BATTLE and Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -655,23 +660,20 @@ func exercise_read(receiver: RuneInstance) -> void:
 		if not moved_cursor and main.reader.is_running:
 			await hover_cell(LAGO)
 			await wheel(MOUSE_BUTTON_WHEEL_DOWN)
-			check(tooltip.focused_effect_index == -1 and no_insight(), "Wheel during the read keeps the planning forecast closed")
+			check(tooltip.focused_effect_index == -1 and not tooltip.diagram.is_visible_in_tree() and no_insight(), "Wheel during the read keeps the planning diagram and forecast closed")
 			moved_cursor = true
-		if inscription.step == GOTA and main.reader == first_reader and first_reader.is_running:
+		if inscription.step == GOTA and main.reader == reader and reader.is_running:
 			saw_read = true
 			if capture and not captured:
 				await snap("panel-inscription-reader")
 				captured = true
-		if second_reader.is_running and main.reader == second_reader and inscription.step == GOTA:
-			saw_second_reader = true
 	bus.rune_activation_started.disconnect(on_note)
 	check(observed.notes > 0 and observed.matched, "Live activations feed the displayed panel's reader their effective elements")
 	check(observed.charged and not inscription.light.get_node("SceneExposure").visible, "Crystal exposure runs during discharge and clears when combat ends")
 	check(saw_read and moved_cursor and clear_throughout and no_insight(), "Reader passes through Gota while new hover stays out of combat")
-	check(saw_second_reader, "Combat automatically shows the active second Reader")
-	check(main.game_manager.current_phase != GameEnums.GamePhase.BATTLE, "Multi-panel round completes")
-	check(main.reader == second_reader and panels.active_panel_index == 1, "The original planning selection survives the multi-panel read")
+	check(main.game_manager.current_phase != GameEnums.GamePhase.BATTLE, "The round completes")
+	check(main.reader == reader and main._panel_manager.get_panel(1) == null, "The same board and Reader return to planning")
 	check(grid.get_slot(BELOW).rune == receiver and receiver.permanent_buffs.get("activation_bonus", 0) == 1, "Surviving lower rune receives one permanent activation")
 	check(grid.get_slot(GOTA).rune == null and grid.get_slot(GOTA).slot.has_specific_residue("mana_residue"), "Gota is destroyed and leaves mana residue on its original cell")
-	check(grid.get_slot(BLAST).rune == null, "ExplosÃ£o destroys itself on the real read")
-	check(enhanced_receiver.permanent_buffs.get("activation_bonus", 0) == 2, "The second Reader grants the two permanent activations forecast for the Enhancer")
+	check(grid.get_slot(BLAST).rune != null and grid.get_slot(BLAST).rune.data.id == "explosao", "Explosão survives its real read")
+	check(enhanced_receiver.permanent_buffs.get("activation_bonus", 0) == 2, "The Reader grants the two permanent activations forecast for the Enhancer")

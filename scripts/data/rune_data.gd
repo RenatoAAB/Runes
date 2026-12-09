@@ -21,6 +21,12 @@ extends Resource
 @export_group("Behavior")
 ## List of modular effects this rune possesses.
 @export var effects: Array[GameEffect] = []
+@export var accepts_soul := false
+@export var free_reads := false
+@export var anomaly_aura := false
+@export var growth_per_creation := 0
+@export var rebirth_score := 0
+@export var keeps_soul_on_rebirth := false
 ## Optional manual tooltip text. When set, replaces auto-generated effect descriptions.
 @export_multiline var description_override: String = ""
 

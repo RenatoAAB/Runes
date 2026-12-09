@@ -6,6 +6,8 @@ uniform vec2 field_pixels = vec2(120.0);
 uniform bool enabled = true;
 uniform float wave_contrast : hint_range(0.0, 1.0) = 0.5;
 uniform float loop_churn : hint_range(0.0, 1.0) = 0.0;
+// Local age in seconds after the stone touches its own pool; -1 is at rest.
+uniform float soul_wave_age = -1.0;
 // Preview light belongs to the liquid under the rune. Adjacent recipients
 // sample a common wavefront in board space, even across different basins.
 uniform float insight_phase = -1.0;
@@ -107,11 +109,21 @@ void fragment(){
         float activation=0.;vec4 local_color=vec4(0.);vec3 activation_tint=vec3(0.);
         if(activation_count>0)activation_sample(cell_pixels+pixel,activation,local_color,activation_tint);
         height+=activation;
+        float soul_wave = 0.0;
+        if (soul_wave_age >= 0.0) {
+            vec2 contact = (pixel - vec2(20.0, 23.0)) * vec2(0.94, 1.20);
+            float distance_to_crest = length(contact) - (7.5 + 39.0 * soul_wave_age);
+            float envelope = smoothstep(0.0, 0.035, soul_wave_age)
+                * (1.0 - smoothstep(0.12, 0.38, soul_wave_age));
+            soul_wave = cos(distance_to_crest * 0.85) * exp(-0.048 * distance_to_crest * distance_to_crest) * envelope;
+            height += 0.065 * soul_wave;
+        }
         // Retained outer frame stays intact. Internal frame becomes mana plus a low ridge.
         if(height>0.020) result.rgb=vec3(1.0);
         else if(height< -0.020) result.rgb=vec3(155.0,171.0,178.0)/255.0;
         // Soften only the animated water; preserve the wall material below.
         result.rgb=mix(vec3(199.0,220.0,208.0)/255.0,result.rgb,wave_contrast);
+        result.rgb += soul_wave * vec3(0.075, 0.085, 0.080);
         float activity=clamp(abs(activation)*9.,0.,.75);
         result.rgb=mix(result.rgb,activation>0. ? mix(activation_tint,vec3(1.),.45) : activation_tint*.65,activity);
         result.rgb=mix(result.rgb,local_color.rgb,local_color.a);

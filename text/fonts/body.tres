@@ -1,0 +1,9 @@
+[gd_resource type="FontVariation" load_steps=3 format=3]
+
+[ext_resource type="FontFile" path="res://text/fonts/pixel_operator.res" id="1_face"]
+[ext_resource type="FontFile" path="res://text/fonts/notebook_glyphs.res" id="2_symbols"]
+
+[resource]
+resource_name = "Corpo — Pixel Operator"
+base_font = ExtResource("1_face")
+fallbacks = Array[Font]([ExtResource("2_symbols")])

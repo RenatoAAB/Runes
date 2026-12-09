@@ -1,16 +1,32 @@
-[gd_resource type="Resource" script_class="RuneData" load_steps=5 format=3 uid="uid://7dapjm3n3ut3"]
+[gd_resource type="Resource" script_class="RuneData" load_steps=10 format=3 uid="uid://7dapjm3n3ut3"]
 
-[ext_resource type="Script" uid="uid://s48ipf5uo7mv" path="res://scripts/data/rune_data.gd" id="1_data"]
-[ext_resource type="Script" uid="uid://d4g7y7o1d6ou" path="res://scripts/effects/game_effect.gd" id="1_y6dbq"]
-[ext_resource type="Resource" uid="uid://qakvmw2ryx0s" path="res://resources/effects/rune_effects/ge_s3_caos_consume_anomaly_and_create_spirit.tres" id="2_e1"]
-[ext_resource type="Texture2D" uid="uid://bdejameghocj2" path="res://sprites/runes/caos.png" id="4_y6dbq"]
+[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="ext_1"]
+[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="ext_2"]
+[ext_resource type="Texture2D" path="res://sprites/runes/caos.png" id="ext_3"]
+[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_self.tres" id="ext_4"]
+[ext_resource type="Script" path="res://scripts/effects/actions/action_pay_marks.gd" id="ext_5"]
+[ext_resource type="Script" path="res://scripts/effects/actions/action_half_charges.gd" id="ext_6"]
+
+[sub_resource type="Resource" id="part_1"]
+script = ExtResource("ext_6")
+
+[sub_resource type="Resource" id="part_2"]
+script = ExtResource("ext_5")
+needs_anomaly = true
+reward = SubResource("part_1")
+
+[sub_resource type="Resource" id="part_3"]
+script = ExtResource("ext_2")
+selector = ExtResource("ext_4")
+action = SubResource("part_2")
+description_override = "Consuma 1 Resíduo Mânico e 1 Anomalia Mânica adjacentes. Sorteie metade das runas do painel. Cada sorteada ganha +1 ativação nesta rodada."
 
 [resource]
-script = ExtResource("1_data")
+script = ExtResource("ext_1")
 id = "caos"
 rune_name = "Caos"
-description = "Se adjacente a anomalia manica, consuma-a e gere uma runa de espirito aleatoria."
+description = "Consuma 1 Resíduo Mânico e 1 Anomalia Mânica adjacentes. Sorteie metade das runas do painel. Cada sorteada ganha +1 ativação nesta rodada."
 rarity = 2
 elements = Array[int]([4])
-textures = Array[Texture2D]([ExtResource("4_y6dbq")])
-effects = Array[ExtResource("1_y6dbq")]([ExtResource("2_e1")])
+textures = Array[Texture2D]([ExtResource("ext_3")])
+effects = Array[ExtResource("ext_2")]([SubResource("part_3")])

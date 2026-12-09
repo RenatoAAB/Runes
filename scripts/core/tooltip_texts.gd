@@ -6,10 +6,11 @@ extends Object
 ## are defined here to avoid duplication and ensure consistency.
 
 
-const MANA_RESIDUE := "Resíduo mânico"
-const MANA_ANOMALY := "Anomalia mânica"
-const RESIDUE_LABEL := "[mana_residue_fx][color=#66B3FF]Resíduo\u00A0mânico[/color][/mana_residue_fx]"
-const ANOMALY_LABEL := "[mana_anomaly_fx][color=#EAF2FF]Anomalia\u00A0mânica[/color][/mana_anomaly_fx]"
+const ANOMALY_READING := "O leitor recolhe a Anomalia Mânica. Se você tiver pelo menos 2 de mana, perde 2."
+const MANA_RESIDUE := "Resíduo Mânico"
+const MANA_ANOMALY := "Anomalia Mânica"
+const RESIDUE_LABEL := "[mana_residue_fx][color=#66B3FF]Resíduo\u00A0Mânico[/color][/mana_residue_fx]"
+const ANOMALY_LABEL := "[mana_anomaly_fx][color=#EAF2FF]Anomalia\u00A0Mânica[/color][/mana_anomaly_fx]"
 
 # --- Rarities ---
 
@@ -69,7 +70,7 @@ static func get_modifier_auto_description(data: SlotModifierData) -> String:
 static func get_state_description(state_id: String) -> String:
 	match state_id:
 		"petrified":
-			return "A runa desse slot não pode ser movida."
+			return "A runa fica presa neste slot e ainda pode ativar."
 		"descompassado":
 			return "Runa é pulada na primeira passagem do leitor a cada rodada."
 		"obscurecido":
@@ -114,13 +115,13 @@ static func get_residue_info(residue_id: String) -> Dictionary:
 			return {
 				"name": MANA_ANOMALY,
 				"name_bbcode": ANOMALY_LABEL,
-				"description": "Ao ser lido, desaparece.\nSe lido sozinho, -2 de mana.\nCom uma runa, destrói a runa após ativação.",
+				"description": ANOMALY_READING,
 				"color": "#E61A99"
 			}
 		"petrified":
 			return {
 				"name": "Petrificado",
-				"description": "A runa desse slot não pode ser movida.",
+				"description": "A runa fica presa neste slot e ainda pode ativar.",
 				"color": "#888888"
 			}
 		"faminto":
@@ -145,7 +146,7 @@ const LABEL_PERMANENT := "(permanente)"
 const LABEL_DURATION := "(%d turnos)"
 const LABEL_SCORE_BONUS := "+%d Pontuação"
 const LABEL_ACTIVATION_BONUS := "+%d Ativações"
-const LABEL_READER_RETURN_BONUS := "+%d Retorno do Reader"
+const LABEL_READER_RETURN_BONUS := "+%d no recuo do leitor"
 const LABEL_MULTIPLIER_BONUS := "+%.1fx Mult"
 const LABEL_ACCUMULATED_BUFF := "Buff Acumulado Atual: +%.1f"
 
@@ -153,7 +154,7 @@ const LABEL_ACCUMULATED_BUFF := "Buff Acumulado Atual: +%.1f"
 
 const LABEL_ACTIVATIONS := "Ativações: %d"
 const LABEL_ACTIVATIONS_BUFFED := "Ativações: [color=yellow]%d[/color]"
-const LABEL_TIER := "Tier: %d"
+const LABEL_TIER := "Grau %d"
 const LABEL_SLOTS := "%d slots"
 
 # --- Separator ---

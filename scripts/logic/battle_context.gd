@@ -12,6 +12,7 @@ extends RefCounted
 ## - Visited slots for reader jumps
 
 signal score_event(amount: int, source: RuneInstance)
+signal heat_balance_changed(heat: int, multiplier: int)
 signal reader_jump_request(index: int)
 signal rune_activation_queued(slot: GridSlot)
 ## Emitted the instant a rune starts activating, from ANY source: reader step,
@@ -62,6 +63,9 @@ func cancel_loop_presentations() -> void:
 
 ## History of activations this round: [{elements, rune_id, slot_position, rune_instance}]
 var activation_history: Array[Dictionary] = []
+## Actual reads in start order, including free reads and each activation in a batch.
+## Copy effects use a fixed position so nested activations cannot change their source.
+var read_sequence: Array[RuneData] = []
 
 ## Count of runes destroyed this round
 var runes_destroyed_this_round: int = 0
@@ -96,6 +100,24 @@ var mana_anomalies_created_count: int = 0
 
 ## Mana tracking for mana residue / mana anomaly
 var current_mana: int = 0
+var heat := 0:
+	set(value):
+		if value != heat:
+			var delta := value - heat
+			heat = value
+			if round_ledger:
+				round_ledger.record_heat_change(delta)
+			heat_balance_changed.emit(heat, next_heat_multiplier)
+var next_heat_multiplier := 1:
+	set(value):
+		if value != next_heat_multiplier:
+			next_heat_multiplier = value
+			heat_balance_changed.emit(heat, next_heat_multiplier)
+
+func consume_heat() -> int:
+	var spent := heat
+	heat = 0
+	return spent
 
 ## Simultaneous activation tracking
 var _open_simultaneous_batches: Array[int] = []
@@ -146,6 +168,7 @@ func find_reader_index(coord: Vector2i) -> int:
 ## Resets round-specific tracking. Call at start of each round.
 func reset_round_state() -> void:
 	activation_history.clear()
+	read_sequence.clear()
 	runes_destroyed_this_round = 0
 	runes_created_this_round = 0
 	unique_runes_activated.clear()
@@ -158,6 +181,8 @@ func reset_round_state() -> void:
 	successful_conditions_count = 0
 	mana_anomalies_created_count = 0
 	current_mana = 0
+	heat = 0
+	next_heat_multiplier = 1
 	_open_simultaneous_batches.clear()
 	_simultaneous_batch_id = 0
 	element_activation_counts.clear()
@@ -189,6 +214,9 @@ func add_score(amount: int, source: RuneInstance) -> void:
 	if current_slot:
 		var multiplier = current_slot.get_multiplier()
 		final_amount = int(amount * multiplier)
+	if source and final_amount > 0:
+		final_amount *= next_heat_multiplier
+		next_heat_multiplier = 1
 	if round_ledger:
 		round_ledger.record_score(final_amount, source)
 	score_event.emit(final_amount, source)
@@ -258,12 +286,6 @@ func record_activation(rune: RuneInstance, slot: GridSlot) -> void:
 	var slot_index = current_step_index if current_step_index >= 0 else slot.grid_position.y * GridManager.GRID_SIZE + slot.grid_position.x
 	if slot_index not in visited_slots:
 		visited_slots.append(slot_index)
-
-
-## Record a reader jump. If it goes to a visited slot, count as an infinite loop.
-func record_reader_jump(target_index: int) -> void:
-	if target_index in visited_slots:
-		infinite_loops_detected += 1
 
 
 ## Record an infinite loop detected by the InfiniteLoopDetector.
@@ -437,6 +459,13 @@ func on_rune_destroyed(slot: GridSlot, rune: RuneInstance) -> void:
 ## Called when a rune is created during the round
 func on_rune_created(slot: GridSlot, rune: RuneInstance) -> void:
 	runes_created_this_round += 1
+	if grid:
+		for cell in grid.grid:
+			if cell.rune and cell.rune.data.growth_per_creation > 0:
+				var buffs := cell.rune.permanent_buffs
+				buffs["score_bonus"] = buffs.get("score_bonus", 0) + cell.rune.data.growth_per_creation
+				if event_bus:
+					event_bus.notify_buff_received(cell, cell.rune)
 	rune_created.emit(slot, rune)
 
 

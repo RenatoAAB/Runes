@@ -16,6 +16,14 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		slot.rune.next_activation_free = true
 
 
+func get_empty_preview_text() -> String:
+	return "Nenhuma runa ao alcance"
+
+
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return slot and not slot.is_empty()
+
+
 func get_description() -> String:
 	return "Next activation doesn't spend a charge"
 

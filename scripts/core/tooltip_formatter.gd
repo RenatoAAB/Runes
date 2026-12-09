@@ -78,6 +78,8 @@ static func effect_marker(effect_index: int) -> String:
 ## New actions inherit symbols from their keywords. Unmapped actions keep their effect marker.
 const ACTION_SYMBOLS := {
 	Keywords.SCORE: "laser",
+	Keywords.HEAT: "heat",
+	Keywords.SOUL: "soul",
 	Keywords.CHARGED: "lightning",
 	Keywords.TRIGGER: "lightning",
 	Keywords.DESTROY: "destroyed_x",
@@ -118,7 +120,13 @@ static func action_glyphs(action: EffectAction) -> PackedStringArray:
 static func glyph_texture(mark: String) -> Texture2D:
 	if mark in ["−", "+", "›"]:
 		return null
-	return load(GLYPH_DIR + mark + ".png")
+	return load(_glyph_path(mark))
+
+static func _glyph_path(mark: String) -> String:
+	match mark:
+		"heat": return "res://sprites/ui/notebook/icons/heat.png"
+		"soul": return "res://sprites/icons/elements/spirit-element-icon.png"
+	return GLYPH_DIR + mark + ".png"
 
 
 static func glyph_text(marks: PackedStringArray, size := 13) -> String:
@@ -127,7 +135,7 @@ static func glyph_text(marks: PackedStringArray, size := 13) -> String:
 		if mark in ["−", "+", "›"]:
 			parts.append(mark)
 		else:
-			parts.append("[img=%dx%d]%s%s.png[/img]" % [size, size, GLYPH_DIR, mark])
+			parts.append("[img=%dx%d]%s[/img]" % [size, size, _glyph_path(mark)])
 	return "".join(parts)
 
 

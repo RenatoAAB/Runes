@@ -33,8 +33,12 @@ func run() -> void:
 	for coord in main.grid_ui_slots:
 		main.grid_manager.remove_rune(coord)
 	var fire: RuneData = load("res://resources/runes/common/rune_labareda.tres")
+	await check_scoreless_round(stone, fire)
 	main.grid_manager.place_rune(fire, Vector2i(1, 0))
 	main.grid_manager.place_rune(fire, Vector2i(2, 0))
+	var panels: PanelManager = main._panel_manager
+	var rock: RuneData = load("res://resources/runes/common/rune_rocha.tres")
+	check(panels.get_panel(1) == null, "Only the runic board contributes to the inscription")
 	await settle()
 	await snap("numerals-planning")
 	if capture:
@@ -72,14 +76,46 @@ func run() -> void:
 		else:
 			await process_frame
 		frame += 1
-	check("100" in seen and "300" in seen, "Both Labareda activations reach the engraved digits with their resonance bonus")
+	check("100" in seen and "200" in seen, "Both Labareda activations reach the engraved digits from their adjacent Fire rune")
 	check(gm.current_phase == GameEnums.GamePhase.RESOLUTION, "Scoring sequence reaches resolution")
-	if gm._result_screen:
-		gm._result_screen.continue_pressed.emit()
-	await settle()
-	check(gm.current_level == 2 and stone.digits.is_empty(), "Next round erases the previous score")
+	check(panels.get_active_panel().current_score == 200 and stone.digits == "200",
+		"The inscription shows the board's final score")
+	await continue_from_result(gm)
+	check(gm.current_level == 2 and gm.current_phase == GameEnums.GamePhase.PLANNING
+		and stone.is_visible_in_tree() and stone.digits == "200",
+		"Continuing leaves the final score engraved while planning the next round")
 	check(crystal.digits == str(gm.current_target_score), "Second planning phase uses the new crystal target")
+	main.reader.score_updated.emit(-1)
+	main._on_enter_shop_pressed()
+	main._on_view_panel_requested()
+	check(stone.is_visible_in_tree() and stone.digits == "200",
+		"Late Reader updates and a shop visit preserve the completed score")
+	if capture:
+		await create_timer(0.5).timeout
 	await snap("numerals-next-round")
+
+	main.grid_manager.remove_rune(Vector2i(1, 0))
+	main.grid_manager.remove_rune(Vector2i(2, 0))
+	main.grid_manager.place_rune(rock, Vector2i(2, 2))
+	gm.start_battle()
+	check(main.reader.total_score == 0 and stone.digits == "200",
+		"The new read starts at zero internally while the previous inscription stays on the stone")
+	var saw_live_ten := false
+	var held_until_scoring := true
+	var deadline := Time.get_ticks_msec() + 18000
+	while gm.current_phase == GameEnums.GamePhase.BATTLE and Time.get_ticks_msec() < deadline:
+		if not saw_live_ten and main.reader.total_score == 0:
+			held_until_scoring = held_until_scoring and stone.digits == "200"
+		saw_live_ten = saw_live_ten or (main.reader.total_score == 10 and stone.digits == "10")
+		await process_frame
+	check(held_until_scoring, "The board preserves its inscription through the empty cells until the first score")
+	check(saw_live_ten and gm.current_phase == GameEnums.GamePhase.RESOLUTION
+		and panels.get_active_panel().current_score == 10 and stone.digits == "10",
+		"The second round engraves live points and resolves using the board's score")
+	await continue_from_result(gm)
+	check(gm.current_level == 1 and gm.current_phase == GameEnums.GamePhase.PLANNING and stone.digits.is_empty(),
+		"Restarting after defeat clears the completed run's inscription")
+
 	check_column_positions(stone, crystal, units)
 	if capture:
 		await create_timer(0.5).timeout
@@ -99,6 +135,43 @@ func run() -> void:
 	check(stone.digits.is_empty() and not stone.is_processing(), "Erasure cancels an unfinished cut")
 	print("%d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+
+func check_scoreless_round(stone: DiegeticNumerals, fire: RuneData) -> void:
+	var gm: GameManager = main.game_manager
+	main.grid_manager.place_rune(fire, Vector2i(1, 0))
+	main.grid_manager.place_rune(fire, Vector2i(2, 0))
+	gm.start_battle()
+	await wait_for_resolution(gm)
+	await continue_from_result(gm)
+	main.grid_manager.remove_rune(Vector2i(2, 0))
+	gm.start_battle()
+	check(gm.current_phase == GameEnums.GamePhase.BATTLE and stone.digits == "200",
+		"The prior score stays visible before a lone Labareda is read")
+	await wait_for_resolution(gm)
+	check(gm.current_phase == GameEnums.GamePhase.RESOLUTION and stone.digits == "0"
+		and root.get_node("Stats").get_round_summary().get("total_score") == 0,
+		"A completed round with no scoring engraves its actual zero")
+	await continue_from_result(gm)
+
+
+func continue_from_result(gm: GameManager) -> void:
+	if not gm._result_screen:
+		return
+	var popup_viewport := gm._result_screen.get_viewport()
+	await settle()
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = KEY_ENTER
+		key.pressed = pressed
+		popup_viewport.push_input(key, true)
+	await settle()
+
+
+func wait_for_resolution(gm: GameManager) -> void:
+	var deadline := Time.get_ticks_msec() + 18000
+	while gm.current_phase == GameEnums.GamePhase.BATTLE and Time.get_ticks_msec() < deadline:
+		await process_frame
 
 
 func check_column_positions(stone: DiegeticNumerals, crystal: DiegeticNumerals, units: Rect2) -> void:

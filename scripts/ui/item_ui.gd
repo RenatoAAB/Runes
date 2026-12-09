@@ -319,7 +319,7 @@ func _on_mouse_exited() -> void:
 
 
 func _show_tooltip() -> void:
-	if not item_data:
+	if not item_data or get_viewport().gui_is_dragging():
 		return
 	
 	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
@@ -383,6 +383,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 		return null
 	
 	_is_dragging = true
+	_hide_tooltip()
 	item_drag_started.emit(self)
 	
 	# Create visual preview

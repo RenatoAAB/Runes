@@ -190,7 +190,7 @@ func _refresh_rune_shop() -> void:
 
 func _get_rune_price_text(rune_data: RuneData) -> String:
 	if shop_manager and shop_manager.has_free_pick():
-		return "FREE!"
+		return "Grátis"
 	return "%d Mana" % ShopConfig.get_rune_buy_price(rune_data.rarity)
 
 
@@ -265,7 +265,7 @@ func _refresh_pieces_shop() -> void:
 				style.set_corner_radius_all(0)
 		_piece_preview_grids.append(preview)
 		slot.set_shop_mode(true, shop_manager.get_piece_price_display(data))
-		slot.set_shop_item("piece", data)
+		slot.set_shop_item("piece", data, instance)
 		_connect_bench_buy(slot, index, "piece")
 
 

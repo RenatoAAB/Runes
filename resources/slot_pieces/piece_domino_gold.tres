@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_data")
 id = "piece_domino_gold"
-display_name = "Golden Domino"
-description = "Two slots with a golden multiplier enchantment."
+display_name = "Dominó"
+description = "Dois slots em linha."
 rarity = 1
 shape = [Vector2i(0, 0), Vector2i(1, 0)]
 slot_types = []

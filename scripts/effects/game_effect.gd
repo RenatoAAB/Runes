@@ -8,15 +8,21 @@ extends Resource
 @export var condition: NewEffectCondition
 @export var selector: EffectSelector
 @export var action: EffectAction
+@export var requires_soul := false
 @export_multiline var description_override: String = ""
 
 enum PreviewCondition { UNMET, MET, BYPASSED }
 
 func _has_refractor(ctx: EffectContext) -> bool:
-	return ctx and ctx.source_slot and ctx.source_slot.slot and ctx.source_slot.slot.data and ctx.source_slot.slot.data.id == "slot_refractor"
+	return not condition is ConditionPreviousEffectNew and ctx and ctx.source_slot and ctx.source_slot.slot and ctx.source_slot.slot.data and ctx.source_slot.slot.data.id == "slot_refractor"
 
 ## Read-only condition result shared by the tooltip and the board highlights.
+func can_absorb_before_read(ctx: EffectContext) -> bool:
+	return trigger == GameEnums.EffectTrigger.ON_READ and ctx and ctx.source_rune and ctx.source_rune.data.accepts_soul and ctx.source_rune.can_activate() and ctx.source_slot and ctx.source_slot.loose_souls > 0
+
 func get_preview_condition(ctx: EffectContext) -> PreviewCondition:
+	if requires_soul and (not ctx or not ctx.source_rune or (not ctx.source_rune.alive and not can_absorb_before_read(ctx))):
+		return PreviewCondition.UNMET
 	if not condition or condition.evaluate(ctx):
 		return PreviewCondition.MET
 	return PreviewCondition.BYPASSED if _has_refractor(ctx) else PreviewCondition.UNMET
@@ -34,6 +40,9 @@ func execute(ctx: EffectContext) -> bool:
 
 func _execute(ctx: EffectContext) -> bool:
 	EffectLogger.log_trigger(ctx, self)
+	if requires_soul and not ctx.source_rune.alive:
+		ctx.source_rune.last_effect_success = false
+		return false
 
 	if not selector or not action:
 		push_warning("GameEffect missing selector or action.")
@@ -70,6 +79,9 @@ func _execute(ctx: EffectContext) -> bool:
 		return false
 
 	# Execute action
+	# Mark consumption and transformation report whether they actually paid their cost.
+	if ctx.source_rune:
+		ctx.source_rune.last_effect_success = true
 	action.begin_modifier_observation()
 	action.execute(ctx, targets)
 	action.end_modifier_observation(ctx)
@@ -78,11 +90,9 @@ func _execute(ctx: EffectContext) -> bool:
 	if bypassed and ctx.battle and ctx.battle.round_ledger:
 		ctx.battle.round_ledger.record_modifier(ctx.source_rune, ctx.source_slot, "condition_bypassed", 1)
 
-	if ctx.source_rune:
-		ctx.source_rune.last_effect_success = true
-
-	EffectLogger.log_effect_complete(ctx, self, true)
-	return true
+	var succeeded := not ctx.source_rune or ctx.source_rune.last_effect_success
+	EffectLogger.log_effect_complete(ctx, self, succeeded)
+	return succeeded
 
 
 func get_description() -> String:

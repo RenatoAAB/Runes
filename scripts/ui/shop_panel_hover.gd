@@ -3,7 +3,7 @@ extends Node
 ## Padding is render-only; source PNG, geometry and pressed handlers stay intact.
 const OUTLINE_SHADER := preload("res://resources/shaders/outline_hover.gdshader")
 const PADDING := 2
-const ELEMENT_LABELS := {"fire":"Fogo", "water":"Água", "earth":"Terra", "air":"Ar", "soul":"Espírito"}
+const ELEMENT_LABELS := {"fire":"Fogo", "water":"Água", "earth":"Pedra", "air":"Ar", "soul":"Espírito"}
 var tooltip_text: String
 var panel_id: String
 var button: Button
@@ -16,11 +16,11 @@ var tooltip: TooltipManager
 func setup(target_sprite: Sprite2D, target_button: Button, id: String = "fire") -> void:
 	panel_id = id
 	if id == "neutral":
-		tooltip_text = "[b]Pedestal Neutro[/b]\nCusto: 1 mana\nRenova as 3 ofertas de runas\nsem alterar as chances dos elementos."
+		tooltip_text = "[b]Pedestal Neutro[/b]\n1 mana · Renove as 3 ofertas de runas.\nAs chances atuais são mantidas."
 	else:
 		assert(ELEMENT_LABELS.has(id), "Unknown elemental panel")
 		var label: String = ELEMENT_LABELS[id]
-		tooltip_text = "[b]Pedestal de %s[/b]\nCusto: 1 mana\nRenova as 3 ofertas de runas e aumenta\na chance de runas de %s." % [label,label]
+		tooltip_text = "[b]Pedestal de %s[/b]\n1 mana · Renove as 3 ofertas.\nTransfira até 20 pontos percentuais\ndos outros elementos para %s.\nConcentrar as chances reduz a chance\nde ofertas de alta raridade.\nA 100%%, só as ofertas mudam." % [label,label]
 	sprite = target_sprite
 	button = target_button
 	source_image = sprite.texture.get_image()

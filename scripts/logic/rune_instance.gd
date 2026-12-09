@@ -4,6 +4,8 @@ extends RefCounted
 ## Runtime instance of a Rune. 
 ## Created based on RuneData, but holds mutable state like current activations and buffs.
 
+signal soul_absorbed(slot: GridSlot)
+
 var data: RuneData
 
 # State
@@ -19,6 +21,11 @@ var stat_modifiers: Dictionary = {
 	"activation_bonus": 0,
 	"reader_return_bonus": 0
 }
+var alive := false
+var reads_this_round := 0
+var rebirths_this_round := 0
+var activation_depth := 0
+var paid_current_charge := false
 var is_disabled: bool = false
 var last_effect_success: bool = false
 
@@ -42,6 +49,8 @@ func _init(p_data: RuneData):
 ## Resets the rune state for a new round (activations, temp buffs).
 func reset_state() -> void:
 	current_activations = 0
+	reads_this_round = 0
+	rebirths_this_round = 0
 	temporary_buffs.clear()
 	is_disabled = false
 	last_effect_success = false
@@ -66,9 +75,9 @@ func reset_state() -> void:
 
 ## Checks if the rune has activations remaining.
 func can_activate() -> bool:
-	if is_disabled:
+	if is_disabled or data.anomaly_aura:
 		return false
-	return current_activations < get_max_activations()
+	return data.free_reads or next_activation_free or current_activations < get_max_activations()
 
 ## Returns the max activations, accounting for any buffs.
 func get_max_activations() -> int:
@@ -140,12 +149,23 @@ func get_modified_score(base_score: int) -> int:
 func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 	last_effect_success = false
 	if can_activate():
+		var previous_read := context.read_sequence.size() - 1
+		context.read_sequence.append(data)
+		activation_depth += 1
+		var previous_payment := paid_current_charge
+		paid_current_charge = not next_activation_free and not data.free_reads
+		reads_this_round += 1
+		if data.accepts_soul and not alive and my_slot.loose_souls > 0:
+			my_slot.loose_souls -= 1
+			alive = true
+			context.grid.slot_changed.emit(my_slot.grid_position)
+			soul_absorbed.emit(my_slot)
 		if context and context.round_ledger:
 			context.round_ledger.begin_activation(self, my_slot, context.get_simultaneous_batch_id())
 		# Free activation: don't consume a charge
 		if next_activation_free:
 			next_activation_free = false
-		else:
+		elif not data.free_reads:
 			current_activations += 1
 		
 		# Track simultaneous batch
@@ -167,8 +187,11 @@ func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 			if effect.trigger != GameEnums.EffectTrigger.ON_READ:
 				continue
 			var ctx = EffectContext.new(self, my_slot, context)
+			ctx.previous_read_index = previous_read
 			effect.execute(ctx)
 		if context and context.round_ledger:
 			context.round_ledger.end_activation()
 		if context:
 			context.rune_activation_finished.emit(my_slot, self, activation_batch_id)
+		activation_depth -= 1
+		paid_current_charge = previous_payment

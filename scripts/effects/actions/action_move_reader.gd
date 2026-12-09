@@ -38,7 +38,8 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		MoveMode.REWIND_STEPS:
 			var steps = value.resolve_int(ctx, targets) if value else 1
 			steps += _get_reader_return_bonus(ctx)
-			steps = maxi(steps, 0)
+			if steps <= 0:
+				return
 			target_idx = max(0, base_idx - steps)
 		MoveMode.FORWARD_STEPS:
 			var steps = value.resolve_int(ctx, targets) if value else 1
@@ -90,6 +91,17 @@ func get_description() -> String:
 			var display := TooltipTexts.get_residue_info(target_residue_id).get("name", target_residue_id) as String
 			return "Reader volta ao último %s" % display
 	return "Move o Reader"
+
+func get_preview_unit(_on_board: bool) -> String:
+	return "passos de recuo" if mode == MoveMode.REWIND_STEPS else ""
+
+
+func get_preview_amount(ctx: EffectContext, targets: Array[GridSlot]) -> String:
+	if mode != MoveMode.REWIND_STEPS or (not ctx and value and not value.per.is_empty()):
+		return ""
+	var steps := value.resolve_int(ctx, targets) if value else 1
+	return str(maxi(0, steps + _get_reader_return_bonus(ctx)))
+
 
 func _step_description() -> String:
 	var amount := value.get_description().trim_prefix("+") if value else "1"

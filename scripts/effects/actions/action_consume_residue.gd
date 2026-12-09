@@ -11,6 +11,7 @@ extends EffectAction
 ## Optional: score per consumed residue
 @export var score_per_consumed: ValueResolver
 @export var is_permanent: bool = false  ## If true, score is added as permanent buff to source rune
+@export var heat_per_consumed: int = 0
 
 
 func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
@@ -25,14 +26,15 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		if not slot or slot.is_void():
 			continue
 		if slot.slot and slot.slot.has_specific_residue(residue_id):
-			var removed = slot.slot.clear_residue(residue_id)
+			var physical_key := slot.slot.residue_key(residue_id)
+			var removed = slot.slot.clear_residue(physical_key)
 			if not removed:
 				continue
 			if ctx.battle and ctx.battle.round_ledger:
 				ctx.battle.round_ledger.observe()
 				ctx.battle.round_ledger.record_rune_consumption(residue_id, ctx.source_rune)
 			if _should_restore_condenser_mana_residue(slot, residue_id):
-				slot.slot.apply_residue(residue_id)
+				slot.slot.apply_residue(physical_key)
 				ModifierActivationEvents.emit_result(ctx.battle, slot, "slot_condenser", {"residue":residue_id})
 				if ctx.battle and ctx.battle.round_ledger:
 					ctx.battle.round_ledger.restored_residue(slot, residue_id, ctx.source_rune)
@@ -44,6 +46,9 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 
 	if ctx.source_rune:
 		ctx.source_rune.last_effect_success = consumed_count > 0
+
+	if heat_per_consumed > 0 and consumed_count > 0 and ctx.battle:
+		ctx.battle.heat += heat_per_consumed * consumed_count
 
 	# Optional: score per consumed
 	if score_per_consumed and consumed_count > 0 and ctx.battle:
@@ -75,11 +80,16 @@ func get_description() -> String:
 	if score_per_consumed:
 		var perm_str = " permanent" if is_permanent else ""
 		desc += ", %s%s score per consumed" % [score_per_consumed.get_description(), perm_str]
+	if heat_per_consumed > 0:
+		desc += ", %d heat per consumed" % heat_per_consumed
 	return desc
 
 
 func get_keywords() -> Array[StringName]:
-	return [Keywords.ABSORB]
+	var keys: Array[StringName] = [Keywords.ABSORB]
+	if heat_per_consumed > 0:
+		keys.append(Keywords.HEAT)
+	return keys
 
 
 func _should_restore_condenser_mana_residue(slot: GridSlot, target_residue_id: String) -> bool:

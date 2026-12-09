@@ -14,28 +14,15 @@ func execute(context: EffectContext, _targets: Array[GridSlot]) -> void:
 	if not context or not context.battle or not context.source_rune:
 		return
 
-	var history = context.battle.activation_history
-	if history.is_empty():
+	var previous := context.previous_read_index
+	if source != Source.PREVIOUS or previous < 0 or previous >= context.battle.read_sequence.size():
 		return
-
-	var source_entry: Dictionary
-	match source:
-		Source.PREVIOUS:
-			if history.size() >= 2:
-				source_entry = history[history.size() - 2]
-			else:
-				return
-		Source.NEXT:
-			return
-
-	var source_rune_instance = source_entry.get("rune_instance")
-	if not source_rune_instance or not source_rune_instance.data:
-		return
-
-	for effect in source_rune_instance.data.effects:
-		if effect.trigger == GameEnums.EffectTrigger.ON_READ:
-			if effect is GameEffect:
-				effect.execute(context)
+	var definition := context.battle.read_sequence[previous]
+	context.previous_read_index = previous - 1
+	for effect in definition.effects:
+		if effect and effect.trigger == GameEnums.EffectTrigger.ON_READ:
+			effect.execute(context)
+	context.previous_read_index = previous
 
 
 func get_description() -> String:

@@ -30,11 +30,17 @@ func _init() -> void:
 	buffer_size = max_cycle_length * MIN_REPETITIONS
 
 
+func _minimum_period() -> int:
+	if not activation_buffer.is_empty() and activation_buffer.back().rune_id == &"the_machine":
+		return 1
+	return 2
+
+
 ## Count complete, stable repeats at the end of the same chronological buffer.
 ## This visual estimate never records a confirmed loop or changes the breaker.
 func heat_candidate() -> Dictionary:
 	var count := activation_buffer.size()
-	for period in range(2, mini(max_cycle_length, count >> 1) + 1):
+	for period in range(_minimum_period(), mini(max_cycle_length, count >> 1) + 1):
 		var matched := period
 		while matched < mini(count, period * MIN_REPETITIONS):
 			var early := activation_buffer[count - 1 - matched]
@@ -80,14 +86,14 @@ func record_activation(rune_id: StringName, slot_position: Vector2i, remaining_a
 func check_for_loop() -> Dictionary:
 	var buf_size := activation_buffer.size()
 	
-	# Need at least MIN_REPETITIONS * 2 activations for the smallest cycle (length 2)
-	if buf_size < MIN_REPETITIONS * 2:
+	var min_period := _minimum_period()
+	if buf_size < MIN_REPETITIONS * min_period:
 		return {}
 	
 	print("[InfiniteLoopDetector] Checking for loops... buffer_size=%d" % buf_size)
 	
 	# Test each possible cycle length from smallest (2) to largest
-	for k in range(2, max_cycle_length + 1):
+	for k in range(min_period, max_cycle_length + 1):
 		var required_size := k * MIN_REPETITIONS
 		if buf_size < required_size:
 			continue

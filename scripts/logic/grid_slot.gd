@@ -6,6 +6,8 @@ extends RefCounted
 ## This is the "position" on the board, while SlotInstance defines the slot's properties.
 
 var grid_position: Vector2i
+var loose_souls := 0
+var grid_manager: GridManager
 
 ## The slot type/instance at this position (never null - default slot if not set)
 var slot: SlotInstance
@@ -51,6 +53,7 @@ func is_void() -> bool:
 func set_slot(new_slot: SlotInstance) -> SlotInstance:
 	var old_slot = slot
 	slot = new_slot if new_slot else SlotInstance.new()
+	slot.grid_cell = weakref(self)
 	return old_slot
 
 
@@ -76,11 +79,30 @@ func set_rune(new_rune: RuneInstance) -> void:
 		_apply_slot_buffs_to_rune()
 
 
-func remove_rune(is_destroy: bool = false) -> RuneInstance:
-	var removed = rune
+func remove_rune(is_destroy: bool = false, battle: BattleContext = null) -> RuneInstance:
+	var removed := rune
 	rune = null
 	if is_destroy and removed:
 		_consume_petrified_residue_on_destroy()
+		var inherit_soul := removed.alive and removed.data.rebirth_score > 0 and removed.data.keeps_soul_on_rebirth
+		if removed.alive:
+			removed.alive = false
+			if not inherit_soul:
+				loose_souls += 1
+		if removed.data.rebirth_score > 0:
+			var reborn := RuneInstance.new(removed.data)
+			reborn.alive = inherit_soul
+			reborn.permanent_buffs = removed.permanent_buffs.duplicate()
+			reborn.permanent_buffs["score_bonus"] = reborn.permanent_buffs.get("score_bonus", 0) + removed.data.rebirth_score
+			reborn.permanent_elements = removed.permanent_elements.duplicate()
+			reborn.rebirths_this_round = removed.rebirths_this_round + 1
+			set_rune(reborn)
+			if battle and battle.event_bus:
+				battle.event_bus.notify_rune_created(self, reborn)
+			elif battle:
+				battle.on_rune_created(self, reborn)
+			elif is_instance_valid(grid_manager) and grid_manager.event_bus:
+				grid_manager.event_bus.notify_rune_created(self, reborn)
 	return removed
 
 

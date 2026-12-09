@@ -891,7 +891,7 @@ func buy_relic(index: int) -> RelicInstance:
 
 ## Sell a rune
 func sell_rune(rune: RuneInstance) -> int:
-	if not rune or not rune.data:
+	if not rune or not rune.data or rune.alive:
 		transaction_completed.emit(false, "Invalid rune")
 		return 0
 	
@@ -1023,23 +1023,6 @@ func _check_upgrade_compatibility() -> void:
 func reroll_shop(player_level: int = 1) -> bool:
 	current_level = player_level
 	return buy_scroll()
-
-
-# --- Panel Unlock (Placeholder) ---
-
-func unlock_new_panel() -> bool:
-	var cost = ShopConfig.PANEL_UNLOCK_COST
-	
-	if not _can_afford(cost):
-		insufficient_funds.emit(cost, _get_money())
-		transaction_completed.emit(false, "Not enough money to unlock panel")
-		return false
-	
-	_spend_money(cost, "panel_unlock")
-	
-	# TODO: Actually unlock a panel when panel system is implemented
-	transaction_completed.emit(true, "New panel unlocked! (placeholder)")
-	return true
 
 
 # --- Money Helpers ---

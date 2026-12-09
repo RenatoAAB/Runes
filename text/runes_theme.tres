@@ -1,0 +1,17 @@
+[gd_resource type="Theme" load_steps=4 format=3]
+
+[ext_resource type="FontVariation" path="res://text/fonts/body.tres" id="1_body"]
+[ext_resource type="FontVariation" path="res://text/fonts/bold.tres" id="2_bold"]
+[ext_resource type="FontVariation" path="res://text/fonts/title.tres" id="3_title"]
+
+[resource]
+resource_name = "Runes"
+default_font = ExtResource("1_body")
+default_font_size = 16
+RichTextLabel/fonts/normal_font = ExtResource("1_body")
+RichTextLabel/fonts/bold_font = ExtResource("2_bold")
+RichTextLabel/fonts/italics_font = ExtResource("1_body")
+RichTextLabel/fonts/bold_italics_font = ExtResource("2_bold")
+RichTextLabel/fonts/mono_font = ExtResource("1_body")
+RunesTitle/base_type = &"Label"
+RunesTitle/fonts/font = ExtResource("3_title")

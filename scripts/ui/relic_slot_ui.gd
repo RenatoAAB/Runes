@@ -204,8 +204,7 @@ func _show_tooltip() -> void:
 	
 	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
 	if tooltip_manager and tooltip_manager.has_method("show_tooltip"):
-		var text = TooltipBuilder.build_relic_tooltip(current_relic.data, current_relic)
-		tooltip_manager.show_tooltip(text, false)
+		tooltip_manager.show_relic(current_relic.data, current_relic)
 
 
 func _hide_tooltip() -> void:

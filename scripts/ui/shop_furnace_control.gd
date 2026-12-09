@@ -93,7 +93,7 @@ func _visibility_changed() -> void:
 func _update_tooltip() -> void:
 	if not info_label or not shop.shop_manager:
 		return
-	var message := "Overclock - 1 mana / uma vez por rodada\n+ Pe\u00e7a defeituosa e modificador an\u00f4malo"
+	var message := "Overclock · 1 mana · uma vez por rodada\nAbra duas ofertas na loja.\nUma peça defeituosa e um modificador anômalo, comprados separadamente."
 	if shop.shop_manager.overclock_purchased_this_round:
 		message += "\nJ\u00e1 utilizado nesta rodada."
 	elif disabled:

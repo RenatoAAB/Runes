@@ -162,6 +162,7 @@ func run() -> void:
 	fx.clear();fx.manual=false
 	for coord in main.grid_ui_slots:main.grid_manager.remove_rune(coord)
 	main.grid_manager.place_rune(load("res://resources/runes/common/rune_labareda.tres"),Vector2i(0,0))
+	main.grid_manager.place_rune(load("res://resources/runes/common/rune_explosao.tres"),Vector2i(0,1))
 	main.grid_manager.place_rune(load("res://resources/runes/common/rune_gota.tres"),Vector2i(1,0))
 	main.grid_manager.place_rune(load("res://resources/runes/uncommon/rune_acido.tres"),Vector2i(2,0))
 	await settle()

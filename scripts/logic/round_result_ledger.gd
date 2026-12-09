@@ -6,6 +6,7 @@ var active := true
 var summary: Dictionary = {"schema_version": 1, "complete": false, "round_number": 1,
 	"total_score": 0, "target_score": 0, "victory": false, "unattributed_points": 0,
 	"mana_net": 0, "mana_gained": 0, "mana_spent": 0,
+	"heat_generated": 0, "heat_consumed": 0,
 	"modifier_events": [], "runes": [], "panels": [], "relics": [], "created": [], "destroyed": [], "residues_produced": {}, "residues_consumed": {}}
 var _rows: Dictionary = {}
 var _runes: Dictionary = {}
@@ -44,10 +45,15 @@ func _register(rune: RuneInstance, slot: GridSlot = null) -> Dictionary:
 	var rid := rune.get_instance_id()
 	if not _rows.has(rid):
 		var row := _identity(rune)
+		# Freeze the definition for inspection even if the rune is destroyed,
+		# generated at runtime, or changed again during the next planning phase.
+		# Effects and their definitions are shared resources. Mutable instance
+		# values (life, elements, charges) are captured separately below.
+		row.notebook_definition = rune.data.duplicate(false)
 		row.merge({"panel_index": _panel, "slot_coord": slot.grid_position if slot else Vector2i(-1,-1),
 			"points": 0, "passive_points": 0, "activations": 0, "charges_consumed": 0,
 			"charges_remaining": maxi(0, rune.get_max_activations() - rune.current_activations),
-			"history": [], "permanent_gains": {}, "buffs_received": [], "modifiers": [],
+			"heat_generated": 0, "heat_consumed": 0, "history": [], "permanent_gains": {}, "buffs_received": [], "modifiers": [],
 			"residues_produced": {}, "residues_consumed": {}, "created": [], "destroyed": []})
 		_rows[rid] = row
 		_runes[rid] = rune
@@ -105,6 +111,20 @@ func end_activation() -> void:
 	observe()
 	_executions.pop_back()
 
+## Only a resolved rune effect generates or spends heat. A panel reset has
+## no rune source, and changing a banked score multiplier costs no extra heat.
+func record_heat_change(delta: int) -> void:
+	if not active:
+		return
+	var source := _source()
+	if source == null:
+		return
+	var row := _register(source)
+	var field := "heat_generated" if delta > 0 else "heat_consumed"
+	var amount := absi(delta)
+	row[field] += amount
+	summary[field] += amount
+
 func record_score(amount: int, source: RuneInstance) -> void:
 	if not active:
 		return
@@ -133,6 +153,7 @@ func begin_slot_effect(slot: GridSlot) -> void:
 func _slot_identity(slot: GridSlot) -> Dictionary:
 	var modifier = slot.slot.get_applied_modifier_data()
 	return {"rune_id": modifier.id if modifier else slot.slot.data.id,
+		"notebook_definition": modifier.duplicate(false) if modifier else null,
 		"name": modifier.display_name if modifier else slot.slot.data.slot_name,
 		"icon": modifier.icon if modifier else slot.slot.data.modifier_overlay_texture}
 
@@ -148,7 +169,7 @@ func record_modifier(rune: RuneInstance, slot: GridSlot, kind: String, amount: f
 		if item.id == identity.rune_id and item.kind == kind and is_equal_approx(item.amount, amount) and item.detail == detail:
 			item.count += 1
 			return
-	entries.append({"id":identity.rune_id,"name":identity.name,"icon":identity.icon,
+	entries.append({"id":identity.rune_id,"name":identity.name,"icon":identity.icon,"notebook_definition":identity.get("notebook_definition"),
 		"kind":kind,"amount":amount,"detail":detail,"count":1,
 		"multiplier":amount if kind in ["score_multiplier","slot_multiplier"] else 1,
 		"buff_multiplier":amount if kind=="buff_multiplier" else 1})
@@ -237,6 +258,11 @@ func observe() -> void:
 		_states[id] = current
 		_rows[id].charges_consumed = rune.current_activations
 		_rows[id].charges_remaining = maxi(0, rune.get_max_activations() - rune.current_activations)
+		# Removed copies keep the state in which they were last seen on the board.
+		# In particular a living Phoenix can give its soul to its successor.
+		if new_ids.has(id) or not _rows[id].has("notebook_alive"):
+			_rows[id].notebook_alive = rune.alive
+		_rows[id].notebook_elements = rune.get_elements().duplicate()
 	_enhancer_pending.clear()
 
 func _record_buff(row: Dictionary, source: RuneInstance, attribute: String, duration: String, amount: float, operation := "add") -> void:
@@ -327,7 +353,7 @@ func record_panel(event: PanelCompleteEvent) -> void:
 func record_relic(event: RelicActivatedEvent) -> void:
 	var data: RelicData = event.get_meta("relic_data", null)
 	summary.relics.append({"relic_id": str(event.relic_id), "name": data.display_name if data else str(event.relic_id),
-		"icon": data.icon if data else null, "panel_index": event.panel_index,
+		"icon": data.icon if data else null, "notebook_definition": data, "panel_index": event.panel_index,
 		"order_index": event.relic_order_index, "activations": 1, "multiplier": event.multiplier_value})
 
 func finish_panel() -> void:

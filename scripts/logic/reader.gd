@@ -15,6 +15,7 @@ signal step_completed(coord: Vector2i)
 ## The activation has resolved all jump requests. The next real visit is now known.
 signal step_departing(destination: Vector2i, seconds: float)
 signal sequence_stopped
+signal sequence_started(context: BattleContext)
 ## The visible panel may return a cancellable Tween for its crystal discharge.
 var present_crystal: Callable
 var _draining_silent_tail := false
@@ -98,6 +99,7 @@ func start_sequence() -> void:
 	
 	# Initialize BattleContext
 	battle_context = BattleContext.new(grid_manager)
+	sequence_started.emit(battle_context)
 	battle_context.score_event.connect(_on_score_event)
 	battle_context.reader_jump_request.connect(_on_reader_jump_request)
 	# Share EventBus reference with context for destroy/create notifications
@@ -326,6 +328,9 @@ func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> bool:
 		var actual := 0
 		# Execute the activation (potentially multiple times)
 		for i in range(activation_cycles):
+			if slot.rune != rune:
+				break
+			var spent_before: int = rune.current_activations
 			var is_pressurizer_bonus = pressurizer_double_effect and (i % 2 == 1)
 			slot.on_before_rune_read(battle_context)
 			if is_pressurizer_bonus:
@@ -344,13 +349,13 @@ func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> bool:
 			if grid_manager and grid_manager.residue_processor:
 				grid_manager.residue_processor.on_activation(slot, rune)
 			if not is_pressurizer_bonus:
-				activations_spent += 1
+				activations_spent += maxi(0, rune.current_activations - spent_before)
 		
 		# Restore activation count if slot preserves charges.
 		if should_preserve:
 			rune.current_activations = activations_before
 			activations_spent = 0
-		elif catalyzer_spent >= 0:
+		elif catalyzer_spent >= 0 and not rune.data.free_reads:
 			rune.current_activations = min(activations_before + catalyzer_spent, rune.get_max_activations())
 			activations_spent = catalyzer_spent
 		# Residue: post-activation hooks
@@ -381,19 +386,19 @@ func _activate_rune(slot: GridSlot, coord: Vector2i, score_before: int) -> bool:
 			_activation_count += 1
 			if event_bus and event_bus.has_method("notify_rune_activated"):
 				event_bus.notify_rune_activated(slot, rune)
-			
-			# Feed the loop detector and check for infinite loops
-			if loop_detector:
-				var remaining: int = rune.get_max_activations() - rune.current_activations
-				var rune_id: StringName = rune.data.id if rune.data.id else StringName(rune.data.rune_name)
-				loop_detector.record_activation(rune_id, coord, remaining)
-				if loop_heat_changed.has_connections():
-					var heat := loop_detector.heat_candidate()
-					loop_heat_changed.emit(heat.get("cells", []), heat.get("repeats", 0))
-				var loop_result := loop_detector.check_for_loop()
-				if not loop_result.is_empty():
-					_handle_infinite_loop(loop_result)
-					return true
+
+		# Feed the loop detector and check for infinite loops
+		if loop_detector and actual > 0 and (activations_spent > 0 or rune.data.free_reads):
+			var remaining: int = rune.get_max_activations() - rune.current_activations
+			var rune_id: StringName = rune.data.id if rune.data.id else StringName(rune.data.rune_name)
+			loop_detector.record_activation(rune_id, coord, remaining)
+			if loop_heat_changed.has_connections():
+				var heat := loop_detector.heat_candidate()
+				loop_heat_changed.emit(heat.get("cells", []), heat.get("repeats", 0))
+			var loop_result := loop_detector.check_for_loop()
+			if not loop_result.is_empty():
+				_handle_infinite_loop(loop_result)
+				return true
 	return false
 
 
@@ -490,8 +495,6 @@ func _on_reader_jump_request(target_index: int) -> void:
 		return
 	# _process_next_step increments current_index at the end, so offset by -1
 	var clamped = clamp(target_index, 0, traversal_order.size() - 1)
-	if battle_context:
-		battle_context.record_reader_jump(clamped)
 	current_index = clamped - 1
 
 
@@ -511,7 +514,9 @@ func _finish_sequence() -> void:
 
 	# Drain only the visible presentations captured for this completed panel.
 	# Bounded lanes need at most two pulses; no presenter means no wait.
-	var presentations: Array[Dictionary] = event_bus.capture_modifier_presentations(grid_manager) if event_bus else []
+	var presentations: Array[Dictionary] = []
+	if event_bus:
+		presentations = event_bus.capture_modifier_presentations(grid_manager)
 	var presentation_deadline := Time.get_ticks_msec()+2000
 	var waited_for_reveal := false
 	while (event_bus and event_bus.modifier_presentations_pending(presentations)) or (sequence_context and sequence_context.has_visible_loop_presentation()):
@@ -723,7 +728,7 @@ func _destroy_rune(slot: GridSlot, rune: RuneInstance) -> void:
 			battle_context.event_bus.notify_rune_destroyed(slot, rune)
 		else:
 			battle_context.on_rune_destroyed(slot, rune)
-	slot.remove_rune(true)
+	slot.remove_rune(true, battle_context)
 	if grid_manager:
 		grid_manager.slot_changed.emit(slot.grid_position)
 

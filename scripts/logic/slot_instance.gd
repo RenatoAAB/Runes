@@ -409,8 +409,25 @@ func has_residue() -> bool:
 	return false
 
 ## Check if this slot has a specific residue
+var grid_cell: WeakRef
+
+func under_anomaly_aura() -> bool:
+	var cell: GridSlot = grid_cell.get_ref() if grid_cell else null
+	if cell and is_instance_valid(cell.grid_manager):
+		for neighbor in cell.grid_manager.get_neighbors(cell.grid_position):
+			if neighbor.rune and not neighbor.rune.is_disabled and neighbor.rune.data.anomaly_aura:
+				return true
+	return false
+
+func residue_key(residue_id: String) -> String:
+	if has_state(RESIDUE_PREFIX + residue_id):
+		return residue_id
+	if residue_id == "mana_residue" and has_state(RESIDUE_PREFIX + "mana_anomaly") and under_anomaly_aura():
+		return "mana_anomaly"
+	return ""
+
 func has_specific_residue(residue_id: String) -> bool:
-	return has_state(RESIDUE_PREFIX + residue_id)
+	return not residue_key(residue_id).is_empty()
 
 ## Get all active residue IDs (without prefix)
 func get_residue_ids() -> Array[String]:
@@ -423,7 +440,7 @@ func get_residue_ids() -> Array[String]:
 
 ## Remove a specific residue
 func clear_residue(residue_id: String) -> bool:
-	var state_id = RESIDUE_PREFIX + residue_id
+	var state_id = RESIDUE_PREFIX + residue_key(residue_id)
 	if has_state(state_id):
 		remove_state(state_id)
 		return true

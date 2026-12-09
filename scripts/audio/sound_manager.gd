@@ -123,7 +123,7 @@ func _connect_signals() -> void:
 	# PanelManager
 	_panel_manager = get_tree().get_first_node_in_group("panel_manager")
 	if _panel_manager:
-		_safe_connect(_panel_manager, "panel_switched", _on_panel_switched)
+
 		_safe_connect(_panel_manager, "panel_battle_started", _on_panel_battle_started)
 
 	# ShopManager
@@ -146,7 +146,7 @@ func _retry_connect() -> void:
 	if not _panel_manager:
 		_panel_manager = get_tree().get_first_node_in_group("panel_manager")
 		if _panel_manager:
-			_safe_connect(_panel_manager, "panel_switched", _on_panel_switched)
+
 			_safe_connect(_panel_manager, "panel_battle_started", _on_panel_battle_started)
 
 	if not _shop_manager:
@@ -420,12 +420,6 @@ func _on_phase_changed(new_phase) -> void:
 # ===========================================================================
 # Signal handlers — PanelManager
 # ===========================================================================
-
-func _on_panel_switched(_from_index: int, _to_index: int) -> void:
-	# Re-bind reader to the newly active panel
-	if _panel_manager and _panel_manager.has_method("get_active_panel"):
-		_bind_reader(_panel_manager.get_active_panel())
-
 
 func _on_panel_battle_started(panel_index: int) -> void:
 	if _panel_manager and _panel_manager.has_method("get_panel"):

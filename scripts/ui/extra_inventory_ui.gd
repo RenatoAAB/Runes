@@ -61,7 +61,7 @@ func _setup_ui() -> void:
 	main_container.add_child(modifier_section)
 	
 	# Piece section
-	piece_section = _create_section("Slot Pieces", "piece")
+	piece_section = _create_section("Peças de slot", "piece")
 	piece_items_container = piece_section.get_node("ItemsScroll/Items") as HBoxContainer
 	main_container.add_child(piece_section)
 
@@ -327,20 +327,16 @@ func _on_item_hover(item: Variant, item_type: String) -> void:
 	if not tooltip_manager or not tooltip_manager.has_method("show_tooltip"):
 		return
 	
-	var text = ""
 	match item_type:
 		"relic":
 			var relic = item as RelicInstance
-			text = "[b]%s[/b]\n%s" % [relic.data.display_name, relic.data.get_full_description()]
+			tooltip_manager.show_relic(relic.data, relic)
 		"modifier":
 			var modifier = item as SlotModifierData
-			text = "[b]%s[/b]\n%s" % [modifier.display_name, modifier.get_full_description()]
+			tooltip_manager.show_modifier(modifier)
 		"piece":
 			var piece = item as SlotPieceInstance
-			var info = piece.get_display_info()
-			text = "[b]%s[/b]\n%d slot(s)\n%s" % [info.name, info.slot_count, piece.data.description]
-	
-	tooltip_manager.show_tooltip(text, self)
+			tooltip_manager.show_piece(piece.data, piece)
 
 
 func _on_item_unhover() -> void:

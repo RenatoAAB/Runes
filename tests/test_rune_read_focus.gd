@@ -126,7 +126,7 @@ func run() -> void:
 	for coord in main.grid_ui_slots:
 		main.grid_manager.remove_rune(coord)
 	var wind_coord := Vector2i(2, 0)
-	main.grid_manager.place_rune(load("res://resources/runes/common/rune_labareda.tres"), a)
+	main.grid_manager.place_rune(load("res://resources/runes/common/rune_explosao.tres"), a)
 	main.grid_manager.get_slot(a).rune.permanent_buffs["activation_bonus"] = 1
 	main.grid_manager.place_rune(load("res://resources/runes/common/rune_vento.tres"), wind_coord)
 	var wind_destinations: Array[Vector2i] = []

@@ -49,6 +49,10 @@ enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")
 grid_highlighter=""
 tooltip_manager=""
 
+[gui]
+
+theme/custom="res://text/runes_theme.tres"
+
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0

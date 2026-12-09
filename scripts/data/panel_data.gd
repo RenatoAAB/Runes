@@ -2,8 +2,7 @@ class_name PanelData
 extends Resource
 
 ## Defines the configuration for a Panel.
-## Panels are independent grids that multiply their scores together.
-## Each panel has its own grid, reader, and attached relics.
+## The board has one grid, one Reader and its equipped relics.
 
 @export_group("Identity")
 @export var id: String
@@ -18,12 +17,6 @@ extends Resource
 ## Initial slots that are unlocked (relative to center)
 ## If empty, uses a centered rectangle of base_size
 @export var initial_unlocked_slots: Array[Vector2i] = []
-
-@export_group("Economy")
-## Cost to unlock this panel (for 2nd, 3rd panels, etc.)
-@export var unlock_cost: int = 25
-## Is this panel unlocked by default? (first panel should be true)
-@export var unlocked_by_default: bool = false
 
 @export_group("Visuals")
 @export var icon: Texture2D

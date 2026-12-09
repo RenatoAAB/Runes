@@ -12,6 +12,12 @@ var read_focus_active := false
 var read_focus_lift := false
 var read_focus_elapsed := 0.0
 var loop_heat := 0.0
+var soul_offset := Vector2.ZERO:
+	set(value):
+		if soul_offset != value:
+			soul_offset = value
+			if rune_instance:
+				_update_read_material()
 var _read_focus_reader: Reader
 var _read_focus_generation := -1
 var _read_focus_material: ShaderMaterial
@@ -28,14 +34,16 @@ func set_read_focus(active: bool, source: Reader = null, lift: bool = false) -> 
 	_update_read_material()
 
 func _update_read_material() -> void:
-	if loop_heat > 0.0 and not _read_focus_material:
+	var needs_pose := read_focus_active or loop_heat > 0.0 or soul_offset != Vector2.ZERO
+	if needs_pose and not _read_focus_material:
 		_read_focus_material = ShaderMaterial.new()
 		_read_focus_material.shader = preload("res://resources/shaders/rune_read_focus.gdshader")
-	if read_focus_active or loop_heat > 0.0:
+	if needs_pose:
 		_read_focus_material.set_shader_parameter("loop_heat", loop_heat)
 		_read_focus_material.set_shader_parameter("outline", read_focus_active)
 		_read_focus_material.set_shader_parameter("focus_time", read_focus_elapsed)
 		_read_focus_material.set_shader_parameter("lift_pixels", 2.0 if read_focus_active and read_focus_lift else 0.0)
+		_read_focus_material.set_shader_parameter("soul_offset", soul_offset)
 		_read_focus_material.set_shader_parameter("spent", not rune_instance.can_activate())
 		material = _read_focus_material
 	else:
@@ -102,20 +110,16 @@ func _on_mouse_entered() -> void:
 		
 		if can_evaluate and highlighter and highlighter.grid_manager:
 			context = BattleContext.new(highlighter.grid_manager)
+			var game := get_tree().get_first_node_in_group("game_manager") as GameManager
+			if game and game.reader and game.reader.is_running and game.reader.battle_context and game.reader.battle_context.grid == highlighter.grid_manager:
+				context = game.reader.battle_context
 			if parent and "grid_coord" in parent:
 				slot = highlighter.grid_manager.get_slot(parent.grid_coord)
 		
 		var ctx = EffectContext.new(rune_instance, slot, context)
 		ctx.can_evaluate = can_evaluate
-		var header := TooltipBuilder.build_rune_header(rune_instance, shop_price_text)
 		var pages := TooltipBuilder.build_rune_effect_pages(rune_instance, ctx, can_evaluate)
-		var info := TooltipBuilder.build_rune_tooltip(rune_instance, ctx, can_evaluate, shop_price_text, pages)
-		tooltip_manager.show_rune_card(info, can_evaluate or is_in_inventory, is_in_inventory, self, header, pages)
-		
-		# Secondary tooltip: previous round stats
-		var stats_text = TooltipBuilder.build_rune_stats_tooltip(rune_instance)
-		if tooltip_manager.has_method("set_stats_tooltip"):
-			tooltip_manager.set_stats_tooltip(stats_text)
+		tooltip_manager.show_rune_notebook(self, pages, ctx, shop_price_text)
 	
 	if highlighter and highlighter.has_method("highlight_rune_effects"):
 		if not is_in_inventory:
@@ -147,6 +151,7 @@ func _get_drag_data(at_position: Vector2) -> Variant:
 			return null
 
 	_dragging = true
+	soul_offset = Vector2.ZERO
 	_drag_origin = position
 	_drag_rotation = rotation
 	_drag_scale = scale

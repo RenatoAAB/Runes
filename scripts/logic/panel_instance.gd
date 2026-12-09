@@ -2,8 +2,7 @@ class_name PanelInstance
 extends RefCounted
 
 ## Runtime instance of a Panel.
-## Each panel has its own grid, reader, and context for independent score calculation.
-## Multiple panels multiply their scores together for the final result.
+## The board owns its grid, Reader and equipped relics.
 
 signal panel_score_changed(new_score: int)
 signal slot_unlocked(coord: Vector2i)
@@ -14,9 +13,6 @@ var data: PanelData
 
 ## Panel index in the game (0 = first panel)
 var panel_index: int = 0
-
-## Is this panel unlocked and usable?
-var is_unlocked: bool = false
 
 ## The grid manager for this panel
 var grid_manager: GridManager = null
@@ -54,10 +50,8 @@ func _init(p_data: PanelData = null, p_index: int = 0):
 	
 	if p_data:
 		data = p_data
-		is_unlocked = data.unlocked_by_default
 	else:
 		data = _create_default_panel_data()
-		is_unlocked = true
 	
 	_initialize_unlocked_slots()
 
@@ -69,7 +63,6 @@ static func _create_default_panel_data() -> PanelData:
 	default.display_name = "Panel"
 	default.base_size = Vector2i(3, 3)
 	default.max_size = Vector2i(5, 5)
-	default.unlocked_by_default = true
 	default.max_relics = 3
 	return default
 
@@ -358,7 +351,7 @@ func get_summary() -> Dictionary:
 	return {
 		"index": panel_index,
 		"name": data.display_name,
-		"unlocked": is_unlocked,
+		"unlocked": true,
 		"unlocked_slots": get_unlocked_slot_count(),
 		"max_slots": data.get_max_slot_count(),
 		"relics": attached_relics.size(),

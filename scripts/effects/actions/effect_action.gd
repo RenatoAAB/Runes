@@ -35,6 +35,14 @@ func applies_to_cell() -> bool:
 	return false
 
 
+func get_preview_unit(_on_board: bool) -> String:
+	return ""
+
+
+func get_empty_preview_text() -> String:
+	return "Sem alvo agora"
+
+
 ## Compact magnitude for the illustrated card, using the same inputs as gameplay.
 func get_preview_amount(_ctx: EffectContext, _targets: Array[GridSlot]) -> String:
 	return ""
@@ -144,6 +152,8 @@ func _activate_with_slot_pipeline(ctx: EffectContext, slot: GridSlot) -> bool:
 
 	var actual := 0
 	for i in range(activation_cycles):
+		if slot.rune != target_rune:
+			break
 		var is_pressurizer_bonus = pressurizer_double_effect and (i == 1)
 		slot.on_before_rune_read(battle)
 		if is_pressurizer_bonus:

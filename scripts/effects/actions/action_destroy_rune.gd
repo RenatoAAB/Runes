@@ -5,6 +5,7 @@ extends EffectAction
 ## When max_targets > 0, a random subset of that size is picked from targets.
 
 @export var max_targets: int = 0  ## 0 = destroy all targets, >0 = random pick N
+@export var double_heat_on_destroy := false
 
 
 func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
@@ -26,7 +27,9 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			ctx.battle.event_bus.notify_rune_destroyed(slot, rune)
 		else:
 			ctx.battle.on_rune_destroyed(slot, rune)
-		slot.remove_rune(true)
+		var removed := slot.remove_rune(true, ctx.battle)
+		if double_heat_on_destroy and removed == rune:
+			ctx.battle.heat *= 2
 		ctx.battle.grid.slot_changed.emit(slot.grid_position)
 
 
@@ -46,4 +49,6 @@ func get_preview_description(_ctx: EffectContext, selector: EffectSelector, _eff
 
 
 func get_keywords() -> Array[StringName]:
+	if double_heat_on_destroy:
+		return [Keywords.DESTROY, Keywords.HEAT]
 	return [Keywords.DESTROY]

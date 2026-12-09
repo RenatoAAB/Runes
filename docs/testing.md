@@ -1,5 +1,25 @@
 # Testes e regressões do Runes
 
+## Regras do caderno e Anotações da rodada
+
+A suíte `notebook_rules` usa o leitor da partida para comparar a previsão com o efeito de Empatia, Gelo e Corrente. Cobre ativações gratuitas, a última carga, cópias sucessivas, um Refractor sem Resíduo e o início de outra rodada. Verifica também o Golem dentro e fora de uma formação, o Djinn sem destino, o saldo da Anomalia Mânica, as posições bloqueadas de O Nada e as variantes contadas por O Engenheiro.
+
+O mesmo teste percorre as fichas do catálogo, confere custos, unidades e exemplos de relíquia e diferencia os slots ao alcance das runas que de fato podem receber cada efeito. A suíte `notebook_ui` aponta para cinco runas na cena principal, segura Shift, percorre os efeitos com a roda e usa Page Down para rolar o texto. Também abre o pedestal de Pedra e o Overclock com o mouse. Com `--suite notebook_ui --render`, as capturas de cada exemplo ficam na cópia de testes para revisão visual. As suítes `panel_inscription` e `round_ui` conferem a ordem de execução, os textos personalizados e os valores registrados nas Anotações.
+
+## Runas v5
+
+Transformação exige uma Alma solta, modelo acima e destino vazio abaixo. Humano sacrifica a Alma vinculada e cria The Machine no próprio slot. A suíte exercita o leitor de produção com o portal sozinho no início do painel e verifica a resolução normal do infinito.
+
+Gravidade dobra o Calor após destruir a runa logo acima. A suíte cobre saldo zero, renascimento da Fênix com a Alma vinculada, casa vazia, vizinha lateral e lacuna entre slots. A Fênix sem Alma pode absorver uma na próxima ativação. A destruição das demais runas vivas devolve a Alma ao slot.
+
+A suíte `phoenix_heat` parte da Alma de Nascimento e acompanha a mesma Alma por quatro renascimentos da Fênix, incluindo os sacrifícios de Ácido e Gravidade. Confere o estado sinalizado na criação, o marcador no tabuleiro, a transição de rodada e o Calor mostrado na página final e na ficha da cópia que o gerou. A suíte `round_data` confere saldos zerados, gastos com saldo zero e a leitura de registros antigos por cópia. O cabeçalho conserva os totais durante a rolagem. Cada fonte de Calor mostra sua contribuição e abre a ficha da cópia que a gerou. Os totais separam a geração do consumo e contam somente o acréscimo de uma duplicação do Calor.
+
+Explosão pontua 200, gera 2 de Calor e petrifica o próprio slot. Plasma petrifica mesmo sem Anomalias. A suíte verifica o saldo para zero, uma e duas Anomalias ortogonais, a preservação do Resíduo e da Anomalia na diagonal, e uma segunda leitura sem depósitos novos.
+
+O teste do Djinn usa um único destino de teleporte, com uma vizinha carregada e outra que gastou a última carga numa leitura anterior. Um Resíduo adjacente paga o disparo das duas. A esgotada produz seu efeito e continua com zero cargas. Outra leitura sem Resíduo deixa as duas como estavam.
+
+A suíte `runes_v5` usa os recursos de produção e testa a ordem de gasto do Calor, o saldo entre leituras, o reset da rodada, crescimento permanente, absorção e devolução da Alma, venda bloqueada, Anomalias sob Mudança e custos pagos por marcas distintas. Exercita também as cópias sem Alma e o disparo simultâneo gratuito de Ordem. A cobertura verifica ordem de leitura, alvos esgotados, um disparo por alvo, saldo zero, Calor excedente e substituição de um alvo durante o grupo. Na cena principal, o jogo abre um único painel. A suíte confere a ausência de controles de navegação e de compra de painel e verifica que clicar na câmara conserva o mesmo leitor. Um clique no ativador inicia a leitura que gera Calor, esvazia a câmara com Óleo, aplica o multiplicador na próxima pontuação e limpa o saldo ao fim da rodada. A câmara marca 10% com 1 de Calor e cresce linearmente até 100% com 100. Acima disso o número continua a acompanhar o saldo. As suítes de UI verificam os textos da carta e a navegação dos efeitos na cena principal.
+
 Padrão estabelecido em 2026-10-23: mudanças de comportamento precisam de testes automatizados; bugs precisam de um caso que falhe antes da correção. A regra está no `AGENTS.md` e vale também para ajustes visuais que alterem interação.
 
 ## Política de cobertura — 2026-11-08
@@ -30,6 +50,18 @@ O runner copia somente os diretórios de runtime e os testes necessários, desat
 Erros de script, timeout, retorno diferente de zero, assertion falha ou falta do marcador de conclusão reprovam a execução. Logs não devem ser ignorados porque um processo terminou com código zero.
 
 ## Cobertura inicial
+
+### Pontuação gravada no painel
+
+A suíte `diegetic_numerals` abre a cena principal, dispara o ativador e acompanha
+os pontos das runas durante a leitura. O total da rodada continua
+gravado ao avançar de rodada, ao voltar da loja e até a próxima leitura pontuar.
+Os casos cobrem rodadas sucessivas de 200 e 10 pontos no mesmo painel,
+uma rodada inteira sem pontos e o reinício da partida após uma derrota.
+
+### Inspeção no caderno
+
+A suíte `notebook_ui` aponta para cinco runas na cena de produção, segura e solta Shift e inspeciona ofertas de modificador, relíquia e peça de slot por movimento real do mouse. Para peças, verifica o preço na loja, quantos slots abrem, o formato e a orientação com Shift e o fechamento da folha durante o arraste. Ela verifica o consumo de todo o Calor em Óleo e Incêndio, a condição de vida da Ninfa, a alternância do diagrama e o preço da oferta. No resultado, confere a identidade da cópia inspecionada e o total registrado para aquela rodada. A opção `--render` grava as fichas nos dois modos para revisão visual.
 
 ### Caderno de fim de rodada
 
@@ -76,7 +108,7 @@ ficam no relatório da integração; assertions não comprovam todo o catálogo.
 | `highlights` | Alvos ortogonais/diagonais, condições verdadeiras/falsas, múltiplos efeitos, condição e fonte de valor independentes, limpeza, preview sem mutação do jogo | Contratos do highlighter com componentes reais; não todas as runas do catálogo |
 | `conditions` | Condições de execução, composição AND/OR, refrator, resíduos, efeitos aninhados e contagem sem efeitos colaterais do preview | Reutiliza `tools/test_gameplay_conditions.gd`; não todas as condições existentes |
 | `pace` | Curva instalada (0.50s inicial, 0.20s ap�s 25 ativa��es), acelera��o monot�nica e limite de 0.05s; modos alternativos e fallback; Reader real com timers, reset por sequ�ncia/painel e contagem de slots vazios/desabilitados/esgotados, preserva��o de cargas e repeti��es | Execu��o headless com toler�ncia ao scheduler; n�o mede percep��o visual nem sincroniza��o musical |
-| `victory` | Resolução real, vitória/derrota, economia/histórico, reinício e Readers de múltiplos painéis | Reutiliza `tools/test_run_victory.gd`; não a campanha inteira |
+| `victory` | Resolução real, vitória/derrota, economia/histórico, reinício e leitura do painel rúnico | Reutiliza `tools/test_run_victory.gd`; não a campanha inteira |
 
 A validação da oficina em `Runes[ART]/tools/godot-active-validation` continua sendo complementar. Sua quantidade de checks não comprova cobertura do tabuleiro ou de todas as mecânicas. Não é dependência do runner deste repositório.
 
@@ -98,7 +130,6 @@ Estas são pendências, não testes já concluídos:
 - Relíquias e peças: equipar/remover/vender, validade geométrica, sobreposição, rotação, inventário cheio e custo cobrado uma única vez.
 - Reader: ordem, ativações simultâneas/aninhadas, limites de loops, destruição/criação e fim de rodada.
 - Loja: compras, reroll, mana insuficiente, upgrade e venda usando a cena atual.
-- Painéis: troca/desbloqueio durante planejamento, vinculação correta de highlights e preservação do estado.
 - Persistência e conteúdo: salvar/carregar, compatibilidade de dados e validação dos resources do catálogo.
 - UI: múltiplas escalas de janela, teclado, tooltip longo, sequências rápidas, troca de tela durante interação e renderização dos indicadores.
 
@@ -310,8 +341,11 @@ A suíte `panel_inscription` abre `scenes/main.tscn`, lê o catálogo carregado 
 `GameManager` e passa o ponteiro sobre cada runa na loja, no inventário e no
 painel. Em cada local, gira a roda até passar por cada efeito, voltar ao geral
 e chegar ao último pela direção inversa. Confere o índice de origem, a página
-visual, o nome, os símbolos elementais e o preço. A mesma inscrição conserva os selos visíveis enquanto a roda destaca um deles. O teste exige a ordem Aqui, Aqui e Abaixo para a Gota nos três locais. O inventário abre a ficha completa. Segurar Shift mostra os selos e permite percorrê-los com a roda. O painel e a loja abrem nos selos, com Shift para consultar a ficha. A suíte verifica o retorno ao modo padrão e a preservação do selo selecionado. No
-painel, confere a âncora definida na cena. Na loja, clica em uma oferta após
+visual, o nome, os símbolos elementais e o preço. As três superfícies abrem
+a folha compacta no canto inferior esquerdo. Segurar Shift abre as anotações
+e o diagrama. A roda percorre os efeitos na ordem espacial e conserva os
+índices reais. A suíte verifica a volta à leitura compacta, a recuperação do
+foco e as duas ações locais seguidas da ação abaixo na Gota. Na loja, clica em uma oferta após
 consultar o efeito e verifica o débito e a entrega de uma única instância.
 Uma runa com ID novo, uma composição com duas ações repetidas e uma descrição
 personalizada exercitam o mesmo caminho das runas do catálogo.
@@ -350,10 +384,10 @@ passa a incluir a nova runa assim que ela entrar no catálogo do jogo.
 
 O leitor luminoso é exercitado em `read_focus` (contato no slot visitado, ativações simultâneas, saída para o cristal após a última nota com casas esgotadas ou vazias no fim, cancelamento) e em `mana_activation` (acionador real, golpe grave, absorção e descarga antes do resultado). `panel_inscription` acompanha duas sinfonias na mesma batalha. A revisão artística do voo e da descarga usa captura separada da cena normal.
 
-O cenário de `panel_inscription` cobre filtro local por elemento efetivo, persistência durante o voo e expiração, híbridas, ativações simultâneas e limpeza ao cancelar. Na partida de dois painéis verifica os elementos de cada ativação e a desativação da exposição após a descarga. O ritmo e a legibilidade das cores são revisados em captura do jogo.
+O cenário de `panel_inscription` cobre filtro local por elemento efetivo, persistência durante o voo e expiração, híbridas, ativações simultâneas e limpeza ao cancelar. Na partida verifica os elementos de cada ativação e a desativação da exposição após a descarga. O ritmo e a legibilidade das cores são revisados em captura do jogo.
 
 O teste de inscrição compara a duração do filtro em passos com 0, 25 e 150 ativações e verifica que cor e brilho terminam em um passo e que uma nova nota retoma o intervalo inicial após a recuperação.
 
 A suíte `reader_split` exercita Redemoinho em uma partida, contato simultâneo nos centros, cores efetivas, recomposição, cancelamento, destinos repetidos, velocidade máxima e grupos aninhados.
 
-No build de desenvolvimento, Tab abre o console de runas da partida. Digite o nome ou ID e pressione Enter, ou clique no resultado. Exemplos: `inv quartzo`, `painel plasma @2,3` (coluna, linha, começando em 1). A suíte `rune_console` cobre entrada, destino, capacidade e atualização do painel e do inventário.
+No build de desenvolvimento, Tab abre o console de runas da partida. Digite o nome ou ID e pressione Enter, ou clique no resultado. Exemplos: `inv quartzo`, `painel plasma @2,3` (coluna, linha, começando em 1). A suíte `rune_console` carrega primeiro o script do console, verifica o vínculo da cena e depois testa Tab, entrada, destino, capacidade e atualização do painel e do inventário.

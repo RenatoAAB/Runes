@@ -71,7 +71,7 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 	var is_purifier_with_rune = slot_id == "slot_purifier" and not slot.is_empty()
 	
 	# Mana Residue: reader picks it up for +1 mana
-	if slot.slot.has_specific_residue("mana_residue"):
+	if slot.slot.has_state("residue:mana_residue"):
 		slot.slot.clear_residue("mana_residue")
 		if context.round_ledger:
 			context.round_ledger.observe()
@@ -89,9 +89,11 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 		if context.round_ledger:
 			context.round_ledger.observe()
 		result.residues_consumed.append("mana_anomaly")
-		if not is_purifier_with_rune:
+		if slot.slot.under_anomaly_aura():
+			result.mana_delta += 1
+			context.add_money(1)
+		elif not is_purifier_with_rune and context.remove_money(2):
 			result.mana_delta -= 2
-			context.remove_money(2)
 		if is_condenser:
 			slot.slot.apply_residue("mana_anomaly")
 			ModifierActivationEvents.emit_result(context, slot, "slot_condenser", {"residue":"mana_anomaly"})

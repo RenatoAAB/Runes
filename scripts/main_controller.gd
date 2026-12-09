@@ -56,11 +56,8 @@ var reader: Reader = null
 @export var level_label: Label
 @export var target_value_label: DiegeticNumerals
 @export var money_label: Label
-@export var panel_label: Label  # Shows current panel (e.g., "Panel 1/3")
 @export var enter_shop_button: Button
 @export var activator_node: Node2D
-@export var previous_panel_button: Button
-@export var next_panel_button: Button
 
 # Shop references (now from scene)
 @export_group("Shop")
@@ -72,9 +69,9 @@ var _panel_manager: PanelManager = null
 var _extra_inventory: ExtraInventoryManager = null
 var _relic_slot_uis: Array[SlotUI] = []
 var _relic_activation_visuals: Dictionary = {}
-var _current_panel_index: int = 0
 var _bound_grid_manager: GridManager = null
 var _bound_reader: Reader = null
+var _holding_last_round_score := false
 
 # We need a PackedScene for the SlotUI to instantiate them dynamically
 # You can assign this in Inspector, or we can try to load it if it exists.
@@ -217,12 +214,6 @@ func _ready() -> void:
 		# Initially hide it (will be shown during PLANNING phase)
 		enter_shop_button.visible = false
 	
-	# Connect panel navigation buttons
-	if previous_panel_button and not previous_panel_button.pressed.is_connected(_on_previous_panel_pressed):
-		previous_panel_button.pressed.connect(_on_previous_panel_pressed)
-	if next_panel_button and not next_panel_button.pressed.is_connected(_on_next_panel_pressed):
-		next_panel_button.pressed.connect(_on_next_panel_pressed)
-	
 	# Connect to EventBus for economy updates
 	var event_bus = get_node_or_null("/root/EventBus")
 	if event_bus and event_bus.has_signal("economy_transaction"):
@@ -230,7 +221,7 @@ func _ready() -> void:
 	
 	# Initialize money display
 	_update_money_display()
-	_update_panel_navigation()
+
 
 	# Configure TooltipManager if it exists
 	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
@@ -257,7 +248,9 @@ func _ready() -> void:
 		shop_ui.z_index = 2
 	
 	if OS.is_debug_build():
-		add_child(preload("res://scenes/debug/rune_console.tscn").instantiate())
+		# The console script references MainController. Load its scene after this script has compiled.
+		var console_scene := load("res://scenes/debug/rune_console.tscn") as PackedScene
+		add_child(console_scene.instantiate())
 	print("[MainController] Initialization complete!")
 	# Signal that initialization is complete - GameManager waits for this
 	initialization_complete.emit()
@@ -293,18 +286,19 @@ func _initialize_panel_system() -> void:
 	add_child(_panel_manager)
 	_panel_manager.add_to_group("panel_manager")
 	_panel_manager.initialize_default()
-	print("[MainController] PanelManager created with %d panels" % _panel_manager.panels.size())
+
 	
-	# Instantiate grids/readers for unlocked panels at game start
+	# Create the board and its Reader at game start
 	var initial_step_delay = reader.step_delay if reader else -1.0
-	_panel_manager.setup_all_panels(self, initial_step_delay)
+	_panel_manager.setup_panel(self, initial_step_delay)
 	_bind_active_panel_nodes()
 	print("[MainController] Panel nodes bound (grid_manager=%s, reader=%s)" % [grid_manager != null, reader != null])
 	
 	# Connect panel manager signals
-	_panel_manager.panel_switched.connect(_on_panel_switched)
-	_panel_manager.panel_unlocked.connect(_on_panel_unlocked)
-	_panel_manager.panel_battle_started.connect(_follow_reading_panel)
+
+
+
+	_panel_manager.battle_completed.connect(_on_round_score_finalized)
 	
 	# Create ExtraInventoryManager for relics, modifiers, pieces
 	_extra_inventory = ExtraInventoryManager.new()
@@ -325,7 +319,7 @@ func _initialize_panel_system() -> void:
 func _bind_active_panel_nodes() -> void:
 	if not _panel_manager:
 		return
-	var panel = _panel_manager.get_panel(_current_panel_index)
+	var panel = _panel_manager.get_active_panel()
 	_bind_panel_nodes(panel)
 
 
@@ -334,6 +328,7 @@ func _bind_panel_nodes(panel: PanelInstance) -> void:
 	if not panel:
 		grid_manager = null
 		reader = null
+		_update_heat_readout()
 		return
 	
 	grid_manager = panel.grid_manager
@@ -364,6 +359,7 @@ func _bind_panel_nodes(panel: PanelInstance) -> void:
 	_bound_grid_manager = grid_manager
 	_bound_reader = reader
 	_panel_inscription.bind_reader(reader)
+	_update_heat_readout()
 
 
 func _disconnect_panel_nodes() -> void:
@@ -410,7 +406,7 @@ func _generate_relic_slots() -> void:
 		slot_ui.is_relic_slot = true
 		slot_ui.set_slot_context(SlotUI.SlotContext.RELIC)
 		slot_ui.relic_slot_index = idx
-		slot_ui.relic_panel_index = _current_panel_index
+		slot_ui.relic_panel_index = 0
 		if not slot_ui.relic_slot_dropped.is_connected(_on_relic_dropped):
 			slot_ui.relic_slot_dropped.connect(_on_relic_dropped)
 		if not slot_ui.relic_slot_clicked.is_connected(_on_relic_clicked):
@@ -426,13 +422,13 @@ func _update_relic_slots_display() -> void:
 	if not _panel_manager:
 		return
 	
-	var panel = _panel_manager.get_panel(_current_panel_index)
+	var panel = _panel_manager.get_active_panel()
 	if not panel:
 		return
 	
 	for i in range(_relic_slot_uis.size()):
 		var slot_ui = _relic_slot_uis[i]
-		slot_ui.relic_panel_index = _current_panel_index
+		slot_ui.relic_panel_index = 0
 		
 		# Set relic if panel has one at this index
 		if i < panel.attached_relics.size():
@@ -442,86 +438,6 @@ func _update_relic_slots_display() -> void:
 		else:
 			slot_ui._relic_instance = null
 			slot_ui.clear_display()
-
-
-## Handle panel navigation
-func _on_previous_panel_pressed() -> void:
-	if not _panel_manager:
-		return
-	
-	var unlocked = _panel_manager.get_unlocked_panels()
-	var current_idx = 0
-	for i in range(unlocked.size()):
-		if unlocked[i].panel_index == _current_panel_index:
-			current_idx = i
-			break
-	
-	if current_idx > 0:
-		_current_panel_index = unlocked[current_idx - 1].panel_index
-		_panel_manager.switch_to_panel(_current_panel_index)
-
-
-func _on_next_panel_pressed() -> void:
-	if not _panel_manager:
-		return
-	
-	var unlocked = _panel_manager.get_unlocked_panels()
-	var current_idx = 0
-	for i in range(unlocked.size()):
-		if unlocked[i].panel_index == _current_panel_index:
-			current_idx = i
-			break
-	
-	if current_idx < unlocked.size() - 1:
-		_current_panel_index = unlocked[current_idx + 1].panel_index
-		_panel_manager.switch_to_panel(_current_panel_index)
-
-
-func _on_panel_switched(_from_index: int, to_index: int) -> void:
-	_show_panel(to_index)
-
-
-func _follow_reading_panel(index: int) -> void:
-	if index != _current_panel_index:
-		_show_panel(index)
-
-
-func _show_panel(index: int) -> void:
-	_current_panel_index = index
-	_bind_active_panel_nodes()
-	_update_panel_navigation()
-	_update_relic_slots_display()
-	_generate_grid_ui()
-
-
-func _on_panel_unlocked(_panel: PanelInstance) -> void:
-	_update_panel_navigation()
-
-
-func _update_panel_navigation() -> void:
-	if not _panel_manager:
-		return
-	
-	var unlocked = _panel_manager.get_unlocked_panels()
-	var total = _panel_manager.panels.size()
-	var unlocked_count = unlocked.size()
-	
-	# Update panel label
-	if panel_label:
-		panel_label.text = "Panel %d/%d" % [_current_panel_index + 1, unlocked_count]
-	
-	# Find current position in unlocked panels
-	var current_idx = 0
-	for i in range(unlocked.size()):
-		if unlocked[i].panel_index == _current_panel_index:
-			current_idx = i
-			break
-	
-	# Update button states
-	if previous_panel_button:
-		previous_panel_button.disabled = current_idx <= 0
-	if next_panel_button:
-		next_panel_button.disabled = current_idx >= unlocked_count - 1
 
 
 ## Handle relic dropped on a slot
@@ -634,7 +550,7 @@ func _generate_grid_ui() -> void:
 	# Get current panel to determine which slots are unlocked
 	var panel: PanelInstance = null
 	if _panel_manager:
-		panel = _panel_manager.get_panel(_current_panel_index)
+		panel = _panel_manager.get_active_panel()
 	
 	for y in range(GridManager.GRID_SIZE):
 		for x in range(GridManager.GRID_SIZE):
@@ -678,7 +594,7 @@ func _refresh_grid_ui_from_logic() -> void:
 	_panel_inscription.invalidate()
 	if not _panel_manager:
 		return
-	var panel = _panel_manager.get_panel(_current_panel_index)
+	var panel = _panel_manager.get_active_panel()
 	if not panel or not panel.grid_manager:
 		return
 
@@ -972,7 +888,7 @@ func _on_modifier_dropped(modifier: SlotModifierData, target_slot_ui: SlotUI) ->
 	if coord == Vector2i(-1, -1):
 		return
 	
-	var panel = _panel_manager.get_panel(_current_panel_index)
+	var panel = _panel_manager.get_active_panel()
 	if not panel or not panel.is_slot_unlocked(coord):
 		print("Cannot apply modifier: slot is not unlocked")
 		return
@@ -1000,7 +916,7 @@ func _on_piece_dropped(piece: SlotPieceInstance, target_slot_ui: SlotUI) -> void
 	if coord == Vector2i(-1, -1):
 		return
 	
-	var panel = _panel_manager.get_panel(_current_panel_index)
+	var panel = _panel_manager.get_active_panel()
 	if not panel:
 		return
 
@@ -1049,7 +965,7 @@ func show_piece_drag_preview(piece: SlotPieceInstance, piece_data: SlotPieceData
 	
 	if not _panel_manager:
 		return
-	var panel := _panel_manager.get_panel(_current_panel_index)
+	var panel := _panel_manager.get_active_panel()
 	if not panel:
 		return
 
@@ -1077,7 +993,7 @@ func show_piece_drag_preview(piece: SlotPieceInstance, piece_data: SlotPieceData
 func can_place_piece_at_coord(piece: SlotPieceInstance, piece_data: SlotPieceData, base_coord: Vector2i) -> bool:
 	if not _panel_manager:
 		return false
-	var panel := _panel_manager.get_panel(_current_panel_index)
+	var panel := _panel_manager.get_active_panel()
 	if not panel:
 		return false
 
@@ -1181,12 +1097,24 @@ func _on_reader_step(coord: Vector2i) -> void:
 			_reading_rune_coord = coord
 			_reading_rune_ui.set_read_focus(true, reader, rune_read_focus_mode == 2)
 
+func _update_heat_readout() -> void:
+	$UI/GameUI/HeatPressure.bind_reader(reader if game_manager.current_phase == GameEnums.GamePhase.BATTLE else null)
+
 func _on_reader_step_done(_coord: Vector2i) -> void:
 	_clear_rune_read_focus()
 
 func _on_score_updated(new_total: int) -> void:
 	if score_label and game_manager.current_phase == GameEnums.GamePhase.BATTLE:
+		if _holding_last_round_score and new_total == 0:
+			return
+		_holding_last_round_score = false
 		score_label.set_value(new_total)
+
+
+func _on_round_score_finalized(total: int) -> void:
+	_holding_last_round_score = true
+	if score_label:
+		score_label.set_value(total)
 
 
 ## --- Relic visual highlight callbacks ---
@@ -1243,8 +1171,8 @@ func _on_money_hover() -> void:
 		return
 	var stats = get_node_or_null("/root/Stats")
 	var money = stats.get_money() if stats else 0
-	var interest = mini(money / 5, ShopConfig.MAX_INTEREST)
-	var text = "[color=yellow]+ %d[/color] de geração espontânea" % interest
+	var interest := ShopConfig.get_round_interest(money)
+	var text := "Juros previstos · [b]+%d de mana[/b]\nAo vencer e continuar, ganhe %d de mana por 5 guardados, até %d." % [interest, ShopConfig.INTEREST_PER_5, ShopConfig.MAX_INTEREST]
 	tooltip_manager.show_tooltip(text)
 
 
@@ -1255,21 +1183,23 @@ func _on_money_hover_end() -> void:
 
 
 func _on_level_started(level: int, target: int) -> void:
+	if level == 1:
+		_holding_last_round_score = false
+		if score_label:
+			score_label.clear_value()
 	if level_label:
-		level_label.text = "Level %d" % level
+		level_label.text = "Nível %d" % level
 	if target_value_label:
 		target_value_label.set_value(target)
 
 
 func _on_phase_changed(new_phase: GameEnums.GamePhase) -> void:
-	# The battle view follows each Reader without changing the player's panel selection.
-	if new_phase != GameEnums.GamePhase.BATTLE and _panel_manager and _current_panel_index != _panel_manager.active_panel_index:
-		_show_panel(_panel_manager.active_panel_index)
+	_update_heat_readout()
 	match new_phase:
 		GameEnums.GamePhase.BATTLE:
 			# Hide shop during battle
 			_hide_shop()
-			if score_label:
+			if score_label and not _holding_last_round_score:
 				score_label.set_value(0)
 			# Hide enter shop button during battle
 			if enter_shop_button:
@@ -1277,8 +1207,6 @@ func _on_phase_changed(new_phase: GameEnums.GamePhase) -> void:
 		GameEnums.GamePhase.RESOLUTION:
 			pass  # BattleResultScreen handles end-of-round display
 		GameEnums.GamePhase.PLANNING:
-			if score_label:
-				score_label.clear_value()
 			# Hide shop view when planning starts (player can reopen it)
 			_hide_shop()
 			# Show enter shop button during planning
@@ -1296,13 +1224,13 @@ func _on_game_lost(_final_level: int) -> void:
 ## Refresh the board and extra inventory for either terminal outcome.
 func _reset_run_ui() -> void:
 	if _panel_manager:
-		_panel_manager.full_reset_all_panels()
-		_current_panel_index = 0
+		_panel_manager.reset_run()
+
 		if _bound_grid_manager != _panel_manager.get_panel(0).grid_manager:
 			_bind_active_panel_nodes()
 		_generate_grid_ui()
 		_generate_relic_slots()
-		_update_panel_navigation()
+
 	
 	# Clear extra inventory (relics, modifiers, pieces)
 	if _extra_inventory:
@@ -1331,10 +1259,8 @@ func _show_shop() -> void:
 		level_label.visible = false
 	if activator_node:
 		activator_node.visible = false
-	if previous_panel_button:
-		previous_panel_button.visible = false
-	if next_panel_button:
-		next_panel_button.visible = false
+
+
 	
 	# Hide the EnterShop button while in shop
 	if enter_shop_button:
@@ -1398,10 +1324,8 @@ func _hide_shop() -> void:
 		level_label.visible = true
 	if activator_node:
 		activator_node.visible = true
-	if previous_panel_button:
-		previous_panel_button.visible = true
-	if next_panel_button:
-		next_panel_button.visible = true
+
+
 	
 	# Show the EnterShop button when in GameUI during PLANNING phase
 	if enter_shop_button:

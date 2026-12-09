@@ -36,7 +36,7 @@ var grid_manager: GridManager:
 @export var base_target_score: int = 100
 @export var score_growth_initial: float = 1.5
 @export var score_growth_acceleration: float = 0.05
-## Final score of one complete multi-panel battle; not cumulative run score.
+## Final score of the completed round; not cumulative run score.
 @export_range(1, 2147483647, 1) var run_victory_score: int = 1_000_000
 
 var current_level: int = 1
@@ -62,9 +62,9 @@ func set_panel_manager(pm: PanelManager) -> void:
 	if _panel_manager == pm:
 		return
 	_panel_manager = pm
-	print("[GameManager] PanelManager reference set (panels=%d)" % pm.panels.size())
-	if _panel_manager and not _panel_manager.all_panels_completed.is_connected(_on_battle_finished):
-		_panel_manager.all_panels_completed.connect(_on_battle_finished)
+
+	if _panel_manager and not _panel_manager.battle_completed.is_connected(_on_battle_finished):
+		_panel_manager.battle_completed.connect(_on_battle_finished)
 
 
 func _ready() -> void:
@@ -121,8 +121,8 @@ func _bind_panel_manager() -> void:
 	var node = get_tree().get_first_node_in_group("panel_manager")
 	if node and node is PanelManager:
 		_panel_manager = node
-		if not _panel_manager.all_panels_completed.is_connected(_on_battle_finished):
-			_panel_manager.all_panels_completed.connect(_on_battle_finished)
+		if not _panel_manager.battle_completed.is_connected(_on_battle_finished):
+			_panel_manager.battle_completed.connect(_on_battle_finished)
 
 func _load_all_runes() -> void:
 	var rune_folders = [
@@ -165,7 +165,7 @@ func start_game() -> void:
 			shop_manager.reset_relic_seal()
 
 	if _panel_manager:
-		_panel_manager.full_reset_all_panels()
+		_panel_manager.reset_run()
 
 	# Clear all grids via panel manager (grid_manager getter may return null before panels are ready)
 	if grid_manager:
@@ -207,9 +207,9 @@ func start_battle() -> void:
 	current_phase = GamePhase.BATTLE
 	phase_changed.emit(current_phase)
 
-	# Delegate battle flow to PanelManager (supports multi-panel even with one panel)
-	if _panel_manager and _panel_manager.has_method("start_multi_panel_battle"):
-		_panel_manager.start_multi_panel_battle()
+	# The board owns the Reader and finalizes the round once.
+	if _panel_manager:
+		_panel_manager.start_battle()
 	else:
 		# Fallback: start reader directly if no panel manager is present
 		if reader:

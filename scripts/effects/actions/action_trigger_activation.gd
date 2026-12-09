@@ -50,6 +50,14 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 	ctx.battle.set_meta("last_trigger_activation_targets", activated_targets)
 
 
+func get_empty_preview_text() -> String:
+	return "Nenhuma runa ao alcance"
+
+
+func accepts_preview_target(slot: GridSlot) -> bool:
+	return slot and slot.rune and slot.rune.can_activate() and (not drain_all_activations or slot.rune.current_activations < slot.rune.get_max_activations())
+
+
 func get_description() -> String:
 	if drain_all_activations:
 		return "Activate all remaining activations of target runes"

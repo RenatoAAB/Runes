@@ -9,7 +9,7 @@
 [resource]
 script = ExtResource("1_data")
 id = "topazio"
-rune_name = "Topazio"
+rune_name = "Topázio"
 description = "+10 pontos. Passivo: ao receber outro buff permanente, ganha +10 pontos permanentes."
 rarity = 1
 elements = Array[int]([2])

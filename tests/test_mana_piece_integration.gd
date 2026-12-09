@@ -96,15 +96,16 @@ func run() -> void:
 			for c in expected:bound=bound and main.grid_ui_slots[c]._mana_group==group and main.grid_ui_slots[c]._mana_material.get_shader_parameter("opening_map")==group.topology_texture
 			check(bound,"All rotated cells share one topology map and wave field")
 			check(group.topology_joints.all(func(j):return j.complete),"All generated rotated joints fit completely")
-	# Exact A/B/A epoch regression: hidden panel must not advance the old panel.
+	# Leaving the board for the shop freezes its simulation and preserves each piece.
 	panel.full_reset();main._generate_grid_ui();await settle()
 	starter=panel.mana_visual_groups[0]
-	var manager=main._panel_manager;manager.unlock_panel(1);manager.switch_to_panel(1);await settle()
-	var tick: int=panel.mana_visual_clock.tick;old_field=starter.heights.duplicate()
+	main._on_enter_shop_pressed();await settle()
+	var tick: int=panel.mana_visual_clock.tick
+	old_field=starter.heights.duplicate()
 	await create_timer(0.15).timeout
-	check(panel.mana_visual_clock.tick==tick and starter.heights==old_field,"A-B switch freezes hidden A clock and field together")
-	manager.switch_to_panel(0);await settle()
-	check(main.grid_ui_slots[Vector2i(0,0)]._mana_group==starter,"A-B-A restores persistent piece identity")
+	check(panel.mana_visual_clock.tick==tick and starter.heights==old_field,"The shop freezes the board's clock and field together")
+	main._on_view_panel_requested();await settle()
+	check(main.grid_ui_slots[Vector2i(0,0)]._mana_group==starter,"Returning to the board restores the same piece")
 	panel.full_reset();await settle()
 	check(panel.mana_visual_groups.size()==1 and panel.mana_visual_groups[0]!=starter,"Full reset discards old groups and rebuilds starter")
 	check(panel.mana_visual_groups[0].loop_seeded and panel.mana_visual_groups[0].energy()>0.001,"Reset constructs an already moving starter")

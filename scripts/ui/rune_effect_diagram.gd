@@ -4,7 +4,7 @@ extends RefCounted
 
 static func empty() -> Dictionary:
 	var cells: Array[Vector2i] = []
-	return {"location": "Aqui", "order": 0, "affects_cell": false, "known": false, "possible": false, "caption": "", "condition_seal": "", "glyphs": PackedStringArray(), "target": "", "amount": "", "shape_source": Vector2i(-1, -1), "shape_cells": cells, "shape_size": 0}
+	return {"location": "Aqui", "affects_cell": false, "known": false, "possible": false, "caption": "", "condition_seal": "", "condition_status": "", "glyphs": PackedStringArray(), "target": "", "amount": "", "shape_source": Vector2i(-1, -1), "shape_cells": cells, "shape_size": 0}
 
 
 static func portrait(rune: RuneInstance) -> String:
@@ -20,7 +20,7 @@ static func describe(effect: GameEffect, ctx: EffectContext, enabled: bool) -> D
 	var diagram := empty()
 	var selector := effect.selector
 	diagram.glyphs = TooltipFormatter.action_glyphs(effect.action)
-	diagram.caption = _caption(effect.action, diagram.glyphs)
+	diagram.caption = _caption(effect.action, diagram.glyphs, ctx != null)
 	if effect.condition is ConditionElementAdjacentNew:
 		var gate := effect.condition as ConditionElementAdjacentNew
 		var count := "%d+" % gate.min_count
@@ -28,16 +28,13 @@ static func describe(effect: GameEffect, ctx: EffectContext, enabled: bool) -> D
 			count = "%d/%d" % [gate.get_highlight_slots(ctx).size(), gate.min_count]
 		diagram.condition_seal = TooltipFormatter.element_icons(gate.required_elements, 10) + " " + count
 	diagram.location = _location(selector) if selector else "Aqui"
-	diagram.order = 2
-	if selector is SelectorSelf:
-		diagram.order = 1 if effect.action and "residue_id" in effect.action else 0
 	if not selector:
 		return diagram
 	var affects_cell := effect.action != null and effect.action.applies_to_cell()
 	diagram.affects_cell = affects_cell
 	diagram.known = ctx != null and ctx.battle.grid != null
 	if not diagram.known:
-		diagram.target = "Esta casa" if affects_cell and selector is SelectorSelf else _scope_name(selector)
+		diagram.target = "Este slot" if affects_cell and selector is SelectorSelf else _scope_name(selector)
 		if effect.action:
 			diagram.amount = effect.action.get_preview_amount(null, [])
 		_add_schematic(diagram, selector)
@@ -47,7 +44,7 @@ static func describe(effect: GameEffect, ctx: EffectContext, enabled: bool) -> D
 	if not enabled:
 		if effect.action:
 			diagram.amount = effect.action.get_preview_amount(null, [])
-		diagram.target = "Condição pendente"
+		diagram.target = ""
 		return diagram
 	var portraits := PackedStringArray()
 	var targets := selector.get_preview(ctx)
@@ -66,15 +63,70 @@ static func describe(effect: GameEffect, ctx: EffectContext, enabled: bool) -> D
 	if count == 0:
 		if effect.action:
 			diagram.amount = effect.action.get_preview_amount(null, [])
-		diagram.target = "Sem alvo agora"
+		diagram.target = effect.action.get_empty_preview_text() if effect.action else "Sem alvo agora"
 	elif selector.has_random_selection() or (effect.action and effect.action.has_random_preview_targets(targets.size())):
 		diagram.possible = true
 		diagram.target = "%d possíveis" % count if count > 1 else "1 possível"
 	elif not portraits.is_empty():
 		diagram.target = " ".join(portraits)
 	else:
-		diagram.target = "Esta casa" if selector is SelectorSelf else ("1 casa" if count == 1 else "%d casas" % count)
+		diagram.target = "Este slot" if selector is SelectorSelf else ("1 slot" if count == 1 else "%d slots" % count)
 	return diagram
+
+
+static func condition_status(effect: GameEffect, ctx: EffectContext, state: GameEffect.PreviewCondition) -> String:
+	if not ctx:
+		return ""
+	if effect.requires_soul and not ctx.source_rune.alive:
+		if not effect.can_absorb_before_read(ctx):
+			return "Precisa de Alma."
+		if state == GameEffect.PreviewCondition.MET:
+			return "Absorve a Alma deste slot antes do efeito."
+	if state == GameEffect.PreviewCondition.BYPASSED:
+		return "Condição dispensada pelo Refractor."
+	var gate := effect.condition
+	if gate is ConditionPreviousEffectNew:
+		return "Depende do efeito anterior."
+	if state == GameEffect.PreviewCondition.MET or not gate:
+		return ""
+	return _requirement(gate, ctx)
+
+
+static func _requirement(gate: NewEffectCondition, ctx: EffectContext) -> String:
+	if gate is ConditionElementAdjacentNew:
+		var missing: int = gate.min_count - gate.get_highlight_slots(ctx).size()
+		var elements := PackedStringArray()
+		for element in gate.required_elements:
+			elements.append(NotebookContent.ELEMENT_NAMES[element])
+		return ("Falta 1 runa de " if missing == 1 else "Faltam %d runas de " % missing) + " ou ".join(elements) + "."
+	if gate is ConditionAdjacentResidue:
+		return "Falta " + str(TooltipTexts.get_residue_info(gate.residue_id).get("name", gate.residue_id)) + " ao lado."
+	if gate is ConditionComposite:
+		var missing := PackedStringArray()
+		for part in gate.conditions:
+			if not part.evaluate(ctx):
+				missing.append(_requirement(part, ctx))
+		return " ".join(missing)
+	if gate is ConditionSimultaneousActivation:
+		return "Exige ativação simultânea."
+	if gate is ConditionNotFirstActivation:
+		return "A partir da %dª ativação desta runa." % (gate.min_previous_activations + 1)
+	if gate is ConditionInFormation:
+		return "Precisa de Formação Rochosa."
+	if gate is ConditionFormationBorder:
+		return "Precisa estar na borda da Formação Rochosa."
+	if gate is ConditionFormationCenter:
+		return "Precisa estar no centro da Formação Rochosa."
+	if gate is ConditionFormationMinSize:
+		return "Exige Formação Rochosa de ao menos %d runas." % gate.min_size
+	if gate is ConditionDistinctElementsAdjacentNew:
+		return "Exige %d elementos distintos ao redor." % gate.min_distinct_elements
+	if gate is ConditionLastActivatedElementNew:
+		return "A runa anterior precisa ter " + str(NotebookContent.ELEMENT_NAMES[gate.required_element]) + "."
+	if gate is ConditionGridPositionNew:
+		var place: String = ["um canto", "uma borda", "o centro", "o anel interno"][gate.position_type]
+		return ("Mova para fora de " if gate.negate else "Requer ") + place + " do painel."
+	return gate.get_description()
 
 
 static func _location(selector: EffectSelector) -> String:
@@ -91,13 +143,17 @@ static func _location(selector: EffectSelector) -> String:
 	if selector is SelectorRelative:
 		return "Posição"
 	if selector is SelectorEmpty:
-		return "Vazias"
+		return "Vazios"
 	if selector is SelectorPreviousTriggerTargets:
 		return "Anteriores"
 	return _scope_name(selector)
 
 
-static func _caption(action: EffectAction, glyphs: PackedStringArray) -> String:
+static func _caption(action: EffectAction, glyphs: PackedStringArray, on_board: bool) -> String:
+	if action:
+		var unit := action.get_preview_unit(on_board)
+		if not unit.is_empty():
+			return unit
 	if "›" in glyphs:
 		return "transforma"
 	if "−" in glyphs:
@@ -110,6 +166,8 @@ static func _caption(action: EffectAction, glyphs: PackedStringArray) -> String:
 		"destroyed_x": return "se desfaz"
 		"petrified": return "petrifica"
 		"laser": return "pontos"
+		"heat": return "calor"
+		"soul": return "alma"
 		"plus": return "criação"
 		"arrow": return "movimento"
 		"arrow_self": return "repete"
@@ -136,7 +194,7 @@ static func _scope_name(selector: EffectSelector) -> String:
 	if selector is SelectorPreviousTriggerTargets:
 		return "Alvos anteriores"
 	if selector is SelectorEmpty:
-		return "Casas vazias"
+		return "Slots vazios"
 	if selector is SelectorRelative:
 		return "Posição relativa"
 	if selector is SelectorChain:

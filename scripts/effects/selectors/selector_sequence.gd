@@ -18,7 +18,7 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 	if not ctx or not ctx.source_slot or not ctx.battle or not ctx.battle.grid:
 		return []
 
-	var traversal := _get_readable_traversal(ctx)
+	var traversal := get_readable_traversal(ctx)
 	if traversal.is_empty():
 		return []
 
@@ -58,7 +58,7 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 	return result
 
 
-func _get_readable_traversal(ctx: EffectContext) -> Array[Vector2i]:
+static func get_readable_traversal(ctx: EffectContext) -> Array[Vector2i]:
 	var coords: Array[Vector2i] = []
 	if not ctx or not ctx.battle or not ctx.battle.grid:
 		return coords

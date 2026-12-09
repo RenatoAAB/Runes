@@ -416,8 +416,38 @@ func run() -> void:
 	await modifier_runtime_matrix()
 	modifier_regression()
 	residue_ownership_regression()
+	heat_ownership_regression()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+func heat_ownership_regression() -> void:
+	setup()
+	var source := put(0)
+	var consumer := put(1)
+	var heat := ActionGenerateHeat.new()
+	heat.amount = 3
+	source.data.effects = [action_effect(heat,[grid.grid[0]])]
+	consumer.data.effects = [action_effect(ActionBankHeat.new(),[grid.grid[1]])]
+	start()
+	activate(0)
+	check(battle.heat == 3, "The source leaves three unspent heat before the panel reset")
+	battle.reset_round_state()
+	check(battle.heat == 0 and battle.round_ledger.summary.get("heat_generated",-1) == 3 and battle.round_ledger.summary.get("heat_consumed",-1) == 0, "Discarding unspent heat at reset is not a rune expenditure")
+	activate(1)
+	check(row(consumer).get("heat_consumed",0) == 0, "Zero balance spent on oil contributes no heat")
+	var previous_id := source.get_instance_id()
+	var ledger := battle.round_ledger
+	ledger.finish_panel()
+	cleanup()
+	setup(1,false)
+	var second := put(0)
+	second.data.effects = [action_effect(heat,[grid.grid[0]])]
+	start()
+	activate(0)
+	var result := ledger.snapshot()
+	check(battle.round_ledger == ledger and result.get("heat_generated",-1) == 6 and result.get("heat_consumed",-1) == 0, "Heat totals span two panels without treating either reset as spending")
+	check(result.runes.any(func(r): return r.instance_id == previous_id and r.get("heat_generated",0) == 3) and row(second).get("heat_generated",0) == 3, "Copies of the same rune in different panels retain independent production")
+	cleanup()
 
 func residue_ownership_regression() -> void:
 	setup()

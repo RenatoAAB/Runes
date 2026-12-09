@@ -15,6 +15,10 @@ static func build_rune_header(rune: RuneInstance, shop_price_text: String = "") 
 		return ""
 	var elements := _build_element_icons_text(GameEnums.normalize_elements(rune.get_elements()))
 	var header := TooltipFormatter.bold(rune.data.rune_name)
+	if rune.alive:
+		header += " · Alma vinculada (venda bloqueada)"
+	if rune.data.accepts_soul and not rune.alive:
+		header += " · Pode absorver Alma"
 	if not shop_price_text.is_empty():
 		header += "  " + TooltipFormatter.bold_color(shop_price_text, "gold")
 	return "%s  %s\n%s  ·  %s" % [elements, header, _format_activation_text(rune, rune.get_max_activations()), TooltipTexts.LABEL_TIER % rune.data.tier]
@@ -26,6 +30,7 @@ static func build_rune_effect_pages(rune: RuneInstance, ctx: EffectContext, can_
 	if not rune or not rune.data:
 		return pages
 	var subject := EffectDiagram.portrait(rune)
+
 	if not rune.data.description_override.is_empty():
 		var custom := EffectDiagram.empty()
 		custom.merge({"index": -1, "text": rune.data.description_override, "subject": subject, "symbols": "", "enabled": true, "conditional": false})
@@ -41,6 +46,7 @@ static func build_rune_effect_pages(rune: RuneInstance, ctx: EffectContext, can_
 			local = EffectContext.new(rune, ctx.source_slot, ctx.battle)
 			local.effect_index = index
 			local.can_evaluate = true
+			local.previewing_read = true
 			state = effect.get_preview_condition(local)
 		var enabled := state != GameEffect.PreviewCondition.UNMET
 		var description := effect.get_description_colored(index, enabled, local != null, local)
@@ -48,9 +54,10 @@ static func build_rune_effect_pages(rune: RuneInstance, ctx: EffectContext, can_
 			var adjacent := effect.condition as ConditionElementAdjacentNew
 			description += "  %d/%d" % [adjacent.get_highlight_slots(local).size(), adjacent.min_count]
 		if state == GameEffect.PreviewCondition.BYPASSED:
-			description += "  (Refrator dispensa a condição)"
+			description += "  (Condição dispensada pelo Refractor)"
 		var page := EffectDiagram.describe(effect, local, enabled)
-		page.merge({"index": index, "text": description, "symbols": TooltipFormatter.glyph_text(page.glyphs), "subject": subject, "enabled": enabled, "conditional": effect.condition != null})
+		page.condition_status = EffectDiagram.condition_status(effect, local, state)
+		page.merge({"index": index, "text": description, "symbols": TooltipFormatter.glyph_text(page.glyphs), "subject": subject, "enabled": enabled, "conditional": effect.condition != null or effect.requires_soul})
 		pages.append(page)
 	return pages
 
@@ -73,19 +80,21 @@ static func build_rune_tooltip(rune: RuneInstance, ctx: EffectContext, can_evalu
 
 # --- Slot Tooltip ---
 
-static func build_slot_tooltip(slot: GridSlot) -> String:
+static func build_slot_tooltip(slot: GridSlot, include_modifier := true) -> String:
 	if not slot:
 		return ""
 
 	var text = ""
 	var slot_info = slot.get_slot_info()
+	if slot.loose_souls > 0:
+		text += "Alma disponível ×%d\n" % slot.loose_souls
 
 	# Name
-	if slot_info.get("name", "Empty Slot") != "Empty Slot":
+	if include_modifier and slot_info.get("name", "Empty Slot") != "Empty Slot":
 		text += "[b]%s[/b]\n" % slot_info["name"]
 
 	# Modifier effect
-	if slot.slot:
+	if include_modifier and slot.slot:
 		var modifier_data = slot.slot.get_applied_modifier_data()
 		if modifier_data:
 			var effect_text = modifier_data.description
@@ -214,22 +223,8 @@ static func build_modifier_tooltip(data: SlotModifierData, shop_price_text: Stri
 static func build_piece_tooltip(data: SlotPieceData, shop_price_text: String = "") -> String:
 	if not data:
 		return ""
-
-	var header = TooltipFormatter.bold(data.display_name)
-	if not shop_price_text.is_empty():
-		header += "  %s" % TooltipFormatter.bold_color(shop_price_text, "gold")
-	header += " %s" % TooltipFormatter.rarity_tag(data.rarity)
-
-	var text = header
-	text += "\n%s" % TooltipFormatter.colorize(TooltipTexts.LABEL_SLOTS % data.get_slot_count(), Color.YELLOW)
-
-	if data.description and not data.description.is_empty():
-		text += "\n%s" % TooltipFormatter.colorize(data.description, Color.SILVER)
-
-	if data.has_meta("can_receive_modifiers") and not data.get_meta("can_receive_modifiers"):
-		text += "\n%s" % TooltipFormatter.bold(TooltipFormatter.colorize("DEFEITUOSA: Os slots desbloqueados por esta peça de overclock NUNCA poderão receber nenhum modificador.", Color.RED))
-
-	return text
+	var card := NotebookContent.piece(data, null, shop_price_text)
+	return "\n".join([card.title, card.meta, card.compact])
 
 
 # --- Rune Stats Tooltip (secondary, previous round) ---
@@ -248,9 +243,9 @@ static func build_rune_stats_tooltip(rune: RuneInstance) -> String:
 	var prev_activations: int = stats.get_previous_round_activations_for_rune(rune_id)
 	if prev_score == 0 and prev_activations == 0:
 		return ""
-	var text = TooltipFormatter.bold(TooltipFormatter.colorize("Última rodada", Color.GRAY))
+	var text = TooltipFormatter.bold(TooltipFormatter.colorize("Última rodada · todas as cópias", Color.GRAY))
 	text += "\n%s pts" % TooltipFormatter.colorize("+%d" % prev_score, Color.CYAN)
-	text += "\n%s ativações" % TooltipFormatter.colorize("★%d" % prev_activations, Color.YELLOW)
+	text += "\n%s %s" % [TooltipFormatter.colorize("★%d" % prev_activations, Color.YELLOW), "ativação" if prev_activations == 1 else "ativações"]
 	return text
 
 
@@ -304,6 +299,10 @@ static func _build_element_icons_text(base_elements: Array[GameEnums.Element]) -
 
 
 static func _format_activation_text(rune: RuneInstance, activations: int) -> String:
+	if rune.data.anomaly_aura:
+		return "Passiva · sempre ativa"
+	if rune.data.free_reads:
+		return "Ativações grátis"
 	var has_bonus = false
 	if rune:
 		has_bonus = rune.permanent_buffs.get("activation_bonus", 0) != 0 or rune.stat_modifiers.get("activation_bonus", 0) != 0
@@ -353,7 +352,7 @@ static func _get_element_name_pt_br(element: GameEnums.Element) -> String:
 		GameEnums.Element.WATER:
 			return "Água"
 		GameEnums.Element.EARTH:
-			return "Terra"
+			return "Pedra"
 		GameEnums.Element.AIR:
 			return "Ar"
 		GameEnums.Element.SPIRIT:

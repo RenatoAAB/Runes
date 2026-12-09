@@ -1,7 +1,7 @@
 extends Node2D
 
 # Board-only animation. Rune resources supply their ordinary readout through TooltipBuilder.
-const FACE := preload("res://text/Born2bSportyFS.otf")
+const FACE := preload("res://text/fonts/body.tres")
 const INK := Color("#23172e")
 const LIGHT := Color("#f9cf9c")
 const GOLD := Color("#ffdc8f")
@@ -175,9 +175,8 @@ func _phase_changed(phase: GameEnums.GamePhase) -> void:
 		# Native hover and the inscription share the same effect indices. Clear
 		# them before restoring overlays or starting the Reader.
 		main.grid_highlighter.clear_highlights()
-		manager.clear_rune_tooltip()
+		manager.hide_tooltip()
 		manager.clear_slot_tooltip()
-		manager.clear_stats_tooltip()
 		_close_inscription()
 
 func _close_inscription() -> void:
@@ -201,7 +200,7 @@ func _close_inscription() -> void:
 	queue_redraw()
 
 func _hovered_board_slot() -> GridSlot:
-	if not _reader or _reader.is_running or manager.is_reading_details() or main.game_manager.current_phase != GameEnums.GamePhase.PLANNING:
+	if not _reader or _reader.is_running or main.game_manager.current_phase != GameEnums.GamePhase.PLANNING:
 		return null
 	if not main.grid_container.is_visible_in_tree() or get_viewport().gui_is_dragging():
 		return null

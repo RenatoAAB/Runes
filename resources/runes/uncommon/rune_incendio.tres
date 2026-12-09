@@ -1,16 +1,28 @@
-[gd_resource type="Resource" script_class="RuneData" load_steps=5 format=3 uid="uid://bh1ylj0m27117"]
+[gd_resource type="Resource" script_class="RuneData" load_steps=8 format=3 uid="uid://bh1ylj0m27117"]
 
-[ext_resource type="Script" uid="uid://s48ipf5uo7mv" path="res://scripts/data/rune_data.gd" id="1_data"]
-[ext_resource type="Script" uid="uid://d4g7y7o1d6ou" path="res://scripts/effects/game_effect.gd" id="1_miyae"]
-[ext_resource type="Resource" uid="uid://biu75sqkfei4p" path="res://resources/effects/rune_effects/ge_s3_incendio_score.tres" id="2_e1"]
-[ext_resource type="Texture2D" uid="uid://c5h03ullhvfa3" path="res://sprites/runes/incendio.png" id="4_miyae"]
+[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="ext_1"]
+[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="ext_2"]
+[ext_resource type="Texture2D" path="res://sprites/runes/incendio.png" id="ext_3"]
+[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_self.tres" id="ext_4"]
+[ext_resource type="Script" path="res://scripts/effects/actions/action_heated_score.gd" id="ext_5"]
+
+[sub_resource type="Resource" id="part_1"]
+script = ExtResource("ext_5")
+basis = 2
+points = 50
+
+[sub_resource type="Resource" id="part_2"]
+script = ExtResource("ext_2")
+selector = ExtResource("ext_4")
+action = SubResource("part_1")
+description_override = "Consuma o Calor. Pontue 50 por runa de Fogo ou Ar ao redor, incluindo diagonais. Aplique o multiplicador do Calor a essa pontuação."
 
 [resource]
-script = ExtResource("1_data")
+script = ExtResource("ext_1")
 id = "incendio"
-rune_name = "Incendio"
-description = "+50 pts para cada runa de fogo ou ar proximo (com diagonal)"
+rune_name = "Incêndio"
+description = "Consuma o Calor. Pontue 50 por runa de Fogo ou Ar ao redor, incluindo diagonais. Aplique o multiplicador do Calor a essa pontuação."
 rarity = 1
 elements = Array[int]([0])
-textures = Array[Texture2D]([ExtResource("4_miyae")])
-effects = Array[ExtResource("1_miyae")]([ExtResource("2_e1")])
+textures = Array[Texture2D]([ExtResource("ext_3")])
+effects = Array[ExtResource("ext_2")]([SubResource("part_2")])

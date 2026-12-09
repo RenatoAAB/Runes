@@ -14,6 +14,8 @@ var modifier_activation_presenter: Node
 
 const LOOP_HEAT := preload("res://scripts/ui/juice/loop_heat.gd")
 var _loop_heat: Node2D
+const SOUL_PRESENTATION := preload("res://scripts/ui/soul_presentation.gd")
+var _soul_marker: SOUL_PRESENTATION
 
 signal rune_dropped(source_rune: RuneInstance, target_slot_ui: SlotUI, source_slot_ui: SlotUI)
 signal slot_type_dropped(source_slot: SlotInstance, target_slot_ui: SlotUI, source_slot_ui: SlotUI)
@@ -183,6 +185,7 @@ func _restore_rune_hover_after_drag() -> void:
 func set_locked_state(unlocked: bool) -> void:
 	is_unlocked = unlocked
 	_update_locked_visual()
+	_sync_soul_marker()
 
 
 ## Update the visual appearance based on locked/unlocked state
@@ -194,6 +197,7 @@ func _update_locked_visual() -> void:
 func set_slot_context(context: SlotContext) -> void:
 	slot_context = context
 	_refresh_slot_sprite()
+	_sync_soul_marker()
 
 
 ## Refresh the sprite texture based on current context and unlock state.
@@ -387,9 +391,24 @@ func set_buff_highlight(color: Color) -> void:
 	if buff_rect:
 		buff_rect.color = color
 
+func _sync_soul_marker() -> void:
+	var on_board := slot_context == SlotContext.PANEL and is_unlocked and current_slot_data != null
+	var loose := on_board and current_slot_data.loose_souls > 0
+	var living: RuneInstance
+	if on_board and is_instance_valid(rune_ui) and rune_ui.rune_instance == current_slot_data.rune:
+		if current_slot_data.rune and current_slot_data.rune.alive:
+			living = current_slot_data.rune
+	if not _soul_marker and (loose or living):
+		_soul_marker = SOUL_PRESENTATION.new()
+		_soul_marker.name = "LooseSoul"
+		add_child(_soul_marker)
+	if _soul_marker:
+		_soul_marker.refresh(living, loose)
+
 func update_slot_info(slot: GridSlot) -> void:
 	_clear_mana_visual()
 	current_slot_data = slot
+	_sync_soul_marker()
 	if modifier_activation_presenter:modifier_activation_presenter.refresh()
 	if is_instance_valid(rune_ui):_sync_modifier_reveal(rune_ui.rune_instance)
 	if not slot:
@@ -484,7 +503,7 @@ func _on_mouse_entered() -> void:
 	if text.strip_edges().length() > 0:
 		var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
 		if tooltip_manager:
-			tooltip_manager.set_slot_tooltip(text)
+			tooltip_manager.set_board_slot(current_slot_data, text, _effect_preview_role if slot_context == SlotContext.PANEL else "")
 
 func _on_mouse_exited() -> void:
 	if multi_effect_overlay:
@@ -565,6 +584,7 @@ func set_rune(rune: RuneInstance) -> void:
 				get_tree().process_frame.connect(_refresh_replaced_rune_hover, CONNECT_ONE_SHOT)
 	# Clear existing UI
 	if rune_ui:
+		rune_ui.soul_offset = Vector2.ZERO
 		rune_ui.queue_free()
 		rune_ui = null
 	if item_ui:
@@ -592,6 +612,7 @@ func set_rune(rune: RuneInstance) -> void:
 			move_child(residue_visual, -1)
 		if multi_effect_overlay:
 			move_child(multi_effect_overlay, -1)
+	_sync_soul_marker()
 
 func _refresh_replaced_rune_hover() -> void:
 	if not is_visible_in_tree() or not accepts_planning_hover():
@@ -749,6 +770,7 @@ var _display_icon: TextureRect = null
 ## Shop item data for tooltips
 var _shop_item_type: String = ""  # "piece", "modifier", "relic", "rune"
 var _shop_item_data: Variant = null  # SlotPieceData, SlotModifierData, RelicData, RuneData
+var _shop_piece: SlotPieceInstance
 
 ## Get the current price text for tooltip display
 func get_shop_price_text() -> String:
@@ -761,9 +783,17 @@ func set_shop_mode(enabled: bool, price_text: String = "") -> void:
 
 
 ## Set shop item data for tooltip display
-func set_shop_item(item_type: String, item_data: Variant) -> void:
+func set_shop_item(item_type: String, item_data: Variant, piece: SlotPieceInstance = null) -> void:
+	var refresh_piece := (_shop_item_type == "piece" or item_type == "piece") and is_inside_tree() and get_viewport().gui_get_hovered_control() == self
 	_shop_item_type = item_type
 	_shop_item_data = item_data
+	_shop_piece = piece
+	if refresh_piece and not get_viewport().gui_is_dragging():
+		if _shop_mode and _shop_item_data:
+			_show_shop_item_tooltip()
+		else:
+			var manager := get_tree().get_first_node_in_group("tooltip_manager") as TooltipManager
+			if manager: manager.hide_item_tooltip()
 
 
 ## Show tooltip for shop item — delegates to centralized TooltipBuilder
@@ -776,26 +806,21 @@ func _show_shop_item_tooltip() -> void:
 		return
 	
 	var price = _shop_price_text
-	var text = ""
 	
 	match _shop_item_type:
 		"piece":
 			var piece = _shop_item_data as SlotPieceData
 			if piece:
-				text = TooltipBuilder.build_piece_tooltip(piece, price)
+				tooltip_manager.show_piece(piece, _shop_piece, price)
 		"modifier":
 			var modifier = _shop_item_data as SlotModifierData
 			if modifier:
-				text = TooltipBuilder.build_modifier_tooltip(modifier, price)
+				tooltip_manager.show_modifier(modifier, price)
 		"relic":
 			var relic = _shop_item_data as RelicData
 			if relic:
-				text = TooltipBuilder.build_relic_tooltip(relic, null, price)
+				tooltip_manager.show_relic(relic, null, price)
 	
-	if text != "":
-		tooltip_manager.show_tooltip(text, false)
-
-
 ## Display a slot type (SlotData) instead of a rune
 func update_slot_data_display(slot_data: SlotData) -> void:
 	# Clear any rune display

@@ -12,13 +12,14 @@ const RED := Color("b33831")
 const RULE := Color("ab947a")
 const PAPER := Color("fdcbb0")
 const BODY_SIZE := 28
-const TITLE_SIZE := 28
+const TITLE_SIZE := 21
 const TEXT_SCALE := 0.5
 const LINE_HEIGHT := 16
-const CONTENT_WIDTH := 458.0
+const CONTENT_WIDTH := 364.0
 const ResidueFX = preload("res://scripts/ui/tooltip_fx_mana_residue.gd")
 const AnomalyFX = preload("res://scripts/ui/tooltip_fx_mana_anomaly.gd")
 const NOTEBOOK = preload("res://sprites/ui/round_result_notebook.png")
+const HEAT_ICON = preload("res://sprites/ui/notebook/icons/heat.png")
 
 @export var title_label: Label
 @export var score_label: RichTextLabel
@@ -28,8 +29,8 @@ const NOTEBOOK = preload("res://sprites/ui/round_result_notebook.png")
 var _is_victory := false
 var _is_run_complete := false
 var _continue_emitted := false
-var _font: FontFile = preload("res://text/Born2bSportyFS.otf")
-var _title_font: FontFile
+var _font: Font = preload("res://text/fonts/body.tres")
+var _title_font: Font = preload("res://text/fonts/title.tres")
 var modal_layer: CanvasLayer
 var modal: Control
 var page: Control
@@ -37,6 +38,9 @@ var scroll: ScrollContainer
 var content: Control
 var status_label: Label
 var target_label: Label
+var heat_bar: Control
+var heat_generated_label: Label
+var heat_consumed_label: Label
 var row_bounds: Array[Rect2] = []
 var summary: Dictionary = {}
 var _suspended_input: Array[Dictionary] = []
@@ -49,19 +53,18 @@ var score_icon: TextureRect
 var badge_records: Array[Dictionary] = []
 var card_records: Array[Dictionary] = []
 var separator_records: Array[Rect2] = []
+var notebook := RuneNotebookPage.new()
+var _inspect_regions: Array[Dictionary] = []
+var _inspect_index := -1
+var _inspect_shift := false
+var _inspect_focus := -1
+var _inspect_data: Dictionary = {}
+var _inspect_pages: Array[Dictionary] = []
+var _selection: ReferenceRect
+var _pointer := Vector2(-1, -1)
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_font = _font.duplicate()
-	_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	_font.hinting = TextServer.HINTING_NORMAL
-	# Preserve the authored pixel shapes instead of forcing the outline auto-hinter.
-	_font.force_autohinter = false
-	_font.oversampling = 1.0
-	_title_font = _font.duplicate()
-	# Rasterize at the transformed pixel density; keep the requested logical 28px.
-	_font.oversampling = TEXT_SCALE
 	_build()
 	visibility_changed.connect(_sync_visibility)
 	hide()
@@ -69,7 +72,9 @@ func _ready() -> void:
 func _sync_visibility() -> void:
 	if modal_layer:
 		modal_layer.visible = is_visible_in_tree()
-	if not is_visible_in_tree(): _restore_input()
+	if not is_visible_in_tree():
+		_clear_inspection()
+		_restore_input()
 
 func _exit_tree() -> void:
 	_restore_input()
@@ -95,11 +100,37 @@ func _restore_input() -> void:
 	_suspended_input.clear()
 
 func _input(event: InputEvent) -> void:
-	if visible and OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.get_keycode_with_modifiers() == KEY_TAB:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventMouse:
+		_pointer = event.position
+	if _inspect_shift and notebook.visible and event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP] and scroll.get_global_rect().has_point(event.position):
+			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+			if _inspect_pages.size() > 1:
+				_inspect_focus = wrapi(_inspect_focus + direction, -1, _inspect_pages.size())
+				notebook.present(_inspect_data, true, _inspect_pages, _inspect_focus)
+				get_viewport().set_input_as_handled()
+				return
+			if notebook.scroll_by(direction * 48):
+				get_viewport().set_input_as_handled()
+				return
+	if event is InputEventKey and not event.echo:
+		if event.keycode == KEY_SHIFT or event.physical_keycode == KEY_SHIFT:
+			_inspect_shift = event.pressed
+			_inspect_focus = -1
+			if not _inspect_data.is_empty(): notebook.present(_inspect_data, _inspect_shift, _inspect_pages)
+			get_viewport().set_input_as_handled()
+			return
+		if event.pressed and notebook.visible and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+			notebook.scroll_by(90 if event.keycode == KEY_PAGEDOWN else -90)
+			get_viewport().set_input_as_handled()
+			return
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.get_keycode_with_modifiers() == KEY_TAB:
 		get_viewport().set_input_as_handled()
 		get_tree().call_group("rune_console", "toggle")
 		return
-	if visible and event is InputEventKey and not event.is_action("ui_accept"):
+	if event is InputEventKey and not event.is_action("ui_accept"):
 		var focus := get_viewport().gui_get_focus_owner()
 		var console := get_tree().get_first_node_in_group("rune_console")
 		if focus and console and console.is_ancestor_of(focus):
@@ -109,6 +140,99 @@ func _input(event: InputEvent) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		accept_event()
+
+func _clear_inspection() -> void:
+	_inspect_index = -1
+	_inspect_focus = -1
+	_inspect_data = {}
+	_inspect_pages = []
+	if is_instance_valid(_selection): _selection.hide()
+	if is_instance_valid(notebook): notebook.hide()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_inspect_shift = false
+		_pointer = Vector2(-1, -1)
+		if is_node_ready(): _clear_inspection()
+
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(_selection):
+		return
+	var selected := -1
+	if not legend_panel.visible and scroll.get_global_rect().has_point(_pointer):
+		var local := content.get_global_transform().affine_inverse() * _pointer
+		# Modifier and relic rows take precedence over their enclosing rune.
+		for i in range(_inspect_regions.size() - 1, -1, -1):
+			if _inspect_regions[i].box.has_point(local):
+				selected = i
+				break
+	if selected == _inspect_index:
+		return
+	_clear_inspection()
+	if selected < 0:
+		return
+	_inspect_index = selected
+	var region := _inspect_regions[selected]
+	var row: Dictionary = region.row
+	var data: Resource = row.get("notebook_definition")
+	var outcome := ""
+	match region.kind:
+		"rune":
+			if data == null:
+				for rarity in ["common", "uncommon", "rare", "epic", "legendary"]:
+					var path := "res://resources/runes/%s/rune_%s.tres" % [rarity, row.get("rune_id", "")]
+					if ResourceLoader.exists(path):
+						data = load(path)
+						break
+			if data is RuneData:
+				var snapshot := RuneInstance.new(data)
+				snapshot.alive = row.get("notebook_alive", false)
+				if row.has("notebook_elements"):
+					var elements: Array[GameEnums.Element] = []
+					elements.assign(row.notebook_elements)
+					snapshot.set_element_override(elements)
+				snapshot.set_max_activations_override(int(row.get("charges_remaining", 0)) + int(row.get("charges_consumed", 0)))
+				_inspect_pages = TooltipBuilder.build_rune_effect_pages(snapshot, null, false)
+				_inspect_data = NotebookContent.rune(snapshot, _inspect_pages)
+			var points := int(row.get("points", 0))
+			var uses := int(row.get("activations", 0))
+			outcome = "%s %s · %d %s" % [_number(points), _plural(points, "ponto", "pontos"), uses, _plural(uses, "ativação", "ativações")]
+			for note in _heat_notes(row):
+				outcome += "\n" + NotebookContent.rich("{heat}" + note)
+		"relic":
+			if data == null:
+				var path := "res://resources/relics/%s.tres" % row.get("relic_id", "")
+				if ResourceLoader.exists(path): data = load(path)
+			if data is RelicData: _inspect_data = NotebookContent.relic(data)
+			outcome = "×%s nos pontos do painel" % _decimal(row.get("multiplier", 1.0))
+		"modifier":
+			if data == null:
+				data = _modifier_from_catalog(row)
+			if data is SlotModifierData: _inspect_data = NotebookContent.modifier(data)
+			for part in _modifier_atom(row).parts:
+				if part.has("text"): outcome += str(part.text) + " "
+	if _inspect_data.is_empty():
+		_inspect_data = {"title":_rune_name(row) if region.kind == "rune" else row.get("name", "Anotação"), "icon":row.get("icon"), "meta":"", "compact":"", "details":""}
+	_inspect_data.result = "[b]Nesta rodada[/b]\n" + outcome.strip_edges()
+	_selection.position = region.box.position
+	_selection.size = region.box.size
+	_selection.show()
+	notebook.present(_inspect_data, _inspect_shift, _inspect_pages)
+
+func _modifier_from_catalog(row: Dictionary) -> SlotModifierData:
+	# Earlier reports stored the variant's ID and name while the shop created
+	# its definition in memory. Rebuild that variant for this inspection only.
+	var id := str(row.get("id", ""))
+	var base_id := id.trim_prefix("anomalous_")
+	var path := "res://resources/slot_modifiers/%s.tres" % base_id
+	if not ResourceLoader.exists(path): return null
+	var base := load(path) as SlotModifierData
+	if id == base_id: return base
+	var variant := base.duplicate(false) as SlotModifierData
+	variant.id = id
+	variant.display_name = row.get("name", base.display_name)
+	variant.is_anomalous = true
+	return variant
 
 func _build() -> void:
 	modal_layer = CanvasLayer.new()
@@ -124,22 +248,25 @@ func _build() -> void:
 		if event is InputEventMouseButton: modal.accept_event())
 	modal_layer.add_child(modal)
 	page = Control.new()
-	page.set_anchors_preset(Control.PRESET_CENTER)
-	page.position = Vector2(-270, -158)
-	page.size = Vector2(540, 316)
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	modal.add_child(page)
-	_icon(page, NOTEBOOK, Vector2.ZERO, Vector2(540,316))
-	title_label = _text(page, "Anotações da rodada", Vector2(30,8), 338, TITLE_SIZE,INK,true,1.0)
-	status_label = _text(page, "", Vector2(30,46), 270, BODY_SIZE, TEAL)
-	_symbol(page,"mana",Vector2(306,46))
-	mana_label = _text(page,"",Vector2(326,46),70,BODY_SIZE,TEAL)
-	score_icon = _symbol(page,"laser",Vector2(375,17))
-	target_label = _text(page, "", Vector2(398,46), 112, BODY_SIZE, SECONDARY)
+	page.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	page.offset_left = -435
+	page.offset_right = -5
+	page.offset_top = -164
+	page.offset_bottom = 164
+	var cover := _icon(page, NOTEBOOK, Vector2.ZERO, Vector2(430,328))
+	cover.stretch_mode = TextureRect.STRETCH_SCALE
+	title_label = _text(page, "Anotações da rodada", Vector2(25,8), 263, TITLE_SIZE,INK,true,1.0)
+	status_label = _text(page, "", Vector2(25,44), 191, BODY_SIZE, TEAL)
+	_symbol(page,"mana",Vector2(218,44))
+	mana_label = _text(page,"",Vector2(237,44),62,BODY_SIZE,TEAL)
+	score_icon = _symbol(page,"laser",Vector2(283,13))
+	target_label = _text(page, "", Vector2(301,44), 102, BODY_SIZE, SECONDARY)
 	target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	score_label = RichTextLabel.new()
-	score_label.position = Vector2(375,8)
-	score_label.size = Vector2(135,36)
+	score_label.position = Vector2(290,8)
+	score_label.size = Vector2(113,32)
 	score_label.bbcode_enabled = true
 	score_label.scroll_active = false
 	score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -147,9 +274,18 @@ func _build() -> void:
 	score_label.add_theme_font_size_override("normal_font_size",TITLE_SIZE)
 	score_label.add_theme_color_override("default_color", TEAL)
 	page.add_child(score_label)
+	heat_bar = Control.new()
+	heat_bar.position = Vector2(25,68)
+	heat_bar.size = Vector2(380,19)
+	heat_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(heat_bar)
+	_symbol(heat_bar,"heat",Vector2.ZERO)
+	heat_generated_label = _text(heat_bar,"",Vector2(20,0),159)
+	_symbol(heat_bar,"heat",Vector2(184,0))
+	heat_consumed_label = _text(heat_bar,"",Vector2(204,0),164)
 	scroll = ScrollContainer.new()
-	scroll.position = Vector2(30,69)
-	scroll.size = Vector2(480,197)
+	scroll.position = Vector2(25,69)
+	scroll.size = Vector2(380,210)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	scroll.mouse_force_pass_scroll_events = false
@@ -165,8 +301,8 @@ func _build() -> void:
 	content.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(content)
 	continue_button = Button.new()
-	continue_button.position = Vector2(352,277)
-	continue_button.size = Vector2(157,23)/TEXT_SCALE
+	continue_button.position = Vector2(264,288)
+	continue_button.size = Vector2(138,23)/TEXT_SCALE
 	continue_button.scale = Vector2.ONE*TEXT_SCALE
 	continue_button.add_theme_font_override("font", _font)
 	continue_button.add_theme_font_size_override("font_size",BODY_SIZE)
@@ -177,8 +313,11 @@ func _build() -> void:
 	continue_button.pressed.connect(_on_continue_pressed)
 	page.add_child(continue_button)
 	_build_legend()
+	modal.add_child(notebook)
 
 func show_result(is_victory: bool, final_score: int, target_score: int, run_completed: bool = false) -> void:
+	_pointer = Vector2(-1, -1)
+	_inspect_shift = Input.is_key_pressed(KEY_SHIFT)
 	_is_victory = is_victory
 	_is_run_complete = run_completed
 	_continue_emitted = false
@@ -190,9 +329,9 @@ func show_result(is_victory: bool, final_score: int, target_score: int, run_comp
 	var outcome := "Jornada concluída" if run_completed else ("Meta alcançada" if is_victory else "Meta não alcançada")
 	status_label.text = "Rodada %d · %s" % [summary.get("round_number",1), outcome]
 	mana_label.text = "("+signed_number(summary.get("mana_round_net",summary.get("mana_net",0)))+")"
-	var displayed_score := _compact_number(final_score,115,TITLE_SIZE,1.0)
+	var displayed_score := _compact_number(final_score,score_label.size.x,TITLE_SIZE,1.0)
 	score_label.text = "[right]" + displayed_score + "[/right]"
-	score_icon.position.x = 510-_width(displayed_score,TITLE_SIZE,1.0)-20
+	score_icon.position.x = 403-_width(displayed_score,TITLE_SIZE,1.0)-20
 	target_label.text = "meta " + _compact_number(target_score,84,BODY_SIZE)
 	_populate(final_score,target_score)
 	scroll.scroll_vertical = 0
@@ -201,6 +340,8 @@ func show_result(is_victory: bool, final_score: int, target_score: int, run_comp
 	continue_button.grab_focus()
 
 func _populate(_final_score: int, _target_score: int) -> void:
+	_clear_inspection()
+	_inspect_regions.clear()
 	for child in content.get_children(): child.free()
 	flow_records.clear()
 	badge_records.clear()
@@ -210,6 +351,22 @@ func _populate(_final_score: int, _target_score: int) -> void:
 	legend_panel.hide()
 	legend_button.text = "Como ler os símbolos"
 	var y := 0.0
+	heat_bar.visible = summary.has("heat_generated") and summary.has("heat_consumed")
+	scroll.position.y = 91 if heat_bar.visible else 69
+	scroll.size.y = 279 - scroll.position.y
+	if heat_bar.visible:
+		heat_generated_label.text = "Calor gerado " + _compact_number(summary.heat_generated,159-_width("Calor gerado "),BODY_SIZE)
+		heat_consumed_label.text = "Calor consumido " + _compact_number(summary.heat_consumed,164-_width("Calor consumido "),BODY_SIZE)
+		var sources: Array = []
+		for row: Dictionary in summary.get("runes",[]):
+			var amount := int(row.get("heat_generated",0))
+			if amount > 0:
+				sources.append({"type":"rune", "inspect":row, "parts":[{"icon":row.get("icon")}, {"text":"%s +%s" % [_rune_name(row),_number(amount)]}]})
+		if not sources.is_empty():
+			sources.push_front({"text":"Gerado por"})
+			y = _flow(sources,y)
+			_dashed_rule(Rect2(0,y+2,CONTENT_WIDTH,1))
+			y += 8
 	var shelf_x := 0.0
 	var shelf_height := 0.0
 	var shelves: Array[Array] = []
@@ -237,8 +394,9 @@ func _populate(_final_score: int, _target_score: int) -> void:
 			badge_records[index].card_index=row_bounds.size()
 		var bounds := Rect2(shelf_x,y,card_width,card_height)
 		row_bounds.append(bounds)
+		_inspect_regions.append({"box":bounds, "kind":"rune", "row":rune})
 		shelf.append(bounds)
-		card_records.append({"name":rune.get("name",""),"x":shelf_x,"y":y,"width":card_width,"height":card_height})
+		card_records.append({"name":_rune_name(rune),"x":shelf_x,"y":y,"width":card_width,"height":card_height})
 		shelf_x+=card_width+8
 		shelf_height=maxf(shelf_height,card_height)
 	if not shelf.is_empty(): shelves.append(shelf)
@@ -262,13 +420,31 @@ func _populate(_final_score: int, _target_score: int) -> void:
 			y += 12
 		y = _line("Relíquias",y,TEAL)+4
 		for relic in relics:
-			y = _flow([{"parts":[{"text":str(relic.get("activations",0))+" ×"},{"icon":relic.get("icon"),"size":32.0},{"text":"×"+_decimal(relic.get("multiplier",1.0)),"color":TEAL},{"text":str(relic.get("name",""))}],"type":"relic"}],y)
+			y = _flow([{"parts":[{"icon":relic.get("icon"),"size":32.0},{"text":"×"+_decimal(relic.get("multiplier",1.0)),"color":TEAL},{"text":str(relic.get("name",""))}],"type":"relic","inspect":relic}],y)
 	# Trim only the final shelf's bookkeeping padding, preserving all actual data.
 	var last_bottom := 0.0
 	for node in content.get_children():
 		if node is Label or node is TextureRect:
 			last_bottom=maxf(last_bottom,node.position.y+node.size.y*node.scale.y)
-	content.custom_minimum_size = Vector2(465,last_bottom+8)
+			if node.has_meta("report_inspection"):
+				var target: Dictionary = node.get_meta("report_inspection")
+				var box := Rect2(node.position, node.size * node.scale)
+				# Join adjacent symbols and text on the same line. A wrapped
+				# group keeps only the lines it actually occupies as hit regions.
+				if not _inspect_regions.is_empty():
+					var previous: Dictionary = _inspect_regions.back()
+					var last: Rect2 = previous.box
+					if previous.kind == target.kind and previous.row == target.row and is_equal_approx(last.position.y, box.position.y) and absf(box.position.x - last.end.x) <= 4:
+						previous.box = last.merge(box)
+						continue
+				_inspect_regions.append({"box":box, "kind":target.kind, "row":target.row})
+	content.custom_minimum_size = Vector2(CONTENT_WIDTH,last_bottom+8)
+	_selection = ReferenceRect.new()
+	_selection.editor_only = false
+	_selection.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_selection.border_color = RULE
+	content.add_child(_selection)
+	_selection.hide()
 
 func _dashed_rule(bounds: Rect2) -> void:
 	separator_records.append(bounds)
@@ -284,10 +460,13 @@ func _dashed_rule(bounds: Rect2) -> void:
 		dash.set_meta("shared_separator",true)
 		content.add_child(dash)
 
+func _rune_name(row: Dictionary) -> String:
+	return NotebookContent.rune_title(str(row.get("name", "Anotação")))
+
 # Intrinsic group widths guide shelf packing; dense content may grow to full width.
 func _card_width(rune: Dictionary) -> float:
 	var total := int(rune.get("charges_consumed",0))+int(rune.get("charges_remaining",0))
-	var needed := ceilf(_width(str(rune.get("name",""))))+ceilf(_width(_number(rune.get("points",0))))+ceilf(_width(str(total)))+ceilf(_width(str(rune.get("activations",0))))+140
+	var needed := ceilf(_width(_rune_name(rune)))+ceilf(_width(_number(rune.get("points",0))))+ceilf(_width(str(total)))+ceilf(_width(str(rune.get("activations",0))))+140
 	if not rune.get("buffs_received",[]).is_empty(): needed=maxf(needed,224)
 	for buff in rune.get("buffs_received",[]):
 		var group := _gain_atom(str(buff.get("attribute","")),float(buff.get("amount",0)),int(buff.get("count",1)),buff,int(rune.get("instance_id",-1)))
@@ -295,25 +474,42 @@ func _card_width(rune: Dictionary) -> float:
 		for part in group.parts: group_width += _part_width(part)+3
 		needed=maxf(needed,group_width+14)
 	if int(rune.get("charges_consumed",0))!=int(rune.get("activations",0)):
-		needed=maxf(needed,ceilf(_width("%d consumidas" % rune.get("charges_consumed",0)))+14)
+		needed=maxf(needed,ceilf(_width(_spent_label(int(rune.get("charges_consumed",0)))))+14)
 	for affected in rune.get("destroyed",[]):
-		needed=maxf(needed,32+3+ceilf(_width(str(affected.get("name",""))+" (própria)"))+14)
+		needed=maxf(needed,32+3+ceilf(_width(_rune_name(affected)+" (própria)"))+14)
 	for affected in rune.get("created",[]):
-		needed=maxf(needed,36+3+ceilf(_width(str(affected.get("name",""))))+14)
+		needed=maxf(needed,36+3+ceilf(_width(_rune_name(affected)))+14)
 	return minf(CONTENT_WIDTH,ceilf(maxf(174,needed)/2)*2)
+
+func _heat_notes(rune: Dictionary) -> PackedStringArray:
+	var notes := PackedStringArray()
+	var generated := int(rune.get("heat_generated", 0))
+	var consumed := int(rune.get("heat_consumed", 0))
+	if generated > 0:
+		notes.append("Gerou %s de Calor" % _number(generated))
+	if consumed > 0:
+		notes.append("Consumiu %s de Calor" % _number(consumed))
+	if notes.is_empty() and rune.has("heat_generated") and rune.has("heat_consumed") and int(rune.get("activations", 0)) > 0:
+		var definition := rune.get("notebook_definition") as RuneData
+		if definition:
+			for effect in definition.effects:
+				if effect and Keywords.HEAT in effect.get_keywords():
+					notes.append("Gerou 0 e consumiu 0 de Calor")
+					break
+	return notes
 
 func _rune_entry(rune: Dictionary, y: float, available_width := CONTENT_WIDTH) -> float:
 	var start := y
 	_icon(content,rune.get("icon"),Vector2(0,y))
 	var total := int(rune.get("charges_consumed",0))+int(rune.get("charges_remaining",0))
-	var head: Array = [{"text":str(rune.get("name",""))},
+	var head: Array = [{"text":_rune_name(rune)},
 		{"symbol":"laser","text":_number(rune.get("points",0)),"color":TEAL},
 		{"parts":[{"symbol":"lightning"},{"text":str(total)},{"symbol":"arrow"},{"text":str(rune.get("activations",0)),"color":GREEN}],"type":"lightning"}]
 	var spent := int(rune.get("charges_consumed",0))
 	var effects: Array = []
 	# A batch may spend 20 charges in one execution: never infer remaining from executions.
 	if spent != int(rune.get("activations",0)):
-		effects.append({"text":"%d consumidas" % spent,"type":"batch"})
+		effects.append({"text":_spent_label(spent),"type":"batch"})
 
 	for attribute in rune.get("permanent_gains",{}):
 		var amount: float = rune.permanent_gains[attribute]
@@ -321,6 +517,8 @@ func _rune_entry(rune: Dictionary, y: float, available_width := CONTENT_WIDTH) -
 			if spent==int(rune.get("activations",0)): head.append(_gain_atom(attribute,amount,1,{"own_gain":true},int(rune.get("instance_id",-1))))
 			else: effects.append(_gain_atom(attribute,amount,1,{"own_gain":true},int(rune.get("instance_id",-1))))
 	y = maxf(start+32,_flow(head,y,42,available_width-42))
+	for note in _heat_notes(rune):
+		effects.append({"parts":[{"symbol":"heat"}, {"text":note}], "type":"heat"})
 	if int(rune.get("passive_points",0))!=0: effects.append({"symbol":"laser","text":signed_number(rune.passive_points)+" extra"})
 	for buff in rune.get("buffs_received",[]):
 		if not is_zero_approx(float(buff.get("amount",0))) and int(buff.get("count",0))>0:
@@ -341,7 +539,7 @@ func _rune_entry(rune: Dictionary, y: float, available_width := CONTENT_WIDTH) -
 				effects.append({"parts":state_parts,"type":event[0],"kind":kind})
 	for event in [["created","created_plus"],["destroyed","destroyed_x"]]:
 		for affected in rune.get(event[0],[]):
-			effects.append({"parts":[{"icon":affected.get("icon"),"overlay":event[1],"size":32.0},{"text":str(affected.get("name",""))+(" (própria)" if event[0]=="destroyed" and affected.get("instance_id",-1)==rune.get("instance_id",-2) else "")}],"type":event[0]})
+			effects.append({"parts":[{"icon":affected.get("icon"),"overlay":event[1],"size":32.0},{"text":_rune_name(affected)+(" (própria)" if event[0]=="destroyed" and affected.get("instance_id",-1)==rune.get("instance_id",-2) else "")}],"type":event[0]})
 	if not effects.is_empty(): y = _flow(effects,y,0,available_width)
 	return y+4
 
@@ -375,13 +573,13 @@ func _modifier_atom(modifier: Dictionary) -> Dictionary:
 	var parts: Array = []
 	match kind:
 		"score_multiplier", "slot_multiplier": parts = [{"symbol":"laser"},{"text":"×"+_decimal(amount)}]
-		"score_bonus": parts = [{"symbol":"laser","badge":amount>0},{"text":_number(amount)+" aplicados no total"}]
+		"score_bonus": parts = [{"symbol":"laser","badge":amount>0},{"text":_number(amount)+" "+_plural(int(amount), "ponto aplicado", "pontos aplicados")}]
 		"score_set": parts = [{"symbol":"laser"},{"text":"fator = "+_decimal(amount)}]
-		"buff_multiplier": parts = [{"text":"buff ×"+_decimal(amount)}]
-		"stored_score": parts = [{"symbol":"laser"},{"text":_number(amount)+" armazenado"}]
+		"buff_multiplier": parts = [{"text":"bônus ×"+_decimal(amount)}]
+		"stored_score": parts = [{"symbol":"laser"},{"text":_number(amount)+" "+_plural(int(amount), "ponto guardado", "pontos guardados")}]
 		"effects": parts = [{"text":"efeitos ×"+_decimal(amount)}]
-		"batch": parts = [{"symbol":"lightning"},{"text":"%s execuções / %s consumidas" % [_number(amount),modifier.get("detail","")]}]
-		"charges_preserved": parts = [{"symbol":"lightning"},{"text":"preservadas"}]
+		"batch": parts = [{"symbol":"lightning"},{"text":"%s %s · %s" % [_number(amount), _plural(int(amount), "ativação", "ativações"), _spent_label(int(modifier.get("detail",0)))]}]
+		"charges_preserved": parts = [{"symbol":"lightning"},{"text":"cargas preservadas"}]
 		"connected": parts = [{"symbol":"lightning"},{"text":"ativada por conexão"}]
 		"condition_bypassed": parts = [{"text":"condição dispensada"}]
 		"element": parts = [{"icon":load(ElementIcons.ICON_PATHS[int(amount)]),"badge":true},{"text":"elemento"}]
@@ -392,7 +590,7 @@ func _modifier_atom(modifier: Dictionary) -> Dictionary:
 	if modifier.get("icon")!=null: parts.append({"icon":modifier.icon})
 	parts.append({"text":modifier.get("name","")})
 	if int(modifier.get("count",1))>1: parts.append({"text":"(%d vezes)" % modifier.count,"color":SECONDARY})
-	return {"parts":parts,"type":"modifier","kind":kind}
+	return {"parts":parts,"type":"modifier","kind":kind,"inspect":modifier}
 
 func _gain_atom(attribute: String, amount: float, count: int, buff: Dictionary, recipient_id := -1) -> Dictionary:
 	var is_charge := attribute in ["max_activations","activation_bonus","activations"]
@@ -408,7 +606,7 @@ func _gain_atom(attribute: String, amount: float, count: int, buff: Dictionary, 
 	elif operation=="set": value_text = "fator = "+_decimal(amount)
 	var symbol := "arrow_self" if attribute=="reader_return_bonus" else ("lightning" if is_charge else "laser")
 	var parts: Array = [{"symbol":symbol,"badge":operation=="add" and amount>0},{"text":value_text,"color":TEAL}]
-	if attribute == "reader_return_bonus": parts.append({"text":"retornos"})
+	if attribute == "reader_return_bonus": parts.append({"text":_plural(absi(int(amount*count)), "passo de recuo", "passos de recuo")})
 	if count>1:
 		var repetition := "(%d × %s)" % [count,_number(amount)]
 		if operation=="multiply": repetition = "(%d aplicações de ×%s)" % [count,_decimal(amount)]
@@ -417,12 +615,16 @@ func _gain_atom(attribute: String, amount: float, count: int, buff: Dictionary, 
 	parts.append({"symbol":"arrow_self" if own else "arrow_left"})
 	if not own:
 		if buff.get("source_icon")!=null: parts.append({"icon":buff.source_icon})
-		var source_name := str(buff.get("source_name",""))
+		var source_name := NotebookContent.rune_title(str(buff.get("source_name","")))
 		parts.append({"text":source_name if not source_name.is_empty() else "fonte não registrada","color":SECONDARY})
 	if buff.get("duration","permanent")!="permanent": parts.append({"text":"nesta rodada","color":SECONDARY})
 	var amplification: Dictionary = buff.get("amplification",{})
 	if not amplification.is_empty():
-		parts.append_array([{"text":"buff ×2"},{"symbol":"arrow_left"},{"icon":amplification.icon},{"text":amplification.name}])
+		var factor := float(amplification.get("amount", 2))
+		var modifier := {"id":amplification.get("rune_id", ""), "name":amplification.name, "icon":amplification.icon, "notebook_definition":amplification.get("notebook_definition"), "kind":"buff_multiplier", "amount":factor, "count":count}
+		for part: Dictionary in [{"text":"bônus ×" + _decimal(factor)}, {"symbol":"arrow_left"}, {"icon":amplification.icon}, {"text":amplification.name}]:
+			part.modifier = modifier
+			parts.append(part)
 	return {"parts":parts,"type":"buff" if not buff.is_empty() and not buff.get("own_gain",false) else "own_gain","own":own,"source_instance_id":source_id,"recipient_instance_id":recipient_id}
 
 func _part_width(part: Dictionary) -> float:
@@ -461,21 +663,29 @@ func _flow(atoms: Array, y: float, x := 0.0, width := CONTENT_WIDTH) -> float:
 				part_x=x
 				line_height=16
 			var part_y := y
+			var drawn: Control
 			if part.has("symbol"):
 				var base := _symbol(content,str(part.symbol),Vector2(part_x,part_y))
 				if part.get("badge",false): _badge(base,8)
+				drawn = base
 			elif part.has("icon"):
 				var source := _icon(content,part.icon,Vector2(part_x,part_y),Vector2.ONE*float(part.get("size",16)))
 				source.set_meta("flow_source",true)
 				if part.get("overlay","")=="created_plus": _badge(source,16)
 				if part.get("badge",false): _badge(source,8)
 				if part.get("overlay","")=="destroyed_x": _symbol(content,"destroyed_x",Vector2(part_x,part_y),Vector2(32,32))
+				drawn = source
 			else:
 				var label := _text(content,str(part.get("text","")),Vector2(part_x,part_y),part_width,BODY_SIZE,part.get("color",INK))
 				line_height=maxf(line_height,_visual_height(label))
+				drawn = label
+			if part.has("modifier"):
+				drawn.set_meta("report_inspection", {"kind":"modifier", "row":part.modifier})
+			elif atom.has("inspect"):
+				drawn.set_meta("report_inspection", {"kind":atom.type, "row":atom.inspect})
 			part_x+=part_width+3
 		line_height=maxf(line_height,atom_height)
-		flow_records.append({"text":str(atom.get("text","")),"x":cursor,"y":y,"width":measured,"type":atom.get("type",""),"kind":atom.get("kind",""),"height":atom_height,"own":atom.get("own",false),"source_instance_id":atom.get("source_instance_id",-1),"recipient_instance_id":atom.get("recipient_instance_id",-1),"parts":parts.duplicate(true)})
+		flow_records.append({"text":str(atom.get("text","")),"x":cursor,"y":y,"width":measured,"type":atom.get("type",""),"kind":atom.get("kind",""),"height":atom_height,"own":atom.get("own",false),"source_instance_id":atom.get("source_instance_id",-1),"recipient_instance_id":atom.get("recipient_instance_id",-1),"parts":parts.duplicate(true),"inspect":atom.get("inspect",{})})
 		cursor=part_x+9
 	return y+line_height+3
 
@@ -494,7 +704,7 @@ func _badge(base: TextureRect, badge_size: float) -> void:
 	badge_records.append({"base":base,"badge":badge,"size":badge_size})
 
 func _symbol(parent: Node, symbol: String, pos: Vector2, dimensions := Vector2(16,16)) -> TextureRect:
-	var path := "res://sprites/ui/notebook_icons/"+symbol+".png"
+	var path := HEAT_ICON.resource_path if symbol == "heat" else "res://sprites/ui/notebook_icons/"+symbol+".png"
 	var texture: Texture2D = load(path) if ResourceLoader.exists(path) else null
 	var node := _icon(parent,texture,pos,dimensions)
 	node.set_meta("notebook_symbol",symbol)
@@ -503,7 +713,7 @@ func _symbol(parent: Node, symbol: String, pos: Vector2, dimensions := Vector2(1
 func _build_legend() -> void:
 	legend_button = Button.new()
 	legend_button.text = "Como ler os símbolos"
-	legend_button.position = Vector2(30,277)
+	legend_button.position = Vector2(25,288)
 	legend_button.size = Vector2(220,23)/TEXT_SCALE
 	legend_button.scale = Vector2.ONE*TEXT_SCALE
 	legend_button.add_theme_font_override("font",_font)
@@ -514,7 +724,7 @@ func _build_legend() -> void:
 	page.add_child(legend_button)
 	legend_panel = Control.new()
 	legend_panel.position = Vector2(30,69)
-	legend_panel.size = Vector2(480,197)
+	legend_panel.size = Vector2(380,210)
 	legend_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	page.add_child(legend_panel)
 	var background := ColorRect.new()
@@ -522,21 +732,23 @@ func _build_legend() -> void:
 	background.size = legend_panel.size
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	legend_panel.add_child(background)
-	var items := [["laser","Poder do laser; × multiplica, + adiciona"],
-		["lightning","Total disponível → execuções em verde"],
+	var items := [["laser","Pontos da runa · × multiplica, + soma"],
+		["lightning","Cargas da rodada · gastas + restantes"],
 		["arrow_left","Ganho + ← fonte; permanente por padrão"],
 		["arrow_self","Curva: a própria runa gerou o ganho"],
-		["arrow","Histórico: poder por execução"],
+		["arrow","À direita da seta, quantas vezes a runa ativou"],
 		["plus","+ na runa: criada; X: destruída"],
 		["petrified","Slot petrificado"],
-		["mana_residue","Resíduo mânico"],
-		["mana_anomaly","Anomalia mânica"]]
+		["mana_residue","Resíduo Mânico"],
+		["mana_anomaly","Anomalia Mânica"],
+		["heat","Calor gerado ou consumido pela runa"]]
 	for i in items.size():
-		_symbol(legend_panel,items[i][0],Vector2(0,i*19))
+		_symbol(legend_panel,items[i][0],Vector2(0,i*17))
 		if items[i][0] in ["mana_residue","mana_anomaly"]:
-			_mana_term(legend_panel,items[i][0],Vector2(24,i*19),434)
-		else: _text(legend_panel,items[i][1],Vector2(24,i*19),434)
-	_text(legend_panel,"Lote: cargas consumidas em uma execução.",Vector2(0,174),458,BODY_SIZE,SECONDARY)
+			_mana_term(legend_panel,items[i][0],Vector2(24,i*17),CONTENT_WIDTH-24)
+		else: _text(legend_panel,items[i][1],Vector2(24,i*17),CONTENT_WIDTH-24)
+	_text(legend_panel,"Cargas gastas neste grupo de ativações.",Vector2(0,174),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
+	_text(legend_panel,"Passe o mouse nos itens e segure Shift para ver as notas.",Vector2(0,192),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
 	legend_panel.hide()
 	legend_button.pressed.connect(func():
 		legend_panel.visible = not legend_panel.visible
@@ -545,7 +757,7 @@ func _build_legend() -> void:
 func _mana_term(parent: Node, kind: String, pos: Vector2, width: float) -> RichTextLabel:
 	var anomaly := kind=="mana_anomaly"
 	var code := "mana_anomaly_fx" if anomaly else "mana_residue_fx"
-	var term := "Anomalia mânica" if anomaly else "Resíduo mânico"
+	var term := "Anomalia Mânica" if anomaly else "Resíduo Mânico"
 	var rich := RichTextLabel.new()
 	rich.position=pos
 	rich.size=Vector2(width,18)/TEXT_SCALE
@@ -577,7 +789,7 @@ func _residue_line(verb: String, count: int, kind: String, y: float) -> float:
 
 func _mana_line(prefix: String, kind: String, y: float) -> float:
 	var anomaly := kind == "mana_anomaly"
-	var term := "Anomalia mânica" if anomaly else "Resíduo mânico"
+	var term := "Anomalia Mânica" if anomaly else "Resíduo Mânico"
 	var code := "mana_anomaly_fx" if anomaly else "mana_residue_fx"
 	# The notebook needs dark ink on paper; retain the exact tooltip FX scripts.
 	var color := INK.to_html(false) if anomaly else TEAL.to_html(false)
@@ -615,14 +827,24 @@ func _text(parent: Node, value: String, pos: Vector2, width: float, font_size :=
 	return label
 
 func _wrap(value: String, width: float, font_size: int, text_scale: float) -> String:
-	var output := ""
-	var line := ""
-	for character in value:
-		if character == "\n" or _width(line+character,font_size,text_scale) > width:
-			output += line.rstrip(" ")+"\n"
-			line = "" if character == "\n" else character
-		else: line += character
-	return output+line
+	var lines := PackedStringArray()
+	for paragraph in value.split("\n"):
+		var line := ""
+		for word in paragraph.split(" ", false):
+			var next := line + " " + word if not line.is_empty() else word
+			if _width(next,font_size,text_scale) <= width:
+				line = next
+				continue
+			if not line.is_empty():
+				lines.append(line)
+				line = ""
+			for character in word:
+				if not line.is_empty() and _width(line + character,font_size,text_scale) > width:
+					lines.append(line)
+					line = ""
+				line += character
+		lines.append(line)
+	return "\n".join(lines)
 
 func _line(value: String, y: float, color := INK, x := 0.0, width := CONTENT_WIDTH) -> float:
 	var label := _text(content,value,Vector2(x,y),width,BODY_SIZE,color)
@@ -685,8 +907,11 @@ func _compact_number(value, width: float, font_size: int, text_scale := TEXT_SCA
 	return "%.1e" % float(value)
 
 func _attribute(attribute: String, duration: String) -> String:
-	var names := {"points":"pontos", "score":"pontos", "base_value":"pontos", "value":"pontos", "score_bonus":"pontos", "max_activations":"cargas", "activation_bonus":"cargas", "reader_return_bonus":"retornos", "activations":"cargas", "multiplier":"multiplicador", "score_multiplier":"multiplicador", "permanent_bonus":"pontos"}
+	var names := {"points":"pontos", "score":"pontos", "base_value":"pontos", "value":"pontos", "score_bonus":"pontos", "max_activations":"cargas", "activation_bonus":"cargas", "reader_return_bonus":"passos de recuo", "activations":"cargas", "multiplier":"multiplicador", "score_multiplier":"multiplicador", "permanent_bonus":"pontos"}
 	return str(names.get(attribute,attribute.replace("_"," ")))+(" permanentes" if duration == "permanent" else " nesta rodada")
+
+func _spent_label(spent: int) -> String:
+	return _number(spent) + " " + _plural(spent, "carga gasta", "cargas gastas")
 
 func _plural(count: int, singular: String, plural: String) -> String:
 	return singular if count == 1 else plural

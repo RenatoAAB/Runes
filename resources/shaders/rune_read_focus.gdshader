@@ -3,10 +3,14 @@ shader_type canvas_item;
 // Original UV and scale keep every opaque body pixel unchanged.
 uniform float focus_time = 0.0;
 uniform float lift_pixels = 0.0;
+uniform vec2 soul_offset = vec2(0.0);
 uniform bool spent = false;
 uniform bool outline = true;
 uniform float loop_heat = 0.0;
+varying vec4 body_modulation;
 void vertex() {
+    body_modulation = COLOR;
+    VERTEX += soul_offset;
     VERTEX.y -= lift_pixels;
 }
 float in_bounds(vec2 uv) {
@@ -33,4 +37,7 @@ void fragment() {
         body.rgb = mix(body.rgb, incandescent, 0.88 * loop_heat);
     }
     COLOR = outline ? mix(edge, body, body.a) : body;
+    if (soul_offset != vec2(0.0) && !outline && loop_heat <= 0.0 && !spent) {
+        COLOR *= body_modulation;
+    }
 }

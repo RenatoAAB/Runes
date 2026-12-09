@@ -1,0 +1,15 @@
+Pixel Operator e Pixel Operator Bold
+Jayvee Enaguas. Licença CC0 1.0 em PixelOperator-CC0.txt.
+
+Perfect DOS VGA 437 Win
+Zeh Fernando. O autor permite uso em videogames e distribuição da fonte.
+Os termos originais estão em PerfectDOS-licenca.txt.
+
+Complemento do caderno
+Os acentos ausentes na Perfect DOS usam a composição em pixels da prova R06.
+O atlas notebook_glyphs também fornece sinais matemáticos, ordinais e setas.
+
+Os recursos FontFile nativos guardam as fontes e as licenças para que o tema
+carregue antes da importação de imagens e TTFs. Os arquivos editáveis ficam
+em source. A partir da raiz do projeto, regenere os recursos com
+godot --headless --path . --script res://text/fonts/source/pack_fonts.gd

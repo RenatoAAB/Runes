@@ -46,6 +46,16 @@ func run() -> void:
 	if not OS.get_user_data_dir().contains("runes-victory-tests"):
 		quit(2)
 		return
+	# Open the script first, as the editor can do before the main scene is loaded.
+	var console_script := load("res://scripts/debug/rune_console.gd") as GDScript
+	var console_scene := load("res://scenes/debug/rune_console.tscn") as PackedScene
+	var standalone := console_scene.instantiate()
+	var bound: bool = console_script != null and standalone.get_script() == console_script
+	check(bound, "Loading the console script first preserves the scene root script")
+	standalone.free()
+	if not bound:
+		quit(1)
+		return
 	root.size = Vector2i(640,360)
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
