@@ -31,7 +31,7 @@ const TUBES_SCRIPT := preload("res://scripts/ui/shop_furnace_tubes.gd")
 @export_range(0.0,2.0,0.05) var flicker_amount := 1.0
 @export_group("Pixel light — authored canvas")
 @export_range(1,2,1) var pixel_grid := 1
-@export_range(3,5,1) var light_bands := 5
+@export_range(3,10,1) var light_bands := 10
 @export_group("Floor shadows — short pixel projections")
 @export var shadows_enabled := true
 @export_range(0.0,1.0,0.05) var shadow_strength := 0.65
@@ -202,7 +202,7 @@ func _process(delta: float) -> void:
 func _update_tubes(delta: float) -> void:
 	if tubes:
 		tubes.visible = tubes_enabled
-		tubes.update_playback(delta,heated,surge_elapsed)
+		tubes.update_playback(delta, surge_elapsed)
 
 func _update_light() -> void:
 	if not light_material:

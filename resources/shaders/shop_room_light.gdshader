@@ -14,7 +14,7 @@ uniform float room_strength = 0.0;
 uniform float warmth = 0.0;
 uniform float enabled = 1.0;
 uniform float pixel_grid = 1.0;
-uniform float light_bands = 5.0;
+uniform float light_bands = 10.0;
 uniform sampler2D floor_mask : filter_nearest, repeat_disable;
 uniform sampler2D water_mask : filter_nearest, repeat_disable;
 uniform bool water_receiver_ready = false;

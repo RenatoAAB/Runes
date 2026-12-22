@@ -23,6 +23,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		residue = cell
 		break
 	if not residue:
+		ctx.resolved(&"mark_missing")
 		return
 	var consume := ActionConsumeResidue.new()
 	consume.execute(ctx, [residue])

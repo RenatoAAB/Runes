@@ -13,6 +13,10 @@ extends RefCounted
 
 signal score_event(amount: int, source: RuneInstance)
 signal heat_balance_changed(heat: int, multiplier: int)
+signal heat_score_multiplied
+signal heat_stored
+## Resolved operations only. No selectors are re-evaluated for presentation.
+signal effect_resolved(kind: StringName, origin: GridSlot, target: GridSlot)
 signal reader_jump_request(index: int)
 signal rune_activation_queued(slot: GridSlot)
 ## Emitted the instant a rune starts activating, from ANY source: reader step,
@@ -43,6 +47,22 @@ var round_ledger: RoundResultLedger = null
 ## Active visual acknowledgements for this panel only. Presentation may be
 ## absent (e.g. simulations), in which case round completion has no extra wait.
 var loop_presentations: Array[WeakRef] = []
+
+## Only the visible socket being read can hold the light. Simulations and
+## activations in other sockets do not extend the beat.
+var contact_reveals: Array[Tween] = []
+
+func hold_contact(slot: GridSlot, reveal: Tween) -> void:
+	if get_reader_coord(current_step_index) == slot.grid_position and grid.get_slot(slot.grid_position) == slot:
+		contact_reveals.append(reveal)
+
+func finish_contact_reveals() -> void:
+	for reveal in contact_reveals:
+		if reveal.is_valid():
+			# Finish the finite reveal on cancellation so no slot stays scaled to zero.
+			reveal.custom_step(10.0)
+	contact_reveals.clear()
+
 
 func has_visible_loop_presentation() -> bool:
 	for ref in loop_presentations:
@@ -120,7 +140,10 @@ func consume_heat() -> int:
 	return spent
 
 ## Simultaneous activation tracking
-var _open_simultaneous_batches: Array[int] = []
+# Nested scopes share one batch ID. Each scope counts its own successful
+# descendants by instance, never unrelated siblings or spent targets.
+var _open_simultaneous_batches: Array[Dictionary] = []
+var simultaneous_runes_this_round := {}
 var _simultaneous_batch_id: int = 0
 
 ## Per-element activation count this round: { Element -> int }
@@ -184,6 +207,7 @@ func reset_round_state() -> void:
 	heat = 0
 	next_heat_multiplier = 1
 	_open_simultaneous_batches.clear()
+	simultaneous_runes_this_round.clear()
 	_simultaneous_batch_id = 0
 	element_activation_counts.clear()
 	rune_move_counts.clear()
@@ -208,18 +232,21 @@ func record_effect_result(effect: Resource, success: bool, score_delta: int, tar
 	})
 
 
-func add_score(amount: int, source: RuneInstance) -> void:
+func add_score(amount: int, source: RuneInstance, heated := false) -> void:
 	# Apply slot multiplier if there's a current slot
 	var final_amount = amount
 	if current_slot:
 		var multiplier = current_slot.get_multiplier()
 		final_amount = int(amount * multiplier)
 	if source and final_amount > 0:
+		heated = heated or next_heat_multiplier > 1
 		final_amount *= next_heat_multiplier
 		next_heat_multiplier = 1
 	if round_ledger:
 		round_ledger.record_score(final_amount, source)
 	score_event.emit(final_amount, source)
+	if heated and final_amount > 0:
+		heat_score_multiplied.emit()
 
 
 func multiply_global_score(factor: float) -> void:
@@ -229,6 +256,8 @@ func multiply_global_score(factor: float) -> void:
 		if round_ledger:
 			round_ledger.record_score(added, null)
 		score_event.emit(added, null) # Source null or a special "Global" source
+		if current_slot:
+			effect_resolved.emit(&"score_multiplied", current_slot, current_slot)
 
 
 func request_reader_jump(target_index: int) -> void:
@@ -464,6 +493,7 @@ func on_rune_created(slot: GridSlot, rune: RuneInstance) -> void:
 			if cell.rune and cell.rune.data.growth_per_creation > 0:
 				var buffs := cell.rune.permanent_buffs
 				buffs["score_bonus"] = buffs.get("score_bonus", 0) + cell.rune.data.growth_per_creation
+				effect_resolved.emit(&"score_permanent", cell, cell)
 				if event_bus:
 					event_bus.notify_buff_received(cell, cell.rune)
 	rune_created.emit(slot, rune)
@@ -492,6 +522,7 @@ func process_resurrections() -> void:
 			if entry.has("permanent_elements"):
 				new_rune.permanent_elements = entry.permanent_elements.duplicate()
 			slot.set_rune(new_rune)
+			effect_resolved.emit(&"rune_rebirth", slot, slot)
 			grid.slot_changed.emit(slot.grid_position)
 			print("Resurrected %s at %s with buffs" % [entry.rune_data.rune_name, str(entry.slot_position)])
 	runes_to_resurrect.clear()
@@ -500,7 +531,7 @@ func process_resurrections() -> void:
 # --- Economy Methods ---
 
 ## Add money (emits EconomyEvent through EventBus)
-func add_money(amount: int, source: RuneInstance = null) -> void:
+func add_money(amount: int, source: RuneInstance = null, cell: GridSlot = null) -> void:
 	if not event_bus:
 		var root = Engine.get_main_loop().root if Engine.get_main_loop() else null
 		if root:
@@ -514,10 +545,14 @@ func add_money(amount: int, source: RuneInstance = null) -> void:
 			var rune_id: StringName = source.data.id if source and source.data else &"unknown"
 			var economy_event = EconomyEvent.create_rune_income(rune_id, amount, balance)
 			event_bus.emit(economy_event)
+			if amount > 0:
+				var origin := cell if cell else current_slot
+				if origin:
+					effect_resolved.emit(&"mana_collect", origin, origin)
 
 
 ## Remove money (returns true if successful, false if not enough)
-func remove_money(amount: int, source: RuneInstance = null) -> bool:
+func remove_money(amount: int, source: RuneInstance = null, cost_source: StringName = &"cost") -> bool:
 	if not event_bus:
 		var root = Engine.get_main_loop().root if Engine.get_main_loop() else null
 		if root:
@@ -530,7 +565,7 @@ func remove_money(amount: int, source: RuneInstance = null) -> bool:
 			var balance = stats.get_money()
 			if balance < amount:
 				return false
-			var rune_id: StringName = source.data.id if source and source.data else &"cost"
+			var rune_id: StringName = source.data.id if source and source.data else cost_source
 			var economy_event = EconomyEvent.new()
 			economy_event.transaction_type = EconomyEvent.TransactionType.COST
 			economy_event.source = rune_id
@@ -582,12 +617,21 @@ func record_residue_created(residue_id: String, amount: int = 1) -> void:
 
 ## Start a simultaneous activation batch
 func begin_simultaneous_batch() -> void:
-	_simultaneous_batch_id += 1
-	_open_simultaneous_batches.append(_simultaneous_batch_id)
+	if not is_simultaneous_active():
+		_simultaneous_batch_id += 1
+	_open_simultaneous_batches.append({})
 
-## End simultaneous activation batch
-func end_simultaneous_batch() -> void:
-	_open_simultaneous_batches.pop_back()
+func track_simultaneous_activation(rune: RuneInstance) -> void:
+	if is_simultaneous_active():
+		var id := rune.get_instance_id()
+		_open_simultaneous_batches.back()[id] = true
+		simultaneous_runes_this_round[id] = true
+
+func end_simultaneous_batch() -> Dictionary:
+	var members: Dictionary = _open_simultaneous_batches.pop_back()
+	if is_simultaneous_active():
+		_open_simultaneous_batches.back().merge(members)
+	return members
 
 ## Check if currently in a simultaneous batch
 func is_simultaneous_active() -> bool:
@@ -595,7 +639,7 @@ func is_simultaneous_active() -> bool:
 
 ## Get the current simultaneous batch ID
 func get_simultaneous_batch_id() -> int:
-	return _open_simultaneous_batches.back() if is_simultaneous_active() else -1
+	return _simultaneous_batch_id if is_simultaneous_active() else -1
 
 
 # --- Element Activation Tracking ---

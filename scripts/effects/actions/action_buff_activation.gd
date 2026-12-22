@@ -27,6 +27,8 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		else:
 			var current = target_rune.stat_modifiers.get("activation_bonus", 0)
 			target_rune.stat_modifiers["activation_bonus"] = current + final_bonus
+		if final_bonus != 0:
+			ctx.resolved(&"charge_permanent" if is_permanent else &"charge_shift", slot)
 
 
 func bonus_for_slot(amount: int, slot: GridSlot) -> int:
@@ -37,7 +39,7 @@ func accepts_preview_target(slot: GridSlot) -> bool:
 
 func _charge_text(amount: String) -> String:
 	var singular := absi(amount.to_int()) == 1 and amount.is_valid_int()
-	var unit := "ativação" if singular else "ativações"
+	var unit := "carga" if singular else "cargas"
 	if is_permanent:
 		unit += " permanente" if singular else " permanentes"
 	return "%s %s" % [amount, unit]

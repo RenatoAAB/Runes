@@ -55,7 +55,8 @@ var reader: Reader = null
 @export var score_label: DiegeticNumerals
 @export var level_label: Label
 @export var target_value_label: DiegeticNumerals
-@export var money_label: Label
+const ManaPouch := preload("res://scripts/ui/mana_pouch.gd")
+@export var money_label: ManaPouch
 @export var enter_shop_button: Button
 @export var activator_node: Node2D
 
@@ -84,6 +85,7 @@ var _holding_last_round_score := false
 @export var default_tooltip_label_settings: LabelSettings
 
 # Map to keep track of UI instances
+var _score_trails := preload("res://scripts/ui/score_trails.gd").new()
 var grid_ui_slots: Dictionary = {} # Vector2i -> SlotUI
 var inventory_ui_slots: Array[SlotUI] = []
 ## Stable mapping for extra items in shared inventory (key -> slot index)
@@ -145,6 +147,15 @@ func _log_inventory_event(action: String, details: Dictionary) -> void:
 	else:
 		print("[InventoryLog] %s | %s" % [action, details_text])
 
+# The viewport knows the final outcome for every item, including a cancelled drag.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN:
+		get_node("/root/SoundManager").begin_drag(get_viewport().gui_get_drag_data())
+	elif what == NOTIFICATION_DRAG_END:
+		var accepted := get_viewport().gui_is_drag_successful()
+		get_node("/root/SoundManager").end_drag(accepted)
+
+
 func _ready() -> void:
 	print("[MainController] Initialization starting...")
 	
@@ -159,6 +170,8 @@ func _ready() -> void:
 	# await get_tree().process_frame
 	
 	# Initialize panel system
+	$UI/GameUI.add_child(_score_trails)
+	_score_trails.setup($UI/GameUI/HeatPressure, score_label)
 	_panel_inscription.setup(self)
 	_initialize_panel_system()
 	
@@ -176,6 +189,8 @@ func _ready() -> void:
 		grid_manager.slot_changed.connect(_on_grid_slot_changed)
 		
 	if reader:
+		if not reader.sequence_stopped.is_connected(_on_reading_cancelled):
+			reader.sequence_stopped.connect(_on_reading_cancelled)
 		if not reader.loop_heat_changed.is_connected(_on_loop_heat_changed):
 			reader.loop_heat_changed.connect(_on_loop_heat_changed)
 		if not reader.step_started.is_connected(_on_reader_step):
@@ -196,6 +211,8 @@ func _ready() -> void:
 	if game_manager:
 		game_manager.level_started.connect(_on_level_started)
 		game_manager.phase_changed.connect(_on_phase_changed)
+		if activator_node:
+			activator_node.set_phase(game_manager.current_phase)
 		game_manager.free_pick_granted.connect(_on_free_pick_granted)
 		game_manager.game_lost.connect(_on_game_lost)
 		game_manager.game_won.connect(_reset_run_ui)
@@ -214,6 +231,11 @@ func _ready() -> void:
 		# Initially hide it (will be shown during PLANNING phase)
 		enter_shop_button.visible = false
 	
+	if enter_shop_button and shop_ui and shop_ui.enter_panel_button:
+		var passage := preload("res://scripts/ui/shop_passage.gd").new()
+		$UI.add_child(passage)
+		passage.attach(enter_shop_button, shop_ui.enter_panel_button)
+
 	# Connect to EventBus for economy updates
 	var event_bus = get_node_or_null("/root/EventBus")
 	if event_bus and event_bus.has_signal("economy_transaction"):
@@ -253,6 +275,8 @@ func _ready() -> void:
 		add_child(console_scene.instantiate())
 	print("[MainController] Initialization complete!")
 	# Signal that initialization is complete - GameManager waits for this
+	if not game_manager is PracticeGame:
+		preload("res://scripts/ui/book_motion.gd").arrive($UI/GameUI)
 	initialization_complete.emit()
 
 
@@ -261,7 +285,7 @@ func _register_juice_manager() -> void:
 	var juice = get_node_or_null("/root/JuiceManager")
 	if not juice:
 		return
-	juice.register_level_labels(level_label, null)
+	# The engraved level updates in place on level_started, with no label tween.
 	juice.register_grid_ui_slots(grid_ui_slots)
 
 
@@ -339,6 +363,8 @@ func _bind_panel_nodes(panel: PanelInstance) -> void:
 	if grid_manager and not grid_manager.slot_changed.is_connected(_on_grid_slot_changed):
 		grid_manager.slot_changed.connect(_on_grid_slot_changed)
 	if reader:
+		if not reader.sequence_stopped.is_connected(_on_reading_cancelled):
+			reader.sequence_stopped.connect(_on_reading_cancelled)
 		if not reader.loop_heat_changed.is_connected(_on_loop_heat_changed):
 			reader.loop_heat_changed.connect(_on_loop_heat_changed)
 		if not reader.step_started.is_connected(_on_reader_step):
@@ -359,18 +385,22 @@ func _bind_panel_nodes(panel: PanelInstance) -> void:
 	_bound_grid_manager = grid_manager
 	_bound_reader = reader
 	_panel_inscription.bind_reader(reader)
+	$ReadingFilters.bind_reader(reader)
 	_update_heat_readout()
 
 
 func _disconnect_panel_nodes() -> void:
 	_clear_rune_read_focus()
 	_panel_inscription.bind_reader(null)
+	$ReadingFilters.bind_reader(null)
 	if _bound_grid_manager and _bound_grid_manager.slot_changed.is_connected(_on_grid_slot_changed):
 		_bound_grid_manager.slot_changed.disconnect(_on_grid_slot_changed)
 	if _bound_reader:
 		_on_loop_heat_changed([], 0)
 		if _bound_reader.battle_context:
 			_bound_reader.battle_context.cancel_loop_presentations()
+		if _bound_reader.sequence_stopped.is_connected(_on_reading_cancelled):
+			_bound_reader.sequence_stopped.disconnect(_on_reading_cancelled)
 		if _bound_reader.loop_heat_changed.is_connected(_on_loop_heat_changed):
 			_bound_reader.loop_heat_changed.disconnect(_on_loop_heat_changed)
 		if _bound_reader.step_started.is_connected(_on_reader_step):
@@ -541,6 +571,7 @@ func _update_slot_preview_roles(links: Array) -> void:
 
 func _generate_grid_ui() -> void:
 	_clear_rune_read_focus()
+	_score_trails.clear()
 	_panel_inscription.reset_panel()
 	# Clear existing children if any (useful for restarts)
 	for child in grid_container.get_children():
@@ -564,6 +595,7 @@ func _generate_grid_ui() -> void:
 			
 			slot_ui.set_slot_context(SlotUI.SlotContext.PANEL)
 			slot_ui.grid_coord = coord
+			slot_ui.add_child(preload("res://scripts/ui/stone_casing.gd").new())
 			
 			# Set locked/unlocked state based on panel
 			if panel:
@@ -896,11 +928,16 @@ func _on_modifier_dropped(modifier: SlotModifierData, target_slot_ui: SlotUI) ->
 	# Get the GridSlot and apply the modifier
 	var grid_slot = grid_manager.get_slot(coord) if grid_manager else null
 	if grid_slot and grid_slot.slot:
+		# Replacing equipment with the same kind consumes a kit but leaves the
+		# mounted dictionary unchanged, so SlotUI cannot detect that fit by diff.
+		var refit: bool = modifier.slot_data_override != null and grid_slot.slot.get_meta("applied_modifiers", {}) == {modifier.id: 1}
 		if grid_slot.slot.apply_modifier(modifier):
 			# Remove from extra inventory
 			_extra_inventory.remove_modifier(modifier)
 			# Update visuals
 			_on_grid_slot_changed(coord)
+			if refit:
+				target_slot_ui.mount_changed.emit(target_slot_ui, true)
 			_update_other_inventory_display()
 			print("Modifier '%s' applied to slot at %s" % [modifier.display_name, coord])
 		else:
@@ -1098,7 +1135,14 @@ func _on_reader_step(coord: Vector2i) -> void:
 			_reading_rune_ui.set_read_focus(true, reader, rune_read_focus_mode == 2)
 
 func _update_heat_readout() -> void:
-	$UI/GameUI/HeatPressure.bind_reader(reader if game_manager.current_phase == GameEnums.GamePhase.BATTLE else null)
+	var active := reader if game_manager.current_phase == GameEnums.GamePhase.BATTLE else null
+	$UI/GameUI/HeatPressure.bind_reader(active)
+
+func _on_reading_cancelled() -> void:
+	_score_trails.clear()
+	if activator_node and game_manager.current_phase == GameEnums.GamePhase.BATTLE:
+		activator_node.set_phase(GameEnums.GamePhase.RESOLUTION)
+
 
 func _on_reader_step_done(_coord: Vector2i) -> void:
 	_clear_rune_read_focus()
@@ -1136,6 +1180,8 @@ func _on_relic_activation_pulse(relic_index: int, relic: RelicInstance, _unit_in
 		visual.bind(slot_ui.item_ui)
 		_relic_activation_visuals[relic_index]=visual
 	visual.play_unit(duration,_bound_reader)
+	if _unit_index == _unit_count - 1:
+		_score_trails.relic(slot_ui, duration)
 
 func _on_relic_step_completed(relic_index: int, _relic: RelicInstance, _multiplier: float) -> void:
 	var visual:Node=_relic_activation_visuals.get(relic_index)
@@ -1149,37 +1195,18 @@ func _on_relic_processing_finished(_combined_multiplier: float) -> void:
 	_clear_relic_activation_visuals()
 
 
-func _on_economy_changed(_event) -> void:
+func _on_economy_changed(event: EconomyEvent) -> void:
 	_update_money_display()
+	if money_label and event and event.amount > 0:
+		money_label.show_interest(event)
 
 
 func _update_money_display() -> void:
 	if money_label:
 		var stats = get_node_or_null("/root/Stats")
 		var money = stats.get_money() if stats else 0
-		money_label.text = "%d Mana" % money
+		money_label.set_balance(money)
 		money_label.mouse_filter = Control.MOUSE_FILTER_STOP
-		# Connect hover signals once for tooltip
-		if not money_label.mouse_entered.is_connected(_on_money_hover):
-			money_label.mouse_entered.connect(_on_money_hover)
-			money_label.mouse_exited.connect(_on_money_hover_end)
-
-
-func _on_money_hover() -> void:
-	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
-	if not tooltip_manager:
-		return
-	var stats = get_node_or_null("/root/Stats")
-	var money = stats.get_money() if stats else 0
-	var interest := ShopConfig.get_round_interest(money)
-	var text := "Juros previstos · [b]+%d de mana[/b]\nAo vencer e continuar, ganhe %d de mana por 5 guardados, até %d." % [interest, ShopConfig.INTEREST_PER_5, ShopConfig.MAX_INTEREST]
-	tooltip_manager.show_tooltip(text)
-
-
-func _on_money_hover_end() -> void:
-	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
-	if tooltip_manager:
-		tooltip_manager.hide_tooltip()
 
 
 func _on_level_started(level: int, target: int) -> void:
@@ -1190,10 +1217,12 @@ func _on_level_started(level: int, target: int) -> void:
 	if level_label:
 		level_label.text = "Nível %d" % level
 	if target_value_label:
-		target_value_label.set_value(target)
+		target_value_label.reveal_target(target)
 
 
 func _on_phase_changed(new_phase: GameEnums.GamePhase) -> void:
+	if activator_node:
+		activator_node.set_phase(new_phase)
 	_update_heat_readout()
 	match new_phase:
 		GameEnums.GamePhase.BATTLE:

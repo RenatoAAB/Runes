@@ -100,3 +100,7 @@ EN:
 ## Fluxo de arte e integração visual
 
 A arte editável e o fluxo reproduzível ficam no repositório local `C:/Users/55119/Pictures/Runes[ART]` (consulte seu `AGENTS.md`, `README.md` e `config/local.json`). Use especialistas separados: `$runes-aseprite` para pixels/camadas/frames e `$runes-godot-art-integration` para composição, interação e reprodução no Godot. Se objetivo, escopo ou critério de pronto estiverem ambíguos, converse com o usuário antes de executar essa parte. Trabalhe em revisões e previews isolados; a promoção da arte e cena oficiais depende da aprovação visual da revisão concreta. Animações são desenhadas no Aseprite sob direção do usuário. Preserve trabalho preexistente e nunca promova a configuração/fixtures de um preview para o projeto oficial.
+
+## Escrita das tooltips
+
+Para criar ou revisar texto de itens, siga o [guia de escrita](docs/tooltip_writing.md). A suíte `tooltip_writing` acompanha o vocabulário, o tamanho das regras e o texto que o painel acrescenta.

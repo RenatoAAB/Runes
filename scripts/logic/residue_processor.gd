@@ -70,16 +70,18 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 	var is_condenser = slot_id == "slot_condenser"
 	var is_purifier_with_rune = slot_id == "slot_purifier" and not slot.is_empty()
 	
-	# Mana Residue: reader picks it up for +1 mana
-	if slot.slot.has_state("residue:mana_residue"):
+	# One pickup and one credit for the entire physical stack.
+	var mana := slot.slot.mana_residue_count()
+	if mana > 0:
 		slot.slot.clear_residue("mana_residue")
 		if context.round_ledger:
 			context.round_ledger.observe()
-		result.mana_delta += 1
+		result.mana_delta += mana
 		result.residues_consumed.append("mana_residue")
-		context.add_money(1)
+		context.add_money(mana, null, slot)
 		if is_condenser:
 			slot.slot.apply_residue("mana_residue")
+			context.effect_resolved.emit(&"mark_restore", slot, slot)
 			ModifierActivationEvents.emit_result(context, slot, "slot_condenser", {"residue":"mana_residue"})
 			if context.round_ledger: context.round_ledger.restored_residue(slot, "mana_residue")
 	
@@ -91,11 +93,18 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 		result.residues_consumed.append("mana_anomaly")
 		if slot.slot.under_anomaly_aura():
 			result.mana_delta += 1
-			context.add_money(1)
-		elif not is_purifier_with_rune and context.remove_money(2):
+			context.add_money(1, null, slot)
+			context.effect_resolved.emit(&"anomaly_aura", slot, slot)
+		elif is_purifier_with_rune:
+			context.effect_resolved.emit(&"anomaly_purified", slot, slot)
+		elif context.remove_money(2, null, &"mana_anomaly"):
 			result.mana_delta -= 2
+			context.effect_resolved.emit(&"mana_debit", slot, slot)
+		else:
+			context.effect_resolved.emit(&"anomaly_unpaid", slot, slot)
 		if is_condenser:
 			slot.slot.apply_residue("mana_anomaly")
+			context.effect_resolved.emit(&"mark_restore", slot, slot)
 			ModifierActivationEvents.emit_result(context, slot, "slot_condenser", {"residue":"mana_anomaly"})
 			if context.round_ledger: context.round_ledger.restored_residue(slot, "mana_anomaly")
 			if context:

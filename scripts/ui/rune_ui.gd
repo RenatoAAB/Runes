@@ -4,6 +4,8 @@ extends TextureRect
 ## Visual representation of a Rune.
 ## Handles the start of the Drag & Drop operation.
 
+const LIVING_HUMAN_PATH := "res://sprites/runes/humano_vivo.png"
+
 var rune_instance: RuneInstance
 var disabled_material: ShaderMaterial
 
@@ -21,6 +23,14 @@ var soul_offset := Vector2.ZERO:
 var _read_focus_reader: Reader
 var _read_focus_generation := -1
 var _read_focus_material: ShaderMaterial
+var _mineral_contact := Vector2.ZERO
+
+func set_mineral_contact(contact: Vector2) -> void:
+	if contact == _mineral_contact:
+		return
+	_mineral_contact = contact
+	_update_read_material()
+
 
 func set_read_focus(active: bool, source: Reader = null, lift: bool = false) -> void:
 	read_focus_active = active
@@ -34,7 +44,8 @@ func set_read_focus(active: bool, source: Reader = null, lift: bool = false) -> 
 	_update_read_material()
 
 func _update_read_material() -> void:
-	var needs_pose := read_focus_active or loop_heat > 0.0 or soul_offset != Vector2.ZERO
+	var needs_pose := (_dragging or read_focus_active or loop_heat > 0.0
+		or soul_offset != Vector2.ZERO or _mineral_contact.x > 0.0)
 	if needs_pose and not _read_focus_material:
 		_read_focus_material = ShaderMaterial.new()
 		_read_focus_material.shader = preload("res://resources/shaders/rune_read_focus.gdshader")
@@ -42,7 +53,13 @@ func _update_read_material() -> void:
 		_read_focus_material.set_shader_parameter("loop_heat", loop_heat)
 		_read_focus_material.set_shader_parameter("outline", read_focus_active)
 		_read_focus_material.set_shader_parameter("focus_time", read_focus_elapsed)
-		_read_focus_material.set_shader_parameter("lift_pixels", 2.0 if read_focus_active and read_focus_lift else 0.0)
+		var lift := 2.0 if read_focus_active and read_focus_lift else 0.0
+		if _dragging:
+			# The pose lives in the shader. The pointer keeps the same grab point.
+			lift = roundf(2.5 * smoothstep(0.0, 0.09, _drag_time) + 0.8 * sin(_drag_time * 6.5))
+		# The cold lip holds the rune in the pool even when the reader outlines it.
+		_read_focus_material.set_shader_parameter("mineral_contact", _mineral_contact)
+		_read_focus_material.set_shader_parameter("lift_pixels", roundf(lift * (1.0 - _mineral_contact.x)))
 		_read_focus_material.set_shader_parameter("soul_offset", soul_offset)
 		_read_focus_material.set_shader_parameter("spent", not rune_instance.can_activate())
 		material = _read_focus_material
@@ -52,6 +69,7 @@ func _update_read_material() -> void:
 # Keep the node in its source slot so drop/sale handlers retain their origin.
 # Top-level drawing lifts the actual rune out of container layout and clipping.
 var _dragging := false
+var _drag_time := 0.0
 var _drag_offset := Vector2.ZERO
 var _pointer_position := Vector2.ZERO
 var _drag_origin := Vector2.ZERO
@@ -63,8 +81,9 @@ var _drag_top_level: bool
 
 func setup(rune: RuneInstance) -> void:
 	rune_instance = rune
-	# In a real scene, we would set the texture from the data
-	if rune.data.textures.size() > 0:
+	if rune.alive and rune.data.id == "humano":
+		texture = load(LIVING_HUMAN_PATH)
+	elif not rune.data.textures.is_empty():
 		texture = rune.data.textures[0]
 	
 	# Setup tooltip (Task 6)
@@ -78,6 +97,8 @@ func setup(rune: RuneInstance) -> void:
 
 func _process(delta: float) -> void:
 	if rune_instance:
+		if _dragging:
+			_drag_time += delta
 		if read_focus_active:
 			if not is_instance_valid(_read_focus_reader) or not _read_focus_reader.is_running or _read_focus_reader._sequence_generation != _read_focus_generation:
 				set_read_focus(false)
@@ -147,10 +168,14 @@ func _get_drag_data(at_position: Vector2) -> Variant:
 	# Check if rune is in a petrified slot (cannot be moved)
 	var parent = get_parent()
 	if parent and parent is SlotUI and parent.current_slot_data:
-		if parent.current_slot_data.has_state("petrified"):
+		if parent.current_slot_data.slot and parent.current_slot_data.slot.is_petrified():
+			var rim := parent.get_node_or_null("StoneCasing") as Node2D
+			if rim:
+				rim.resist()
 			return null
 
 	_dragging = true
+	_drag_time = 0.0
 	soul_offset = Vector2.ZERO
 	_drag_origin = position
 	_drag_rotation = rotation
@@ -196,3 +221,5 @@ func _notification(what: int) -> void:
 		scale = _drag_scale
 		z_index = _drag_z_index
 		mouse_filter = _drag_mouse_filter
+		if rune_instance:
+			_update_read_material()

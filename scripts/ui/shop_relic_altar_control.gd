@@ -1,4 +1,5 @@
 extends Button
+const CrystalOrbits := preload("res://scripts/ui/shop_relic_crystal_orbits.gd")
 ## ShopManager owns the seal; the circle follows the same authored crystal frames.
 const ROOT := "res://sprites/scenes/shop/relic-altar/"
 const OUTLINE := preload("res://resources/shaders/outline_hover.gdshader")
@@ -6,6 +7,7 @@ const CIRCLE_DIM := Color("#0eaf9b")
 const CIRCLE_BRIGHT := Color("#8ff8e2")
 var shop: ShopUI
 var crystals: Array[Sprite2D] = []
+var orbits: CrystalOrbits
 var outlines: Array[ShaderMaterial] = []
 var hit_images: Array[Image] = []
 var hit_origins: Array[Vector2] = []
@@ -13,8 +15,9 @@ var red_circle: Sprite2D
 var sealed_circle: Sprite2D
 var circle_mask: Image
 var altar_hit_image: Image
-var info_panel: PanelContainer
-var info_label: Label
+var _tooltip: TooltipManager
+var _page: Dictionary
+var _page_state: Array = []
 var hovered := false
 var circle_hovered := false
 var initialized := false
@@ -85,27 +88,12 @@ func _setup_art() -> void:
 	red_circle = _sprite("RelicSealedEmptyCircle","altar-circle-red.png",Vector2(473,132))
 	red_circle.visible = false
 	circle_mask = load(ROOT + "altar-circle-mask.png").get_image()
-	info_panel = PanelContainer.new()
-	info_panel.name = "RelicSealTooltip"
-	info_panel.position = Vector2(371,231)
-	info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info_panel.z_index = 50
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color("#241d2d")
-	background.content_margin_left = 5
-	background.content_margin_right = 5
-	background.content_margin_top = 4
-	background.content_margin_bottom = 4
-	info_panel.add_theme_stylebox_override("panel",background)
-	info_label = Label.new()
-	info_label.custom_minimum_size.x = 246
-	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_label.add_theme_font_size_override("font_size",9)
-	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info_panel.add_child(info_label)
-	shop.add_child(info_panel)
-	info_panel.visible = false
+	_tooltip = get_tree().get_first_node_in_group("tooltip_manager")
 	sync_state()
+	orbits = CrystalOrbits.new()
+	orbits.name = "RelicCrystalOrbits"
+	shop.get_node("FountainArt").add_child(orbits)
+	orbits.setup(self)
 
 func _opaque(image: Image, point: Vector2) -> bool:
 	var pixel := Vector2i(point.floor())
@@ -130,6 +118,7 @@ func sync_state() -> void:
 	shown_sealed = sealed
 	red_circle.visible = sealed and shop.shop_manager.available_relics.is_empty()
 	_update_frame()
+	if orbits: orbits.advance(0.0)
 	_update_tooltip()
 
 func _update_frame() -> void:
@@ -167,37 +156,35 @@ func _pointer_left_window() -> void:
 	hovered = false
 	circle_hovered = false
 	for outline in outlines: outline.set_shader_parameter("show_outline",false)
-	if info_panel: info_panel.visible = false
+	_clear_tooltip()
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		pointer_position = event.position
 
 func _update_tooltip() -> void:
-	if not info_label or not shop.shop_manager:
+	if not _tooltip or not shop.shop_manager:
+		return
+	if not shop.is_visible_in_tree() or not (hovered or circle_hovered):
+		_clear_tooltip()
 		return
 	var manager := shop.shop_manager
-	var cost := manager.get_relic_seal_cost()
-	var message := ""
-	if manager.relic_sealed:
-		if manager.available_relics.is_empty():
-			message = "Selo ativo sem relíquia.\nNão haverá nova oferta na próxima rodada.\nLiberar selo: %d Mana." % cost
-		else:
-			message = "Oferta selada entre rodadas.\nComprar a relíquia desfaz o selo.\nSoltar antes da compra custa %d de mana." % cost
-	elif manager.available_relics.is_empty():
-		message = "Altar livre e vazio.\nAguarde a próxima rodada para uma nova oferta."
-	else:
-		message = "Sele esta oferta por %d de mana.\nEla fica na loja entre rodadas. Comprar a relíquia desfaz o selo.\nSoltar antes da compra custa %d de mana." % [cost,ShopConfig.RELIC_UNSEAL_COST]
-	if (manager.relic_sealed or not manager.available_relics.is_empty()) and not manager.can_toggle_relic_seal():
-		message += "\nMana insuficiente."
-	info_label.text = message
-	info_label.modulate = Color("#ff9b91") if red_circle.visible else Color.WHITE
-	info_panel.visible = shop.is_visible_in_tree() and (hovered or circle_hovered)
+	var state := [manager.relic_sealed, manager.available_relics.is_empty(),
+		manager.get_relic_seal_cost(), manager.can_toggle_relic_seal()]
+	if state != _page_state:
+		_page_state = state
+		_page = NotebookContent.relic_seal(manager)
+	_tooltip.show_shop_action(self, _page)
+
+func _clear_tooltip() -> void:
+	if _tooltip:
+		_tooltip.clear_shop_action(self)
 
 func _process(delta: float) -> void:
 	if not red_circle: return
 	phase_time += delta
 	_update_frame()
+	if orbits: orbits.advance(delta)
 	# The circle offers passive hover information; it never intercepts purchase clicks.
 	var local_pointer := shop.get_global_transform_with_canvas().affine_inverse() * pointer_position
 	circle_hovered = shop.is_visible_in_tree() and shop.shop_manager != null and shop.shop_manager.available_relics.is_empty() and _opaque(altar_hit_image,local_pointer-Vector2(473,132))
@@ -205,5 +192,5 @@ func _process(delta: float) -> void:
 		outline.set_shader_parameter("show_outline",hovered and shop.is_visible_in_tree() and not disabled)
 	if hovered or circle_hovered:
 		_update_tooltip()
-	elif info_panel:
-		info_panel.visible = false
+	else:
+		_clear_tooltip()

@@ -6,6 +6,8 @@ extends RefCounted
 ## Similar lifecycle to RuneInstance.
 ## Extended to also support holding relics (when used as a relic slot).
 
+signal petrification_changed(active: bool)
+
 const SlotEffect = preload("res://scripts/data/slot_effects/slot_effect.gd")
 const SlotEffectFactory = preload("res://scripts/data/slot_effects/slot_effect_factory.gd")
 
@@ -160,12 +162,15 @@ func add_temp_triggers(amount: int) -> void:
 
 func add_state(state_id: String, duration: int, score_bonus: int = 0, 
 				activation_bonus: int = 0, multiplier_bonus: float = 0.0) -> void:
+	var new_stone := state_id in ["petrified", RESIDUE_PREFIX + "petrified"] and not is_petrified()
 	active_states[state_id] = {
 		"duration": duration,
 		"score_bonus": score_bonus,
 		"activation_bonus": activation_bonus,
 		"multiplier_bonus": multiplier_bonus
 	}
+	if new_stone:
+		petrification_changed.emit(true)
 
 
 func has_state(state_id: String) -> bool:
@@ -173,7 +178,8 @@ func has_state(state_id: String) -> bool:
 
 
 func remove_state(state_id: String) -> void:
-	active_states.erase(state_id)
+	if active_states.erase(state_id) and state_id in ["petrified", RESIDUE_PREFIX + "petrified"] and not is_petrified():
+		petrification_changed.emit(false)
 
 
 func process_states() -> void:
@@ -185,7 +191,7 @@ func process_states() -> void:
 			states_to_remove.append(state_id)
 	
 	for state_id in states_to_remove:
-		active_states.erase(state_id)
+		remove_state(state_id)
 	
 	# Reset temporary effects
 	reset_temp_effects()
@@ -213,7 +219,10 @@ func get_state_activation_bonus() -> int:
 
 
 func clear_states() -> void:
+	var was_petrified := is_petrified()
 	active_states.clear()
+	if was_petrified:
+		petrification_changed.emit(false)
 
 
 # --- Effect Execution ---
@@ -236,7 +245,7 @@ func execute_before_rune_read(context: BattleContext, grid_slot) -> void:
 func execute_after_rune_read(rune: RuneInstance, context: BattleContext, grid_slot) -> void:
 	# Generate money if slot has money_on_activation
 	if data.money_on_activation > 0:
-		context.add_money(data.money_on_activation, rune)
+		context.add_money(data.money_on_activation, rune, grid_slot)
 		money_generated_this_round += data.money_on_activation
 
 	execute_slot_effects(SlotEffect.SlotEffectTrigger.AFTER_RUNE_READ, context, grid_slot)
@@ -251,7 +260,7 @@ func execute_on_round_start(context: BattleContext, grid_slot) -> void:
 func execute_on_round_end(context: BattleContext, grid_slot) -> void:
 	# Generate money if slot has money_on_round_end and has a rune
 	if data.money_on_round_end > 0 and grid_slot and grid_slot.rune:
-		context.add_money(data.money_on_round_end, grid_slot.rune)
+		context.add_money(data.money_on_round_end, grid_slot.rune, grid_slot)
 		money_generated_this_round += data.money_on_round_end
 
 	execute_slot_effects(SlotEffect.SlotEffectTrigger.ROUND_END, context, grid_slot)
@@ -395,11 +404,20 @@ func apply_state(state_id: String, duration: int, score_bonus: int = 0,
 
 const RESIDUE_PREFIX := "residue:"
 
+## Physical Mana only. An anomaly in Mudança's aura still has its own visit rule.
+## Keep the count in the state so expiration, removal and grid resets clear it.
+func mana_residue_count() -> int:
+	var key := RESIDUE_PREFIX + "mana_residue"
+	return active_states[key].get("mana_count", 1) if has_state(key) else 0
+
 ## Apply a runic residue to this slot
 func apply_residue(residue_id: String, duration: int = -1, score_bonus: int = 0) -> void:
 	var state_id = RESIDUE_PREFIX + residue_id
 	var dur = 999999 if duration < 0 else duration
+	var amount := mana_residue_count() + 1 if residue_id == "mana_residue" else 0
 	add_state(state_id, dur, score_bonus)
+	if amount > 0:
+		active_states[state_id]["mana_count"] = amount
 
 ## Check if this slot has any residue
 func has_residue() -> bool:
@@ -453,7 +471,7 @@ func clear_residues() -> void:
 		if (state_id as String).begins_with(RESIDUE_PREFIX):
 			to_remove.append(state_id)
 	for state_id in to_remove:
-		active_states.erase(state_id)
+		remove_state(state_id)
 
 ## Petrify this slot (rune cannot be moved)
 func petrify() -> void:

@@ -88,8 +88,8 @@ const DATABASE: Dictionary = {
 	# === CONDITIONS ===
 	&"COMBO": {
 		"name": "Combo",
-		"description": "Efeito escala com o número de ativações.",
-		"example": "Na 3ª ativação: +15 pts",
+		"description": "Efeito escala com o número de cargas.",
+		"example": "Na 3ª carga: +15 pts",
 		"color": Color(1.0, 0.84, 0.0),  # Gold
 		"category": Category.CONDITION,
 		"icon": "combo"
@@ -163,7 +163,7 @@ const DATABASE: Dictionary = {
 	&"SCALING": {
 		"name": "Escalável",
 		"description": "Ganha bônus permanente a cada uso.",
-		"example": "+1 pts permanente por ativação",
+		"example": "+1 pts permanente por carga",
 		"color": Color(0.8, 0.3, 0.8),  # Magenta
 		"category": Category.ACTION,
 		"icon": "scaling"
@@ -178,7 +178,7 @@ const DATABASE: Dictionary = {
 	},
 	&"TRIGGER": {
 		"name": "Gatilho",
-		"description": "Força ativação de outra runa.",
+		"description": "Faz outra runa ativar.",
 		"example": "Ativa a runa à direita",
 		"color": Color(1.0, 0.3, 0.3),  # Red
 		"category": Category.ACTION,
@@ -342,7 +342,7 @@ const DATABASE: Dictionary = {
 	},
 	&"ILLUMINATED": {
 		"name": "Iluminado",
-		"description": "Ativação mais poderosa.",
+		"description": "A runa ativa com mais força.",
 		"example": "+50% score",
 		"color": Color(1.0, 1.0, 0.7),  # Pale Yellow
 		"category": Category.STATE,
@@ -382,8 +382,8 @@ const DATABASE: Dictionary = {
 	},
 	&"CHARGED": {
 		"name": "Carregado",
-		"description": "Tem ativações extras.",
-		"example": "+2 ativações",
+		"description": "Tem cargas extras.",
+		"example": "+2 cargas",
 		"color": Color(0.3, 0.8, 1.0),  # Electric Blue
 		"category": Category.STATE,
 		"icon": "charged"
@@ -397,7 +397,7 @@ const DATABASE: Dictionary = {
 		"icon": "decaying"
 	},
 	&"MANA_RESIDUE": {
-		"name": "Resíduo de Mana",
+		"name": TooltipTexts.MANA_RESIDUE,
 		"description": "Leitor recolhe mana ao passar.",
 		"example": "+1 mana ao ler este slot",
 		"color": Color(0.3, 0.6, 1.0),  # Mana Blue
@@ -405,16 +405,16 @@ const DATABASE: Dictionary = {
 		"icon": "mana_residue"
 	},
 	&"MANA_ANOMALY": {
-		"name": "Anomalia de Mana",
-		"description": "Destrói a runa ou penaliza mana.",
-		"example": "Runa destruida ou -2 mana",
+		"name": TooltipTexts.MANA_ANOMALY,
+		"description": TooltipTexts.ANOMALY_READING,
+		"example": "−2 de mana se tiver pelo menos 2",
 		"color": Color(0.6, 0.1, 0.6),  # Dark Magenta
 		"category": Category.STATE,
 		"icon": "mana_anomaly"
 	},
 	&"SIMULTANEOUS": {
 		"name": "Simultâneo",
-		"description": "Ativa junto com outra runa.",
+		"description": "Ativa junto com outra runa, inclusive por disparos em cadeia.",
 		"example": "Ativa vizinhos simultaneamente",
 		"color": Color(0.9, 0.7, 0.2),  # Amber
 		"category": Category.SPECIAL,
@@ -422,16 +422,16 @@ const DATABASE: Dictionary = {
 	},
 	&"CONSECUTIVE": {
 		"name": "Consecutivo",
-		"description": "Depende de ativações consecutivas.",
+		"description": "Depende de cargas consecutivas.",
 		"example": "Se ativada 2x seguidas: bônus",
 		"color": Color(1.0, 0.5, 0.3),  # Warm Orange
 		"category": Category.CONDITION,
 		"icon": "consecutive"
 	},
 	&"FREE_ACTIVATION": {
-		"name": "Ativação Livre",
-		"description": "Próxima ativação não gasta carga.",
-		"example": "Sem custo de ativação",
+		"name": "Carga Livre",
+		"description": "A runa ativa de graça na próxima vez.",
+		"example": "Sem custo de carga",
 		"color": Color(0.5, 1.0, 0.5),  # Light Green
 		"category": Category.STATE,
 		"icon": "free_activation"

@@ -6,11 +6,12 @@ extends Object
 ## are defined here to avoid duplication and ensure consistency.
 
 
-const ANOMALY_READING := "O leitor recolhe a Anomalia Mânica. Se você tiver pelo menos 2 de mana, perde 2."
-const MANA_RESIDUE := "Resíduo Mânico"
-const MANA_ANOMALY := "Anomalia Mânica"
-const RESIDUE_LABEL := "[mana_residue_fx][color=#66B3FF]Resíduo\u00A0Mânico[/color][/mana_residue_fx]"
-const ANOMALY_LABEL := "[mana_anomaly_fx][color=#EAF2FF]Anomalia\u00A0Mânica[/color][/mana_anomaly_fx]"
+const ANOMALY_READING := "O leitor recolhe a Anomalia. Se você tiver pelo menos 2 de mana, perde 2."
+const MANA_RESIDUE := "Mana"
+const MANA_ANOMALY := "Anomalia"
+const RESIDUE_LABEL := "[mana_residue_fx][color=#66B3FF]Mana[/color][/mana_residue_fx]"
+const ANOMALY_LABEL := "[mana_anomaly_fx][color=#EAF2FF]Anomalia[/color][/mana_anomaly_fx]"
+const ANOMALIES_LABEL := "[mana_anomaly_fx][color=#EAF2FF]Anomalias[/color][/mana_anomaly_fx]"
 
 # --- Rarities ---
 
@@ -54,7 +55,7 @@ static func get_modifier_auto_description(data: SlotModifierData) -> String:
 		SlotModifierData.ModifierType.TRIGGER:
 			return "Slot dispara %d vez(es) extra." % int(data.value)
 		SlotModifierData.ModifierType.ECONOMY:
-			return "Gera $%d por ativação." % int(data.value)
+			return "Gera $%d por carga." % int(data.value)
 		SlotModifierData.ModifierType.PRESERVATION:
 			return "Runas neste slot não consomem cargas."
 		SlotModifierData.ModifierType.PROTECTION:
@@ -78,7 +79,7 @@ static func get_state_description(state_id: String) -> String:
 		"desestabilizado":
 			return "50% de chance da runa não fazer nada quando lida."
 		"gosmento":
-			return "Runa recebe -5 de pontuação permanente por ativação."
+			return "Runa recebe -5 de pontuação permanente por carga."
 		"vitrificado":
 			return "Runa não pode receber buffs neste slot."
 		"descarregado":
@@ -88,11 +89,11 @@ static func get_state_description(state_id: String) -> String:
 		"lead_residue":
 			return "Bloqueia efeito dourado. Slot contaminado."
 		"illuminated":
-			return "Concede ativações bônus para runas."
+			return "Concede cargas bônus para runas."
 		"burning":
 			return "Aumenta pontuação das runas."
 		"wet":
-			return "Concede ativações bônus."
+			return "Concede cargas bônus."
 		"electrified":
 			return "Habilita sinergias especiais de metal."
 		"prismatic":
@@ -108,7 +109,7 @@ static func get_residue_info(residue_id: String) -> Dictionary:
 			return {
 				"name": MANA_RESIDUE,
 				"name_bbcode": RESIDUE_LABEL,
-				"description": "Ao ser lido, desaparece e dá 1 de mana.",
+				"description": "Ao ler este slot, recolha a marca e ganhe 1 de mana.",
 				"color": "#66B3FF"
 			}
 		"mana_anomaly":
@@ -145,15 +146,15 @@ const LABEL_BROKEN := "QUEBRADO (x0.5)"
 const LABEL_PERMANENT := "(permanente)"
 const LABEL_DURATION := "(%d turnos)"
 const LABEL_SCORE_BONUS := "+%d Pontuação"
-const LABEL_ACTIVATION_BONUS := "+%d Ativações"
+const LABEL_ACTIVATION_BONUS := "+%d Cargas"
 const LABEL_READER_RETURN_BONUS := "+%d no recuo do leitor"
 const LABEL_MULTIPLIER_BONUS := "+%.1fx Mult"
 const LABEL_ACCUMULATED_BUFF := "Buff Acumulado Atual: +%.1f"
 
 # --- Rune Tooltip Labels ---
 
-const LABEL_ACTIVATIONS := "Ativações: %d"
-const LABEL_ACTIVATIONS_BUFFED := "Ativações: [color=yellow]%d[/color]"
+const LABEL_ACTIVATIONS := "Cargas: %d"
+const LABEL_ACTIVATIONS_BUFFED := "Cargas: [color=yellow]%d[/color]"
 const LABEL_TIER := "Grau %d"
 const LABEL_SLOTS := "%d slots"
 

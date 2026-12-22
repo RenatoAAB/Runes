@@ -14,6 +14,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 
 	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, include_diagonals)
 	var total_drained: int = 0
+	var donors: Array[GridSlot] = []
 
 	for slot in neighbors:
 		if slot.is_empty():
@@ -22,6 +23,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		var remaining: int = rune.get_max_activations() - rune.current_activations
 		if remaining > 0:
 			total_drained += remaining
+			donors.append(slot)
 			rune.current_activations = rune.get_max_activations()
 
 	if total_drained <= 0:
@@ -34,7 +36,11 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		var final_bonus = total_drained * mult
 		var current: int = slot.rune.stat_modifiers.get("activation_bonus", 0)
 		slot.rune.stat_modifiers["activation_bonus"] = current + final_bonus
-		break  # Only apply to first target
+		for donor in donors:
+			ctx.resolved(&"charge_transfer", slot, donor)
+		return  # Only apply to first target
+	for donor in donors:
+		ctx.resolved(&"charge_spent", donor, donor)
 
 
 func get_description() -> String:

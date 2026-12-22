@@ -18,4 +18,4 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 	context.grid.slot_processor.set_slot_data(slot, "purifier_mult", current_mult)
 
 func get_description() -> String:
-	return "If read with mana anomaly, consume it and score x3"
+	return "Ao recolher Anomalia neste slot ocupado, triplique os pontos da runa."

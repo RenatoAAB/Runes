@@ -24,6 +24,8 @@ func run() -> void:
 	var r:Reader=main.reader
 	var marker: Node = main.get_node("UI/GameUI/PanelInscription")
 	var light: Node = marker.get_node("ReaderLight")
+	var observed: Array[StringName] = []
+	marker.marks.presented.connect(func(kind: StringName, _coord: Vector2i): observed.append(kind))
 	var debug_fill := marker.get_node_or_null("DebugReaderHighlight") as ColorRect
 	check(debug_fill != null, "Production scene exposes the opt-in Reader debug overlay")
 	if not debug_fill:
@@ -37,6 +39,29 @@ func run() -> void:
 	r.reading_pace=null;r.step_delay=.5
 	main.rune_read_focus_mode=1
 	r.start_sequence();await settle()
+	check(not observed.is_empty(), "The real first rune produces a local elemental response")
+	# Model changes and repeated UI refreshes share slot_changed. Only an
+	# actual transition should present feedback, never a duplicate refresh.
+	var far := Vector2i(2,2)
+	var watched: GridSlot = main.grid_manager.get_slot(far)
+	var before_detail := observed.size()
+	var original_score := r.total_score
+	watched.slot.apply_residue("mana_anomaly")
+	main.grid_manager.slot_changed.emit(far)
+	main.grid_manager.slot_changed.emit(far)
+	check(observed.size() == before_detail + 1 and observed.back() == &"anomaly_set", "A repeated refresh never creates a second anomaly cue")
+	watched.slot.clear_residue("mana_anomaly")
+	watched.slot.apply_residue("mana_residue")
+	main.grid_manager.slot_changed.emit(far)
+	check(observed.slice(-2) == [&"anomaly_clear", &"residue_set"], "Conversion clears the anomaly without charging the player")
+	watched.slot.clear_residue("mana_residue")
+	main.grid_manager.slot_changed.emit(far)
+	check(observed.back() == &"residue_take", "A consumed residue releases its own cue")
+	watched.loose_souls += 1
+	main.grid_manager.slot_changed.emit(far)
+	watched.loose_souls -= 1
+	main.grid_manager.slot_changed.emit(far)
+	check(observed.slice(-2) == [&"soul_release", &"soul_take"] and r.total_score == original_score, "Soul transitions do not alter the reading or award points")
 	var ui:RuneUI=main.grid_ui_slots[a].rune_ui
 	check(not debug_fill.visible and not marker.debug_reader_highlight, "Reading starts without a red debug cursor")
 	press_debug_key()
@@ -68,6 +93,13 @@ func run() -> void:
 	await settle()
 	check(main.grid_ui_slots[a].rune_ui.read_focus_active and not main.grid_ui_slots[b].rune_ui.read_focus_active,"External activation never steals Reader focus")
 	r.stop_sequence();await settle()
+	check(not marker.marks.is_processing() and marker.marks._strokes.is_empty(), "Cancel releases the transient reading cues")
+	before_detail = observed.size()
+	watched.slot.apply_residue("mana_residue")
+	main.grid_manager.slot_changed.emit(far)
+	watched.slot.clear_residue("mana_residue")
+	main.grid_manager.slot_changed.emit(far)
+	check(observed.size() == before_detail, "A cancelled reader cannot react to later planning changes")
 	check(not light.orb.visible and not light.crystal.visible and not light.bass.playing, "Cancellation releases the entire light presentation")
 	check(not debug_fill.visible and marker.debug_reader_highlight, "Cancelling hides the cursor until the next read")
 	check(not ui.read_focus_active and ui.material==ui.disabled_material,"Cancel without step_completed removes focus and restores spent")
@@ -134,8 +166,19 @@ func run() -> void:
 		if marker.step == wind_coord:
 			wind_destinations.append(destination)
 	)
-	var last_note_frame := [-1]
-	var mark_note := func(_slot, _rune, _batch): last_note_frame[0] = Engine.get_process_frames()
+	# A normal paced final activation must finish before absorption starts.
+	# Exhausted sockets after it still drain without an additional note.
+	r.step_delay = 0.18
+	var timing := {"active": false, "held": 0.0, "end": -1, "early": false, "expected": 0.0}
+	var mark_note := func(_slot, _rune, _batch):
+		timing.active = true
+		timing.held = 0.0
+		timing.expected = r.current_step_seconds
+	var release_note := func(_coord):
+		if timing.active:
+			timing.end = Engine.get_process_frames()
+			timing.active = false
+	r.step_completed.connect(release_note)
 	root.get_node("EventBus").rune_activation_started.connect(mark_note)
 	var completions := [0]
 	r.sequence_finished.connect(func(_score): completions[0] += 1)
@@ -146,10 +189,17 @@ func run() -> void:
 	var deadline := Time.get_ticks_msec() + 5000
 	while not light._finale and Time.get_ticks_msec() < deadline:
 		await process_frame
+		if timing.active:
+			timing.held += r.get_process_delta_time()
+			timing.early = timing.early or light._finale != null or light.bass.playing
 	root.get_node("EventBus").rune_activation_started.disconnect(mark_note)
-	check(last_note_frame[0] >= 0 and Engine.get_process_frames() - last_note_frame[0] <= 2, "With an exhausted Vento and empty tail, the crystal pull follows the last real note immediately")
+	r.step_completed.disconnect(release_note)
+	check(timing.expected > 0.0 and timing.held + 0.025 >= timing.expected and not timing.early, "The final rune after Vento keeps its reading beat before absorption")
+	check(timing.end >= 0 and Engine.get_process_frames() - timing.end <= 2, "Empty and exhausted tail slots add no pause after the final note")
 	while not light.crystal.visible and Time.get_ticks_msec() < deadline:
 		await process_frame
+	check(&"read_back" in observed and &"read_air" in observed, "Vento triggers the wind and the actual backward path")
+	check(not marker.marks.is_processing(), "Board feedback ends before the crystal discharge")
 	check(a in wind_destinations, "Vento sends the flight back to the real earlier rune")
 	check(light.crystal.visible and not light.bass.playing, "A muted battle still reaches the crystal charge")
 	var finishing_context := r.battle_context
@@ -161,8 +211,18 @@ func run() -> void:
 	await create_timer(2.7).timeout
 	check(completions[0] == 0, "Cancelled discharge never completes a stale round")
 	sound.sfx_enabled = was_enabled
-	# Hiding just the board releases the presentation while the round resolves.
 	var bus := root.get_node("EventBus")
+	# A fresh entrance can be cancelled independently of the previous charge.
+	var before_entry := focus_records.size()
+	bus.begin_battle(1)
+	bus.begin_panel(0)
+	r.start_sequence()
+	var entry := r._crystal_tween
+	check(entry and entry.is_valid() and not light.orb.visible and focus_records.size() == before_entry, "The new reading holds its first contact until the entity arrives")
+	r.stop_sequence()
+	await settle()
+	check(entry and not entry.is_valid() and not light.orb.visible and not r.is_running and focus_records.size() == before_entry and completions[0] == 0, "Cancelling the entrance releases the reader without a note or a stale completion")
+	# Hiding just the board releases the presentation while the round resolves.
 	bus.begin_battle(1)
 	bus.begin_panel(0)
 	r.start_sequence()

@@ -1,6 +1,7 @@
 shader_type canvas_item;
 // One-pixel warm outline inside the authored transparent margin.
-// Original UV and scale keep every opaque body pixel unchanged.
+// A petrified pool can grip the existing silhouette, independently of focus.
+uniform vec2 mineral_contact = vec2(0.0); // fill, stress
 uniform float focus_time = 0.0;
 uniform float lift_pixels = 0.0;
 uniform vec2 soul_offset = vec2(0.0);
@@ -16,6 +17,31 @@ void vertex() {
 float in_bounds(vec2 uv) {
     return float(all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))));
 }
+// A handful of tapered tongues cross the silhouette, rather than a border
+// around the texture's rectangular extent. Keep the central sigil uncovered.
+vec4 grip(vec2 p, vec2 axis, float across, float height, float depth, vec4 ink) {
+    if (depth > 6.0) return ink;
+    float wave = mineral_contact.x * 71. - 6. - ((p.x + 4.) * .56 + 36. - p.y);
+    float rise = smoothstep(0., 13., wave);
+    float flank = across + floor((depth + 1.) * .38) * (axis.x - axis.y);
+    float tip = floor((height + 1.) * rise - abs(flank) * .95) - depth;
+    if (rise < .12 || tip < .0 || depth < -2. || abs(flank) > height + 1.) return ink;
+    // A dark contact, pale crest and a shaded side give each tongue a
+    // raised edge where it grips the rock. It fades back into the basin.
+    vec3 glaze = vec3(166., 209., 222.);
+    if (tip < 1.) glaze = vec3(65., 77., 110.);
+    else if (flank > 1.5) glaze = vec3(92., 127., 155.);
+    else if (flank > .5) glaze = vec3(126., 175., 202.);
+    else if (flank == 0. || tip < 2.) glaze = vec3(220., 249., 238.);
+    if (depth <= 0. && tip < 1.) return ink;
+    if (depth == -2.) {
+        if (abs(flank) > 1.) return ink;
+        glaze = flank > 0. ? vec3(126., 175., 202.) : vec3(179., 216., 222.);
+    }
+    glaze += vec3(51., 34., 31.) * mineral_contact.y;
+    return vec4(glaze / 255., 1.);
+}
+
 void fragment() {
     vec2 uv = UV;
     vec4 body = texture(TEXTURE, clamp(uv, vec2(0.0), vec2(1.0))) * in_bounds(uv);
@@ -37,6 +63,35 @@ void fragment() {
         body.rgb = mix(body.rgb, incandescent, 0.88 * loop_heat);
     }
     COLOR = outline ? mix(edge, body, body.a) : body;
+    if (mineral_contact.x > 0.) {
+        vec2 p = floor(uv / TEXTURE_PIXEL_SIZE) + .5;
+        vec2 d = p - .5 / TEXTURE_PIXEL_SIZE;
+        vec2 axis;
+        float across;
+        float height;
+        if (abs(d.x) > abs(d.y)) {
+            axis = vec2(sign(d.x), 0.);
+            across = p.y - (d.x < 0. ? 18.5 : 14.5);
+            height = d.x < 0. ? 3.3 : 2.8;
+        } else {
+            axis = vec2(0., sign(d.y));
+            across = p.x - (d.y < 0. ? 11.5 : (p.x < 16. ? 10.5 : 20.5));
+            height = d.y < 0. ? 1.3 : (p.x < 16. ? 3.8 : 2.5);
+        }
+        if (abs(across) <= 5. && max(abs(d.x), abs(d.y)) >= 7.) {
+            bool inside = body.a > .5;
+            float depth = 8.0;
+            for (int i = 1; i <= 6; i++) {
+                vec2 seek = uv + axis * TEXTURE_PIXEL_SIZE * float(i) * (inside ? 1. : -1.);
+                bool solid = in_bounds(seek) > .5 && texture(TEXTURE, seek).a > .5;
+                if (solid != inside) {
+                    depth = inside ? float(i) : 1. - float(i);
+                    break;
+                }
+            }
+            COLOR = grip(p, axis, across, height, depth, COLOR);
+        }
+    }
     if (soul_offset != vec2(0.0) && !outline && loop_heat <= 0.0 && !spent) {
         COLOR *= body_modulation;
     }

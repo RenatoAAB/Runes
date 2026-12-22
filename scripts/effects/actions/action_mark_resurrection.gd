@@ -13,6 +13,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		return
 
 	ctx.battle.mark_for_resurrection(ctx.source_rune, ctx.source_slot, permanent_score_bonus)
+	ctx.resolved(&"resurrection_mark")
 
 
 func get_description() -> String:

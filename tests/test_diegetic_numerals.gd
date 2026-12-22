@@ -23,12 +23,28 @@ func run() -> void:
 	var stone: DiegeticNumerals = main.score_label
 	var crystal: DiegeticNumerals = main.target_value_label
 	var gm: GameManager = main.game_manager
+	var level = main.level_label
+	var initial_transform: Transform2D = level.get_global_transform()
+	var initial_ink: Color = level.modulate
+	var positions: Array[Vector2] = []
+	check(level.tally_groups() == [1], "The crystal begins with the first level")
+	for sample in [[4, [4]], [5, [5]], [6, [5, 1]], [10, [5, 5]], [11, [5, 5, 1]], [19, [5, 5, 5, 4]]]:
+		main._on_level_started(sample[0], gm.current_target_score)
+		check(level.tally_groups() == sample[1], "One tally per level, grouped in fives at %d" % sample[0])
+		for index in level.tally_groups().size():
+			if index == positions.size():
+				positions.append(level.group_origin(index))
+			check(positions[index] == level.group_origin(index), "Existing groups stay anchored as the level increases")
+	main._on_level_started(gm.current_level, gm.current_target_score)
+	check(level.tally_groups() == [1] and level.text == "Nível 1", "Reset restores the accessible first level")
 	check(stone.digits.is_empty(), "Starting the first round clears the stone")
 	check(crystal.digits == str(gm.current_target_score), "Crystal shows the actual planning target")
 	main.reader.score_updated.emit(-1)
 	check(stone.digits.is_empty(), "Stale reader totals cannot engrave during planning")
 	main._on_enter_shop_pressed()
+	check(not level.is_visible_in_tree(), "Visiting the shop hides the level")
 	main._on_view_panel_requested()
+	check(level.is_visible_in_tree() and level.tally_groups() == [1], "Returning preserves the level")
 	check(stone.digits.is_empty(), "Returning from shop preserves the empty inscription")
 	for coord in main.grid_ui_slots:
 		main.grid_manager.remove_rune(coord)
@@ -92,6 +108,13 @@ func run() -> void:
 		"Late Reader updates and a shop visit preserve the completed score")
 	if capture:
 		await create_timer(0.5).timeout
+	var steady := true
+	var until := Time.get_ticks_msec() + 650
+	while Time.get_ticks_msec() < until:
+		steady = steady and level.get_global_transform() == initial_transform and level.modulate == initial_ink
+		await process_frame
+	check(steady, "Round advance keeps the existing cuts still and fully visible")
+	check(level.tally_groups() == [2] and level.text == "Nível 2", "The round transition retains its new level")
 	await snap("numerals-next-round")
 
 	main.grid_manager.remove_rune(Vector2i(1, 0))

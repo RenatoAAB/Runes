@@ -1,8 +1,18 @@
-[gd_resource type="Resource" script_class="ElementSoundBank" load_steps=2 format=3 uid="uid://d3os3p4pc4jw4"]
+[gd_resource type="Resource" script_class="ElementSoundBank" load_steps=7 format=3 uid="uid://d3os3p4pc4jw4"]
 
 [ext_resource type="Script" uid="uid://cb3oyc08fy2hj" path="res://scripts/audio/element_sound_bank.gd" id="1"]
+[ext_resource type="AudioStream" uid="uid://drrlj8ybin2at" path="res://resources/audio/ritual/fire.wav" id="2"]
+[ext_resource type="AudioStream" uid="uid://bn0oy274dqqcy" path="res://resources/audio/ritual/water.wav" id="3"]
+[ext_resource type="AudioStream" uid="uid://bjyk7yf0hmhm2" path="res://resources/audio/ritual/earth.wav" id="4"]
+[ext_resource type="AudioStream" uid="uid://bwnlosrnquw7x" path="res://resources/audio/ritual/air.wav" id="5"]
+[ext_resource type="AudioStream" uid="uid://b1v3htx7yx4mb" path="res://resources/audio/ritual/spirit.wav" id="6"]
 
 [resource]
 script = ExtResource("1")
 pitch_scaling_enabled = false
-use_generated_notes = true
+fire_sound = ExtResource("2")
+water_sound = ExtResource("3")
+earth_sound = ExtResource("4")
+air_sound = ExtResource("5")
+spirit_sound = ExtResource("6")
+use_generated_notes = false

@@ -30,11 +30,13 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			var removed = slot.slot.clear_residue(physical_key)
 			if not removed:
 				continue
+			ctx.resolved(&"mark_paid", ctx.source_slot, slot)
 			if ctx.battle and ctx.battle.round_ledger:
 				ctx.battle.round_ledger.observe()
 				ctx.battle.round_ledger.record_rune_consumption(residue_id, ctx.source_rune)
 			if _should_restore_condenser_mana_residue(slot, residue_id):
 				slot.slot.apply_residue(physical_key)
+				ctx.resolved(&"mark_restore", slot)
 				ModifierActivationEvents.emit_result(ctx.battle, slot, "slot_condenser", {"residue":residue_id})
 				if ctx.battle and ctx.battle.round_ledger:
 					ctx.battle.round_ledger.restored_residue(slot, residue_id, ctx.source_rune)
@@ -57,6 +59,8 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		if is_permanent and ctx.source_rune:
 			var current = ctx.source_rune.permanent_buffs.get("score_bonus", 0)
 			ctx.source_rune.permanent_buffs["score_bonus"] = current + total
+			if total != 0:
+				ctx.resolved(&"score_permanent")
 			EffectLogger.log_score(ctx, total, ctx.source_rune.data.id if ctx.source_rune.data else "?")
 			if ctx.source_slot:
 				EventBus.notify_buff_received(ctx.source_slot, ctx.source_rune)

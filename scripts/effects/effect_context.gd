@@ -17,6 +17,14 @@ var previous_read_index := -1
 var _condition_recorded_stack: Array[bool] = []
 
 
+## Origin and target are the cells that actually took part, including the
+## result of random choices. Previews never publish transient board feedback.
+func resolved(kind: StringName, target: GridSlot = null, origin: GridSlot = null) -> void:
+	if battle and not previewing_read:
+		var start := origin if origin else source_slot
+		battle.effect_resolved.emit(kind, start, target if target else start)
+
+
 func begin_effect_execution() -> void:
 	_condition_recorded_stack.append(false)
 

@@ -10,6 +10,6 @@ script = ExtResource("1")
 id = "slot_purifier"
 slot_name = "Purifier"
 rarity = 0
-description = "Se lida com uma anomalia de mana, consome-a e a runa recebe x3 no score."
+description = "Ao recolher Anomalia neste slot ocupado, triplique os pontos da runa."
 texture = ExtResource("art_base")
 modifier_overlay_texture = ExtResource("art_overlay")

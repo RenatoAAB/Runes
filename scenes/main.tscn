@@ -1,6 +1,10 @@
-[gd_scene load_steps=39 format=3 uid="uid://c654112svuun8"]
+[gd_scene load_steps=43 format=3 uid="uid://c654112svuun8"]
 
 [ext_resource type="Script" uid="uid://dq73w8ijdk043" path="res://scripts/main_controller.gd" id="1_eb6dy"]
+[ext_resource type="Script" path="res://scripts/ui/reading_filters.gd" id="43_filters"]
+[ext_resource type="Script" path="res://scripts/ui/reading_pause.gd" id="40_pause"]
+[ext_resource type="Script" path="res://scripts/ui/crystal_level_tally.gd" id="42_tally"]
+[ext_resource type="Script" path="res://scripts/ui/mana_pouch.gd" id="41_pouch"]
 [ext_resource type="Script" uid="uid://bg0n7gpcqvw2c" path="res://scripts/logic/game_manager.gd" id="1_o6xl0"]
 [ext_resource type="Script" uid="uid://qhromqhnu80e" path="res://scripts/logic/inventory_manager.gd" id="3_85g3d"]
 [ext_resource type="LabelSettings" uid="uid://c7h3yy7bs4ftk" path="res://text/tooltip_settings.tres" id="3_dp3eg"]
@@ -20,7 +24,6 @@
 [ext_resource type="Texture2D" uid="uid://6fcltngweltw" path="res://sprites/scenes/ativador.png" id="13_gqmmt"]
 [ext_resource type="Script" uid="uid://dnp324y0uqp7w" path="res://scripts/ui/activator_sprite.gd" id="14_activ"]
 [ext_resource type="Resource" uid="uid://drwnsdkkhm5um" path="res://resources/runes/drop_rates.tres" id="18_pm3ni"]
-[ext_resource type="LabelSettings" uid="uid://cpkun2ukv0p34" path="res://text/default_label_settings.tres" id="19_dlbl"]
 [ext_resource type="PackedScene" path="res://scenes/shop/fountain_art.tscn" id="19_jscy8"]
 [ext_resource type="Script" uid="uid://rxeqythqjxp2" path="res://scripts/ui/movement_link_overlay.gd" id="20_mvlnk"]
 
@@ -37,6 +40,7 @@
 [ext_resource type="Texture2D" path="res://sprites/ui/stone_digits.png" id="33_score"]
 [ext_resource type="Texture2D" path="res://sprites/ui/crystal_digits.png" id="34_target"]
 
+[ext_resource type="Script" path="res://scripts/ui/crystal_entity.gd" id="42_entity"]
 [ext_resource type="PackedScene" path="res://scenes/reader_light.tscn" id="37_reader_light"]
 [ext_resource type="PackedScene" path="res://scenes/heat_pressure.tscn" id="39_heat_pressure"]
 
@@ -47,6 +51,7 @@ font = ExtResource("38_crystal_font")
 font_size = 18
 outline_size = 2
 outline_color = Color(0.13, 0.09, 0.2, 1)
+
 
 [sub_resource type="SpriteFrames" id="SpriteFrames_jbj1t"]
 animations = [{
@@ -131,6 +136,11 @@ position = Vector2(399, 5)
 [node name="PanelInscription" type="Node2D" parent="UI/GameUI"]
 z_index = 96
 script = ExtResource("35_inscription")
+
+[node name="CrystalEntity" type="Node2D" parent="UI/GameUI/PanelInscription"]
+z_as_relative = false
+texture_filter = 1
+script = ExtResource("42_entity")
 
 [node name="ReaderLight" parent="UI/GameUI/PanelInscription" instance=ExtResource("37_reader_light")]
 
@@ -308,12 +318,11 @@ texture = ExtResource("13_gqmmt")
 
 [node name="EnterShopButton" type="Button" parent="UI/GameUI"]
 layout_mode = 0
-offset_left = 12.0
-offset_top = 297.0
-offset_right = 66.0
-offset_bottom = 351.0
-text = "Ir à
-loja"
+offset_left = 13.0
+offset_top = 316.0
+offset_right = 61.0
+offset_bottom = 346.0
+text = "Loja"
 
 
 
@@ -326,10 +335,13 @@ offset_bottom = 40.0
 
 [node name="LevelLabel" type="Label" parent="UI/GameUI/CrystalInfo"]
 layout_mode = 0
-offset_left = 36.0
-offset_top = 93.0
-offset_right = 94.0
-offset_bottom = 142.0
+offset_left = 30.0
+offset_top = 83.0
+offset_right = 84.0
+offset_bottom = 123.0
+mouse_filter = 2
+script = ExtResource("42_tally")
+visible_characters = 0
 text = "Nível 1"
 label_settings = SubResource("CrystalLevelInk")
 
@@ -357,16 +369,15 @@ atlas = ExtResource("33_score")
 cell = Vector2i(9, 15)
 alignment = 1
 
-[node name="MoneyLabel" type="Label" parent="UI/GameUI"]
+[node name="MoneyLabel" type="Control" parent="UI/GameUI"]
 layout_mode = 0
-offset_left = 72.0
-offset_top = 325.0
-offset_right = 122.0
-offset_bottom = 348.0
+offset_left = 65.0
+offset_top = 284.0
+offset_right = 193.0
+offset_bottom = 364.0
 mouse_filter = 0
-text = "$0"
-label_settings = ExtResource("19_dlbl")
-
+texture_filter = 1
+script = ExtResource("41_pouch")
 
 [node name="ShopUI" type="Control" parent="UI"]
 visible = false
@@ -380,12 +391,11 @@ script = ExtResource("11_shop")
 
 [node name="EnterPanel" type="Button" parent="UI/ShopUI"]
 layout_mode = 0
-offset_left = 14.0
-offset_top = 314.0
-offset_right = 64.0
-offset_bottom = 349.0
-text = "Voltar ao
-painel"
+offset_left = 11.0
+offset_top = 315.0
+offset_right = 63.0
+offset_bottom = 347.0
+text = "Painel"
 
 [node name="SellArea" type="Control" parent="UI/ShopUI"]
 anchors_preset = 0
@@ -460,52 +470,12 @@ anchors_preset = 0
 offset_right = 40.0
 offset_bottom = 40.0
 
-[node name="WaterBar" type="ColorRect" parent="UI/ShopUI/ElementDistribution"]
-layout_mode = 0
-offset_left = 300.0
-offset_top = 15.0
-offset_right = 304.0
-offset_bottom = 47.0
-color = Color(0.3019608, 0.39607844, 0.7058824, 1)
-
-[node name="EarthBar" type="ColorRect" parent="UI/ShopUI/ElementDistribution"]
-layout_mode = 0
-offset_left = 309.0
-offset_top = 15.0
-offset_right = 313.0
-offset_bottom = 47.0
-color = Color(0.43137255, 0.18431373, 0.15294118, 1)
-
-[node name="SpiritBar" type="ColorRect" parent="UI/ShopUI/ElementDistribution"]
-layout_mode = 0
-offset_left = 318.0
-offset_top = 15.0
-offset_right = 322.0
-offset_bottom = 47.0
-color = Color(0.70980394, 0.3137255, 0.53333336, 1)
-
-[node name="AirBar" type="ColorRect" parent="UI/ShopUI/ElementDistribution"]
-layout_mode = 0
-offset_left = 327.0
-offset_top = 15.0
-offset_right = 331.0
-offset_bottom = 47.0
-color = Color(0.7529412, 0.79607844, 0.8627451, 1)
-
-[node name="FireBar" type="ColorRect" parent="UI/ShopUI/ElementDistribution"]
-layout_mode = 0
-offset_left = 336.0
-offset_top = 15.0
-offset_right = 340.0
-offset_bottom = 47.0
-color = Color(0.89411765, 0.23137255, 0.26666668, 1)
-
 [node name="HoverArea" type="Control" parent="UI/ShopUI/ElementDistribution"]
 anchors_preset = 0
-offset_left = 296.0
-offset_top = 11.0
-offset_right = 344.0
-offset_bottom = 51.0
+offset_left = 278.0
+offset_top = 20.0
+offset_right = 362.0
+offset_bottom = 61.0
 
 [node name="ElementPedestals" type="Control" parent="UI/ShopUI"]
 anchors_preset = 0
@@ -677,6 +647,7 @@ offset_bottom = 218.0
 script = ExtResource("6_eb6dy")
 
 [node name="TooltipManager" type="Control" parent="UI" node_paths=PackedStringArray("planning_anchor") groups=["tooltip_manager"]]
+process_mode = 3
 layout_mode = 3
 anchors_preset = 0
 offset_right = 40.0
@@ -721,3 +692,15 @@ script = ExtResource("28_rune_visual")
 
 [node name="RelicPresentation" type="Node2D" parent="UI/ShopUI"]
 script = ExtResource("31_relic_visual")
+
+[node name="ReadingTools" type="CanvasLayer" parent="."]
+layer = 105
+
+[node name="Pause" type="Node" parent="ReadingTools"]
+process_mode = 3
+script = ExtResource("40_pause")
+
+[node name="ReadingFilters" type="CanvasLayer" parent="."]
+layer = 85
+visible = false
+script = ExtResource("43_filters")

@@ -28,12 +28,88 @@ func read_card(cell: GridSlot) -> void:
 	battle.set_current_context(cell, cell.rune)
 	cell.rune.on_activate(battle, cell)
 
+func test_propagation() -> void:
+	board()
+	var flare := card("labareda", CENTER)
+	card("raio", CENTER + Vector2i.RIGHT)
+	card("calor", CENTER + Vector2i.DOWN)
+	card("sopro", CENTER + Vector2i.UP)
+	card("calor", CENTER + Vector2i.ONE)
+	battle.heat = 7
+	read_card(flare)
+	check(scored == 200 and battle.heat == 9, "Labareda counts hybrid fire once, excludes air and diagonals, and banks heat")
+	board()
+	var root_bolt := card("raio", CENTER)
+	card("raio", CENTER + Vector2i.RIGHT)
+	card("raio", CENTER + Vector2i.DOWN)
+	var shared := card("eletricidade", CENTER + Vector2i.ONE)
+	var root_points := [0]
+	battle.score_event.connect(func(points, source):
+		if source == root_bolt.rune:
+			root_points[0] += points)
+	read_card(root_bolt)
+	check(shared.rune.reads_this_round == 2 and root_points[0] == 150, "A shared target can activate twice but counts once per Raio")
+	check(BattleRoundStatistics.build_from(battle, grid).simultaneous_runes_activated_count == 3, "A repeated instance only counts once for the relic")
+	for heat in [0, 3]:
+		board()
+		var first := card("raio", CENTER)
+		var second := card("raio", CENTER + Vector2i.RIGHT)
+		var spark := card("eletricidade", second.grid_position + Vector2i.UP)
+		card("calor", second.grid_position + Vector2i.DOWN)
+		card("calor", second.grid_position + Vector2i.RIGHT)
+		var spent := card("calor", CENTER + Vector2i.LEFT)
+		spent.rune.current_activations = spent.rune.get_max_activations()
+		battle.heat = heat
+		read_card(first)
+		check(scored == 200 * maxi(1, heat) + 150, "Each Raio scores its own successful subtree, excluding exhausted targets")
+		var batch := second.rune.last_simultaneous_batch_id
+		check(batch >= 0 and spark.rune.last_simultaneous_batch_id == batch and spark.rune.current_activations == 0 and spark.rune.reads_this_round == 1, "Nested Eletricidade shares the group and recovers its charge")
+		check(BattleRoundStatistics.build_from(battle, grid).simultaneous_runes_activated_count == 4, "Relic counts the four triggered instances once")
+		check(not battle.is_simultaneous_active() and first.rune.last_simultaneous_batch_id == -1, "The root read stays outside the triggered group")
+		read_card(spark)
+		check(spark.rune.last_simultaneous_batch_id == -1 and spark.rune.current_activations == 1, "Independent later reads do not inherit simultaneity")
+		battle.reset_round_state()
+		check(BattleRoundStatistics.build_from(battle, grid).simultaneous_runes_activated_count == 0, "Simultaneous membership resets with the round")
+
+func test_nested_modifiers() -> void:
+	for modifier in ["conector", "resonator"]:
+		board()
+		var first := card("raio", CENTER)
+		var second := card("raio", CENTER + Vector2i.RIGHT)
+		var target := card("explosao" if modifier == "resonator" else "calor", CENTER + Vector2i.RIGHT * 2)
+		var distant := card("eletricidade", Vector2i.ZERO)
+		var resource := load("res://resources/slot_modifiers/slot_%s.tres" % modifier)
+		target.slot.apply_modifier(resource)
+		if modifier == "conector":
+			distant.slot.apply_modifier(resource)
+		var points := [0, 0, 0]
+		battle.score_event.connect(func(amount: int, source: RuneInstance):
+			if source == first.rune:
+				points[0] += amount
+			elif source == second.rune:
+				points[1] += amount
+			elif source == target.rune:
+				points[2] += amount)
+		read_card(first)
+		var stats := BattleRoundStatistics.build_from(battle, grid)
+		if modifier == "conector":
+			check(points == [150, 100, 0], "Each Raio counts the remote connector target only in its own branch")
+			check(distant.rune.reads_this_round == 1 and distant.rune.current_activations == 0, "Connected Eletricidade refunds a charge")
+			check(stats.simultaneous_runes_activated_count == 3, "The relic includes connected instances outside the direct history")
+		else:
+			check(points == [100, 50, 600], "Resonator triples only the nested target, leaving both Raio awards unchanged")
+			check(stats.simultaneous_runes_activated_count == 2 and distant.rune.reads_this_round == 0, "Unconnected runes receive no simultaneous credit")
+		check(not battle.is_simultaneous_active(), "No simultaneous state leaks after " + modifier)
+
+
 func run() -> void:
 	if not OS.get_user_data_dir().contains("runes-victory-tests"):
 		quit(1)
 		return
 	capture = "--capture" in OS.get_cmdline_user_args()
 	EffectLogger.enabled = false
+	test_propagation()
+	test_nested_modifiers()
 	board()
 	var furnace := card("derretimento", CENTER)
 	grid.get_slot(Vector2i.ZERO).slot.petrify()
@@ -212,14 +288,16 @@ func run() -> void:
 	read_card(warm)
 	check(battle.heat == 4, "Aquecimento counts its two adjacent fire runes")
 	read_card(flare)
-	check(scored == 400 and battle.heat == 0, "Labareda counts adjacent fire and uses its own heat multiplier")
+	check(scored == 100 and battle.heat == 5, "Labareda preserves four heat and adds one per orthogonal fire")
+	battle.heat = 0
+	scored = 0
 	plasma.rune.stat_modifiers.activation_bonus = 3
 	var neighbor := grid.get_slot(plasma.grid_position + Vector2i.DOWN)
 	var diagonal := grid.get_slot(plasma.grid_position + Vector2i.ONE)
 	diagonal.slot.apply_residue("mana_anomaly")
 	neighbor.slot.apply_residue("mana_residue")
 	read_card(plasma)
-	check(plasma.slot.is_petrified() and scored == 400 and battle.heat == 0, "Plasma petrifies even without an adjacent anomaly and awards no score")
+	check(plasma.slot.is_petrified() and scored == 0 and battle.heat == 0, "Plasma petrifies even without an adjacent anomaly and awards no score")
 	neighbor.slot.apply_residue("mana_anomaly")
 	read_card(plasma)
 	check(battle.heat == 4 and not neighbor.slot.has_specific_residue("mana_anomaly") and neighbor.slot.has_specific_residue("mana_residue"), "One adjacent anomaly yields four heat and preserves the other mark")
@@ -228,14 +306,14 @@ func run() -> void:
 	read_card(plasma)
 	check(battle.heat == 12 and not neighbor.slot.has_specific_residue("mana_anomaly") and not warm.slot.has_specific_residue("mana_anomaly") and diagonal.slot.has_specific_residue("mana_anomaly"), "Plasma consumes both orthogonal anomalies but leaves the diagonal")
 	read_card(plasma)
-	check(battle.heat == 12 and scored == 400, "An empty repeat gives neither heat nor points")
+	check(battle.heat == 12 and scored == 0, "An empty repeat gives neither heat nor points")
 	var obsidian := card("obsidiana", Vector2i.ZERO)
 	grid.get_slot(Vector2i.RIGHT).slot.petrify()
 	read_card(obsidian)
 	check(obsidian.rune.permanent_buffs.score_bonus == 150, "Obsidiana counts its own slot, Plasma and the prepared slot")
 	var nova := card("supernova", Vector2i(4,4))
 	read_card(nova)
-	check(scored == 400 + 600 * 12 and nova.slot.is_petrified() and grid.get_slot(Vector2i(3,4)).slot.has_specific_residue("mana_anomaly"), "Supernova heats its own points then prepares the board")
+	check(scored == 600 * 12 and nova.slot.is_petrified() and grid.get_slot(Vector2i(3,4)).slot.has_specific_residue("mana_anomaly"), "Supernova heats its own points then prepares the board")
 
 	board()
 	var bolt := card("raio", CENTER)
@@ -341,7 +419,7 @@ func check_chamber_scale() -> void:
 	var chamber = preload("res://scenes/heat_pressure.tscn").instantiate()
 	root.add_child(chamber)
 	# Twelve units are one ninth of the way from the first unit to capacity.
-	for sample in [[1, 0.10], [12, 0.20], [99, 109.0 / 110.0], [100, 1.0], [125, 1.0], [0, 0.0]]:
+	for sample in [[1, 0.30], [12, 0.30 + 0.70 / 9], [99, 1.0 - 0.70 / 99], [100, 1.0], [125, 1.0], [0, 0.0]]:
 		chamber.set_balance(sample[0], 1)
 		chamber._process(2.0)
 		check(chamber.heat == sample[0] and is_equal_approx(chamber.fill_level, sample[1]),
@@ -362,6 +440,10 @@ func check_game_panel() -> void:
 	var panels: PanelManager = main._panel_manager
 	var first_reader: Reader = main.reader
 	var chamber_view: Node2D = main.get_node("UI/GameUI/HeatPressure")
+	var audio := root.get_node("SoundManager")
+	var accents: Array[StringName] = []
+	var listen := func(id: StringName): accents.append(id)
+	audio.cue_played.connect(listen)
 	await move_mouse(chamber_view.to_global(Vector2(16, 165)))
 	await button(true)
 	await button(false)
@@ -382,15 +464,14 @@ func check_game_panel() -> void:
 		grid.slot_changed.emit(cell.grid_position)
 	var seen := {"heat": false, "soul": false, "banked": false, "paid": false, "refilled": false}
 	var chamber = main.get_node("UI/GameUI/HeatPressure")
-	var seal: Label = chamber.get_node("OilBonus")
 	var slot_ui: SlotUI = main.grid_ui_slots[birth.grid_position]
 	main.reader.step_completed.connect(func(coord: Vector2i):
 		if coord == generator.grid_position:
 			seen.heat = chamber.is_visible_in_tree() and chamber.heat == 2
 		elif coord == Vector2i(2, 0):
-			seen.banked = chamber.heat == 0 and chamber.multiplier == 2 and seal.is_visible_in_tree() and seal.text == "×2"
+			seen.banked = chamber.heat == 0 and chamber.multiplier == 2 and not chamber.has_node("OilBonus")
 		elif coord == Vector2i.DOWN:
-			seen.paid = seen.banked and chamber.multiplier == 1 and not seal.visible
+			seen.paid = seen.banked and chamber.multiplier == 1
 		elif coord == Vector2i.ONE:
 			seen.refilled = chamber.heat == 2
 		var marker := slot_ui.get_node_or_null("LooseSoul") as Sprite2D
@@ -411,7 +492,10 @@ func check_game_panel() -> void:
 		if manager.current_phase != GameEnums.GamePhase.BATTLE:
 			break
 		await process_frame
-	check(seen.banked and seen.paid, "Oil banks its multiplier on the empty chamber and clears it on the next score")
+	check(accents.has(&"heat_ignite") and accents.has(&"heat_release"), "Heat starts and spends in response to gameplay")
+	check(accents.count(&"heat_bonus") == 1, "Banked heat accents the next positive score exactly once")
+	audio.cue_played.disconnect(listen)
+	check(seen.banked and seen.paid, "Oil banks its multiplier without a visible seal and clears it on the next score")
 	check(seen.refilled and manager.current_phase == GameEnums.GamePhase.RESOLUTION and chamber.heat == 0 and chamber.multiplier == 1, "Round end clears the refilled chamber and any pending multiplier")
 	main.queue_free()
 	await settle()

@@ -108,9 +108,9 @@ static func _requirement(gate: NewEffectCondition, ctx: EffectContext) -> String
 				missing.append(_requirement(part, ctx))
 		return " ".join(missing)
 	if gate is ConditionSimultaneousActivation:
-		return "Exige ativação simultânea."
+		return "Exige que as runas ativem juntas."
 	if gate is ConditionNotFirstActivation:
-		return "A partir da %dª ativação desta runa." % (gate.min_previous_activations + 1)
+		return "A partir da %dª carga desta runa." % (gate.min_previous_activations + 1)
 	if gate is ConditionInFormation:
 		return "Precisa de Formação Rochosa."
 	if gate is ConditionFormationBorder:
@@ -159,7 +159,7 @@ static func _caption(action: EffectAction, glyphs: PackedStringArray, on_board: 
 	if "−" in glyphs:
 		return "consome" if action and action.get_keywords().has(Keywords.ABSORB) else "limpa"
 	if "+" in glyphs:
-		return "fica resíduo" if "mana_residue" in glyphs else "fica anomalia"
+		return "fica Mana" if "mana_residue" in glyphs else "fica Anomalia"
 	if glyphs.size() != 1:
 		return "efeito"
 	match glyphs[0]:

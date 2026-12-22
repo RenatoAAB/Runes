@@ -4,7 +4,9 @@ extends Node
 const OUTLINE_SHADER := preload("res://resources/shaders/outline_hover.gdshader")
 const PADDING := 2
 const ELEMENT_LABELS := {"fire":"Fogo", "water":"Água", "earth":"Pedra", "air":"Ar", "soul":"Espírito"}
-var tooltip_text: String
+var _page: Dictionary
+var tooltip_text: String:
+	get: return "\n".join([_page.title, _page.meta, _page.details])
 var panel_id: String
 var button: Button
 var sprite: Sprite2D
@@ -15,12 +17,8 @@ var tooltip: TooltipManager
 
 func setup(target_sprite: Sprite2D, target_button: Button, id: String = "fire") -> void:
 	panel_id = id
-	if id == "neutral":
-		tooltip_text = "[b]Pedestal Neutro[/b]\n1 mana · Renove as 3 ofertas de runas.\nAs chances atuais são mantidas."
-	else:
-		assert(ELEMENT_LABELS.has(id), "Unknown elemental panel")
-		var label: String = ELEMENT_LABELS[id]
-		tooltip_text = "[b]Pedestal de %s[/b]\n1 mana · Renove as 3 ofertas.\nTransfira até 20 pontos percentuais\ndos outros elementos para %s.\nConcentrar as chances reduz a chance\nde ofertas de alta raridade.\nA 100%%, só as ofertas mudam." % [label,label]
+	assert(id == "neutral" or ELEMENT_LABELS.has(id), "Unknown elemental panel")
+	_page = NotebookContent.pedestal(ELEMENT_LABELS.get(id, ""))
 	sprite = target_sprite
 	button = target_button
 	source_image = sprite.texture.get_image()
@@ -60,9 +58,9 @@ func _set_hover(value: bool) -> void:
 	shader_material.set_shader_parameter("show_outline",hovered)
 	if tooltip:
 		if hovered:
-			tooltip.set_rune_tooltip(tooltip_text,true)
-		elif tooltip._rune_text == tooltip_text:
-			tooltip.clear_rune_tooltip()
+			tooltip.show_shop_action(self, _page)
+		else:
+			tooltip.clear_shop_action(self)
 
 func _visibility_changed() -> void:
 	if not button.is_visible_in_tree():

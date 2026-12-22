@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/main.tscn" id="1_board"]
+[ext_resource type="Script" path="res://scripts/practice/practice_game.gd" id="2_practice"]
+
+[node name="PracticeBoard" instance=ExtResource("1_board")]
+
+[node name="GameManager" parent="Managers" index="0" node_paths=PackedStringArray("inventory_manager")]
+script = ExtResource("2_practice")
+inventory_manager = NodePath("../InventoryManager")

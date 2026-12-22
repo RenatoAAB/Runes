@@ -1,7 +1,7 @@
 extends "res://scripts/ui/sell_area.gd"
 ## The fountain mask owns hover/drop; original SellArea owns all transactions.
 const WATER_MASK := preload("res://sprites/scenes/shop/water.png")
-const DEFAULT_HINT := "[b]Reciclagem[/b]\nArraste runas ou itens para a água\npara reciclá-los em mana."
+signal elements_requested
 var _mask: Image
 var _tooltip: TooltipManager
 var _hovered := false
@@ -27,18 +27,34 @@ func _has_point(point: Vector2) -> bool:
 
 func _entered() -> void:
 	_hovered = true
-	_show_hint(DEFAULT_HINT)
+	_restore_elements()
+
+func _clear_sale_hint() -> void:
+	if _tooltip and not _owned_hint.is_empty() and _tooltip._rune_text == _owned_hint:
+		_tooltip.clear_rune_tooltip()
+	_owned_hint = ""
+
+func _clear_elements() -> void:
+	if _tooltip and _tooltip._slot_card.get("title", "") == "Elementos":
+		_tooltip.clear_slot_tooltip()
+
+func _restore_elements() -> void:
+	if not _hovered or not is_visible_in_tree() or get_viewport().gui_is_dragging():
+		return
+	_clear_sale_hint()
+	elements_requested.emit()
 
 func _left() -> void:
 	_hovered = false
-	if _tooltip and _tooltip._rune_text == _owned_hint: _tooltip.clear_rune_tooltip()
-	_owned_hint = ""
+	_clear_sale_hint()
+	_clear_elements()
 
 func _visibility_changed() -> void:
 	if not is_visible_in_tree(): _left()
 
 func _show_hint(text: String) -> void:
 	if not _hovered or not _tooltip or not is_visible_in_tree(): return
+	_clear_elements()
 	_owned_hint = text
 	_tooltip.set_rune_tooltip(text)
 
@@ -55,4 +71,6 @@ func _drop_data(at_position: Vector2, data: Variant) -> void:
 
 func _update_display_default() -> void:
 	super._update_display_default()
-	_show_hint(DEFAULT_HINT)
+	# Reset runs on exit, cancellation and a completed sale.
+	if _hovered:
+		_restore_elements.call_deferred()

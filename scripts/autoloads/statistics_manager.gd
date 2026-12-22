@@ -65,6 +65,39 @@ func _reset_run_stats() -> void:
 # =============================================================================
 
 var history: Dictionary = {}
+## Practice uses the normal economy and round observers with disposable records.
+## Keep the player's dictionaries intact, including the previous notebook page.
+var _before_practice: Dictionary = {}
+
+func begin_practice() -> void:
+	if not _before_practice.is_empty():
+		return
+	_before_practice = {
+		"run": run, "battle": battle, "history": history, "summary": _round_summary,
+		"scores": _previous_round_score_by_rune, "activations": _previous_round_activations_by_rune,
+	}
+	reset_practice(0)
+
+func reset_practice(mana: int) -> void:
+	assert(not _before_practice.is_empty())
+	_reset_run_stats()
+	_reset_battle_stats()
+	_init_history_stats()
+	_round_summary = {}
+	_previous_round_score_by_rune = {}
+	_previous_round_activations_by_rune = {}
+	run["money"] = mana
+
+func end_practice() -> void:
+	if _before_practice.is_empty():
+		return
+	run = _before_practice.run
+	battle = _before_practice.battle
+	history = _before_practice.history
+	_round_summary = _before_practice.summary
+	_previous_round_score_by_rune = _before_practice.scores
+	_previous_round_activations_by_rune = _before_practice.activations
+	_before_practice.clear()
 
 func _init_history_stats() -> void:
 	history = {
@@ -355,6 +388,8 @@ func get_money() -> int:
 # =============================================================================
 
 func save_history() -> void:
+	if not _before_practice.is_empty():
+		return
 	history["last_played"] = Time.get_datetime_string_from_system()
 	
 	var file = FileAccess.open(SAVE_PATH, FileAccess.WRITE)

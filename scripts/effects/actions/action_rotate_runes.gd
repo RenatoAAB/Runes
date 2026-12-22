@@ -48,6 +48,9 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			for rid in residues[i]:
 				slot.slot.apply_residue(rid)
 		ctx.battle.grid.slot_changed.emit(slot.grid_position)
+		if runes[i] or not residues[i].is_empty():
+			var origin := posmod(i + (-1 if clockwise else 1), targets.size())
+			ctx.resolved(&"rune_rotate", slot, targets[origin])
 
 
 func get_description() -> String:

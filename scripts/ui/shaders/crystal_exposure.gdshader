@@ -15,8 +15,11 @@ float falloff(vec2 uv, vec2 source, vec2 radius) {
 
 void fragment() {
 	vec4 scene = texture(captured_screen, SCREEN_UV);
-	float mineral = falloff(SCREEN_UV, crystal_uv, vec2(310.0, 200.0));
-	float facet = falloff(SCREEN_UV, facet_uv, vec2(240.0, 100.0));
+	// All physical samples inside a native pixel share the same light.
+	// Keep the scene sample untouched so text and input stay independent.
+	vec2 light_uv = (floor(SCREEN_UV * viewport_extent) + 0.5) / viewport_extent;
+	float mineral = falloff(light_uv, crystal_uv, vec2(310.0, 200.0));
+	float facet = falloff(light_uv, facet_uv, vec2(240.0, 100.0));
 	float stops = charge * (0.52 + 0.88 * mineral) + facet_flash * (0.29 + 0.84 * facet);
 	vec3 gain = exp2(stops * vec3(0.85, 1.08, 1.16));
 	// Raise material midtones while preserving the black outlines, white

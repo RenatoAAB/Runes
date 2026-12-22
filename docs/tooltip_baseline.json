@@ -1,0 +1,1427 @@
+{
+  "schema": 1,
+  "groups": {
+    "Runas": {
+      "items": 70,
+      "words": 1007,
+      "median": 13.0,
+      "p90": 22,
+      "max": 29,
+      "at_most_10": 17,
+      "short_share": 0.24285714285714285,
+      "bands": [
+        1,
+        16,
+        26,
+        19,
+        8
+      ],
+      "unique": 191,
+      "vocabulary": {
+        "a": 26,
+        "abaixo": 6,
+        "acima": 4,
+        "acumulado": 1,
+        "agora": 1,
+        "aleatório": 1,
+        "alma": 5,
+        "anomalia": 8,
+        "anomalias": 2,
+        "anterior": 4,
+        "ao": 7,
+        "aptas": 1,
+        "após": 1,
+        "ar": 5,
+        "as": 9,
+        "assim": 1,
+        "ativada": 1,
+        "ativam": 1,
+        "ativar": 2,
+        "ativação": 21,
+        "ativações": 3,
+        "ative": 7,
+        "ativou": 1,
+        "até": 2,
+        "borda": 1,
+        "bônus": 2,
+        "cada": 18,
+        "calor": 24,
+        "carga": 8,
+        "cargas": 1,
+        "centro": 1,
+        "coluna": 2,
+        "com": 13,
+        "como": 1,
+        "conseguir": 6,
+        "conserve": 1,
+        "construídos": 1,
+        "consuma": 14,
+        "consumida": 2,
+        "copiar": 1,
+        "criada": 1,
+        "criar": 1,
+        "crie": 1,
+        "cópia": 1,
+        "da": 13,
+        "das": 1,
+        "de": 36,
+        "depois": 1,
+        "deposite": 11,
+        "desta": 4,
+        "destrua": 8,
+        "destruída": 1,
+        "devolva": 1,
+        "direita": 1,
+        "do": 6,
+        "dobre": 1,
+        "dos": 5,
+        "dá": 1,
+        "dê": 14,
+        "e": 11,
+        "efeitos": 1,
+        "ela": 1,
+        "elas": 1,
+        "em": 19,
+        "enquanto": 1,
+        "esgotada": 1,
+        "esquerda": 2,
+        "esses": 3,
+        "esta": 1,
+        "este": 9,
+        "estiver": 2,
+        "fogo": 5,
+        "formação": 11,
+        "fênix": 1,
+        "ganha": 2,
+        "ganhar": 1,
+        "ganhe": 10,
+        "gasta": 2,
+        "gastar": 5,
+        "gasto": 7,
+        "gerar": 1,
+        "gere": 8,
+        "gota": 1,
+        "humano": 1,
+        "imediatamente": 3,
+        "incluindo": 3,
+        "início": 1,
+        "juntas": 6,
+        "lado": 1,
+        "lados": 28,
+        "lama": 1,
+        "leitor": 9,
+        "leitura": 3,
+        "linha": 1,
+        "luz": 2,
+        "machine": 1,
+        "mais": 2,
+        "marca": 1,
+        "mate": 2,
+        "menos": 7,
+        "metade": 1,
+        "multiplique": 5,
+        "mânica": 7,
+        "mânicas": 2,
+        "mânico": 13,
+        "mínimo": 5,
+        "na": 6,
+        "nascimento": 1,
+        "nesses": 2,
+        "nesta": 13,
+        "neste": 3,
+        "no": 11,
+        "nos": 24,
+        "o": 18,
+        "ordem": 1,
+        "os": 3,
+        "ou": 1,
+        "outra": 2,
+        "outras": 3,
+        "outro": 2,
+        "pagar": 2,
+        "painel": 7,
+        "para": 6,
+        "partir": 2,
+        "passo": 1,
+        "pedra": 6,
+        "pelo": 12,
+        "permanente": 5,
+        "permanentes": 15,
+        "petrificado": 2,
+        "petrifique": 7,
+        "pleroma": 1,
+        "pontos": 19,
+        "pontuação": 1,
+        "pontue": 23,
+        "por": 19,
+        "positiva": 1,
+        "preserva": 1,
+        "próxima": 2,
+        "próximo": 3,
+        "quartzo": 1,
+        "que": 1,
+        "raio": 1,
+        "reapareça": 1,
+        "receber": 1,
+        "recue": 9,
+        "recuo": 1,
+        "recupere": 2,
+        "redor": 3,
+        "renascimento": 1,
+        "renasça": 1,
+        "repita": 1,
+        "restante": 2,
+        "restantes": 1,
+        "resíduo": 13,
+        "rochosa": 10,
+        "rodada": 15,
+        "runa": 35,
+        "runas": 15,
+        "sacrifique": 1,
+        "se": 13,
+        "sem": 4,
+        "ser": 1,
+        "seu": 1,
+        "seus": 1,
+        "simultânea": 2,
+        "slot": 28,
+        "slots": 8,
+        "solta": 2,
+        "sorteada": 1,
+        "sorteie": 1,
+        "sua": 7,
+        "também": 1,
+        "the": 1,
+        "todas": 2,
+        "todo": 7,
+        "todos": 1,
+        "um": 11,
+        "uma": 14,
+        "vale": 1,
+        "vazio": 3,
+        "vez": 1,
+        "vida": 1,
+        "vinculada": 2,
+        "viva": 3,
+        "vivo": 3,
+        "vizinhas": 1,
+        "à": 6,
+        "às": 2,
+        "água": 2,
+        "última": 1
+      }
+    },
+    "Relíquias": {
+      "items": 18,
+      "words": 278,
+      "median": 15.0,
+      "p90": 18,
+      "max": 19,
+      "at_most_10": 0,
+      "short_share": 0.0,
+      "bands": [
+        0,
+        0,
+        11,
+        7,
+        0
+      ],
+      "unique": 63,
+      "vocabulary": {
+        "a": 1,
+        "anomalia": 1,
+        "ao": 19,
+        "aplicado": 1,
+        "ar": 1,
+        "ativação": 6,
+        "ativo": 1,
+        "ativou": 1,
+        "bloqueados": 1,
+        "cada": 17,
+        "com": 2,
+        "condição": 1,
+        "confirmado": 1,
+        "criada": 2,
+        "cópia": 1,
+        "da": 19,
+        "de": 9,
+        "destruída": 1,
+        "diferente": 1,
+        "efeito": 1,
+        "em": 1,
+        "espírito": 1,
+        "estado": 1,
+        "execução": 1,
+        "fim": 19,
+        "fogo": 1,
+        "formação": 2,
+        "grupo": 1,
+        "inclusive": 1,
+        "infinito": 1,
+        "leitura": 18,
+        "lendária": 1,
+        "loop": 1,
+        "maior": 1,
+        "mais": 1,
+        "modificador": 1,
+        "multiplica": 1,
+        "multiplique": 17,
+        "mânica": 1,
+        "na": 10,
+        "no": 3,
+        "os": 19,
+        "ou": 1,
+        "painel": 3,
+        "para": 16,
+        "pedra": 1,
+        "pontos": 18,
+        "por": 18,
+        "que": 1,
+        "rara": 1,
+        "restante": 1,
+        "rochosa": 2,
+        "rodada": 11,
+        "runa": 5,
+        "runas": 1,
+        "satisfeita": 1,
+        "se": 1,
+        "sem": 1,
+        "slot": 2,
+        "tipo": 1,
+        "tiver": 1,
+        "água": 1,
+        "épica": 1
+      }
+    },
+    "Modificadores": {
+      "items": 14,
+      "words": 214,
+      "median": 16.0,
+      "p90": 19,
+      "max": 19,
+      "at_most_10": 1,
+      "short_share": 0.07142857142857142,
+      "bands": [
+        0,
+        1,
+        5,
+        8,
+        0
+      ],
+      "unique": 109,
+      "vocabulary": {
+        "a": 6,
+        "ainda": 1,
+        "aleatória": 1,
+        "alma": 1,
+        "alvos": 1,
+        "anomalia": 2,
+        "ao": 1,
+        "aos": 1,
+        "após": 2,
+        "ar": 1,
+        "arredondando": 1,
+        "as": 3,
+        "ativa": 1,
+        "ativada": 1,
+        "ativação": 4,
+        "ativações": 2,
+        "ative": 1,
+        "bônus": 3,
+        "carga": 1,
+        "cargas": 1,
+        "cima": 1,
+        "concedem": 1,
+        "condições": 1,
+        "conectores": 1,
+        "consumo": 1,
+        "continuam": 1,
+        "crie": 1,
+        "custos": 1,
+        "da": 9,
+        "das": 1,
+        "de": 5,
+        "dela": 2,
+        "deste": 10,
+        "dispare": 1,
+        "dispense": 1,
+        "dobre": 2,
+        "dos": 1,
+        "duas": 1,
+        "dê": 1,
+        "e": 3,
+        "efeitos": 2,
+        "ela": 1,
+        "elemento": 1,
+        "em": 2,
+        "este": 1,
+        "estiver": 1,
+        "exigidos": 1,
+        "fim": 1,
+        "fogo": 1,
+        "formação": 1,
+        "ganha": 1,
+        "gasta": 1,
+        "gaste": 1,
+        "guardado": 1,
+        "guarde": 1,
+        "início": 1,
+        "leitor": 1,
+        "leitura": 5,
+        "logo": 1,
+        "maior": 1,
+        "metade": 1,
+        "mânica": 2,
+        "mânico": 1,
+        "nele": 1,
+        "nessa": 1,
+        "nesta": 2,
+        "neste": 3,
+        "no": 1,
+        "nos": 1,
+        "não": 1,
+        "o": 4,
+        "obrigatórios": 1,
+        "ocupado": 1,
+        "os": 6,
+        "ou": 2,
+        "outros": 1,
+        "para": 1,
+        "permanente": 1,
+        "permanentemente": 1,
+        "pertencer": 1,
+        "pontos": 7,
+        "por": 1,
+        "quando": 2,
+        "que": 2,
+        "recolher": 1,
+        "recuo": 1,
+        "reponha": 1,
+        "restantes": 1,
+        "resíduo": 1,
+        "rochosa": 1,
+        "rodada": 2,
+        "runa": 14,
+        "runas": 1,
+        "se": 3,
+        "simultânea": 1,
+        "slot": 14,
+        "some": 1,
+        "sua": 1,
+        "só": 1,
+        "tenha": 1,
+        "tiver": 1,
+        "todas": 1,
+        "triplique": 3,
+        "um": 1,
+        "uma": 7,
+        "vazio": 1,
+        "vezes": 1,
+        "à": 2,
+        "última": 1
+      }
+    },
+    "Peças": {
+      "items": 4,
+      "words": 16,
+      "median": 4.0,
+      "p90": 4,
+      "max": 4,
+      "at_most_10": 4,
+      "short_share": 1.0,
+      "bands": [
+        4,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unique": 5,
+      "vocabulary": {
+        "abra": 4,
+        "no": 4,
+        "painel": 4,
+        "slot": 1,
+        "slots": 3
+      }
+    }
+  },
+  "items": {
+    "Base/Runas/ametista": {
+      "name": "Ametista",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Painel/Runas/ametista": {
+      "name": "Ametista",
+      "rule": 15,
+      "sheet": 24
+    },
+    "Base/Runas/chuva": {
+      "name": "Chuva",
+      "rule": 7,
+      "sheet": 11
+    },
+    "Painel/Runas/chuva": {
+      "name": "Chuva",
+      "rule": 7,
+      "sheet": 11
+    },
+    "Base/Runas/derretimento": {
+      "name": "Derretimento",
+      "rule": 13,
+      "sheet": 17
+    },
+    "Painel/Runas/derretimento": {
+      "name": "Derretimento",
+      "rule": 13,
+      "sheet": 23
+    },
+    "Base/Runas/estalactite": {
+      "name": "Estalactite",
+      "rule": 10,
+      "sheet": 14
+    },
+    "Painel/Runas/estalactite": {
+      "name": "Estalactite",
+      "rule": 10,
+      "sheet": 19
+    },
+    "Base/Runas/explosao": {
+      "name": "Explosão",
+      "rule": 7,
+      "sheet": 11
+    },
+    "Painel/Runas/explosao": {
+      "name": "Explosão",
+      "rule": 7,
+      "sheet": 17
+    },
+    "Base/Runas/fluxo": {
+      "name": "Fluxo",
+      "rule": 9,
+      "sheet": 13
+    },
+    "Painel/Runas/fluxo": {
+      "name": "Fluxo",
+      "rule": 9,
+      "sheet": 13
+    },
+    "Base/Runas/gota": {
+      "name": "Gota",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Painel/Runas/gota": {
+      "name": "Gota",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Base/Runas/labareda": {
+      "name": "Labareda",
+      "rule": 19,
+      "sheet": 23
+    },
+    "Painel/Runas/labareda": {
+      "name": "Labareda",
+      "rule": 19,
+      "sheet": 28
+    },
+    "Base/Runas/lago": {
+      "name": "Lago",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Painel/Runas/lago": {
+      "name": "Lago",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Base/Runas/pressao": {
+      "name": "Pressão",
+      "rule": 13,
+      "sheet": 17
+    },
+    "Painel/Runas/pressao": {
+      "name": "Pressão",
+      "rule": 13,
+      "sheet": 17
+    },
+    "Base/Runas/quartzo": {
+      "name": "Quartzo",
+      "rule": 12,
+      "sheet": 16
+    },
+    "Painel/Runas/quartzo": {
+      "name": "Quartzo",
+      "rule": 12,
+      "sheet": 16
+    },
+    "Base/Runas/queimadura": {
+      "name": "Queimadura",
+      "rule": 9,
+      "sheet": 13
+    },
+    "Painel/Runas/queimadura": {
+      "name": "Queimadura",
+      "rule": 9,
+      "sheet": 18
+    },
+    "Base/Runas/redemoinho": {
+      "name": "Redemoinho",
+      "rule": 6,
+      "sheet": 10
+    },
+    "Painel/Runas/redemoinho": {
+      "name": "Redemoinho",
+      "rule": 6,
+      "sheet": 10
+    },
+    "Base/Runas/rocha": {
+      "name": "Rocha",
+      "rule": 10,
+      "sheet": 14
+    },
+    "Painel/Runas/rocha": {
+      "name": "Rocha",
+      "rule": 10,
+      "sheet": 19
+    },
+    "Base/Runas/sopro": {
+      "name": "Sopro",
+      "rule": 16,
+      "sheet": 20
+    },
+    "Painel/Runas/sopro": {
+      "name": "Sopro",
+      "rule": 16,
+      "sheet": 26
+    },
+    "Base/Runas/tempo": {
+      "name": "Tempo",
+      "rule": 9,
+      "sheet": 13
+    },
+    "Painel/Runas/tempo": {
+      "name": "Tempo",
+      "rule": 9,
+      "sheet": 13
+    },
+    "Base/Runas/vento": {
+      "name": "Vento",
+      "rule": 5,
+      "sheet": 9
+    },
+    "Painel/Runas/vento": {
+      "name": "Vento",
+      "rule": 5,
+      "sheet": 15
+    },
+    "Base/Runas/acido": {
+      "name": "Ácido",
+      "rule": 17,
+      "sheet": 22
+    },
+    "Painel/Runas/acido": {
+      "name": "Ácido",
+      "rule": 17,
+      "sheet": 22
+    },
+    "Base/Runas/areia": {
+      "name": "Areia",
+      "rule": 10,
+      "sheet": 15
+    },
+    "Painel/Runas/areia": {
+      "name": "Areia",
+      "rule": 10,
+      "sheet": 20
+    },
+    "Base/Runas/bolha": {
+      "name": "Bolha",
+      "rule": 10,
+      "sheet": 15
+    },
+    "Painel/Runas/bolha": {
+      "name": "Bolha",
+      "rule": 10,
+      "sheet": 15
+    },
+    "Base/Runas/borbulhar": {
+      "name": "Borbulhar",
+      "rule": 18,
+      "sheet": 23
+    },
+    "Painel/Runas/borbulhar": {
+      "name": "Borbulhar",
+      "rule": 18,
+      "sheet": 27
+    },
+    "Base/Runas/brisa": {
+      "name": "Brisa",
+      "rule": 13,
+      "sheet": 17
+    },
+    "Painel/Runas/brisa": {
+      "name": "Brisa",
+      "rule": 13,
+      "sheet": 23
+    },
+    "Base/Runas/cachoeira": {
+      "name": "Cachoeira",
+      "rule": 18,
+      "sheet": 22
+    },
+    "Painel/Runas/cachoeira": {
+      "name": "Cachoeira",
+      "rule": 18,
+      "sheet": 22
+    },
+    "Base/Runas/calor": {
+      "name": "Aquecimento",
+      "rule": 9,
+      "sheet": 13
+    },
+    "Painel/Runas/calor": {
+      "name": "Aquecimento",
+      "rule": 9,
+      "sheet": 17
+    },
+    "Base/Runas/conveccao": {
+      "name": "Convecção",
+      "rule": 11,
+      "sheet": 16
+    },
+    "Painel/Runas/conveccao": {
+      "name": "Convecção",
+      "rule": 11,
+      "sheet": 22
+    },
+    "Base/Runas/esmeralda": {
+      "name": "Esmeralda",
+      "rule": 7,
+      "sheet": 11
+    },
+    "Painel/Runas/esmeralda": {
+      "name": "Esmeralda",
+      "rule": 7,
+      "sheet": 16
+    },
+    "Base/Runas/furacao": {
+      "name": "Furacão",
+      "rule": 16,
+      "sheet": 20
+    },
+    "Painel/Runas/furacao": {
+      "name": "Furacão",
+      "rule": 16,
+      "sheet": 20
+    },
+    "Base/Runas/gelo": {
+      "name": "Gelo",
+      "rule": 11,
+      "sheet": 16
+    },
+    "Painel/Runas/gelo": {
+      "name": "Gelo",
+      "rule": 11,
+      "sheet": 21
+    },
+    "Base/Runas/incendio": {
+      "name": "Incêndio",
+      "rule": 23,
+      "sheet": 27
+    },
+    "Painel/Runas/incendio": {
+      "name": "Incêndio",
+      "rule": 23,
+      "sheet": 32
+    },
+    "Base/Runas/lama": {
+      "name": "Lama",
+      "rule": 11,
+      "sheet": 16
+    },
+    "Painel/Runas/lama": {
+      "name": "Lama",
+      "rule": 11,
+      "sheet": 16
+    },
+    "Base/Runas/lava": {
+      "name": "Lava",
+      "rule": 15,
+      "sheet": 20
+    },
+    "Painel/Runas/lava": {
+      "name": "Lava",
+      "rule": 15,
+      "sheet": 25
+    },
+    "Base/Runas/luz": {
+      "name": "Luz",
+      "rule": 16,
+      "sheet": 20
+    },
+    "Painel/Runas/luz": {
+      "name": "Luz",
+      "rule": 16,
+      "sheet": 25
+    },
+    "Base/Runas/mar": {
+      "name": "Mar",
+      "rule": 19,
+      "sheet": 23
+    },
+    "Painel/Runas/mar": {
+      "name": "Mar",
+      "rule": 19,
+      "sheet": 23
+    },
+    "Base/Runas/mudanca": {
+      "name": "Mudança",
+      "rule": 12,
+      "sheet": 16
+    },
+    "Painel/Runas/mudanca": {
+      "name": "Mudança",
+      "rule": 12,
+      "sheet": 22
+    },
+    "Base/Runas/nuvem": {
+      "name": "Nuvem",
+      "rule": 12,
+      "sheet": 17
+    },
+    "Painel/Runas/nuvem": {
+      "name": "Nuvem",
+      "rule": 12,
+      "sheet": 22
+    },
+    "Base/Runas/obsidiana": {
+      "name": "Obsidiana",
+      "rule": 13,
+      "sheet": 18
+    },
+    "Painel/Runas/obsidiana": {
+      "name": "Obsidiana",
+      "rule": 13,
+      "sheet": 18
+    },
+    "Base/Runas/oleo": {
+      "name": "Óleo",
+      "rule": 14,
+      "sheet": 19
+    },
+    "Painel/Runas/oleo": {
+      "name": "Óleo",
+      "rule": 14,
+      "sheet": 24
+    },
+    "Painel com marcas/Runas/oleo": {
+      "name": "Óleo",
+      "rule": 34,
+      "sheet": 44
+    },
+    "Base/Runas/ordem": {
+      "name": "Ordem",
+      "rule": 20,
+      "sheet": 24
+    },
+    "Painel/Runas/ordem": {
+      "name": "Ordem",
+      "rule": 20,
+      "sheet": 24
+    },
+    "Base/Runas/plasma": {
+      "name": "Plasma",
+      "rule": 16,
+      "sheet": 20
+    },
+    "Painel/Runas/plasma": {
+      "name": "Plasma",
+      "rule": 16,
+      "sheet": 20
+    },
+    "Base/Runas/raio": {
+      "name": "Raio",
+      "rule": 25,
+      "sheet": 30
+    },
+    "Painel/Runas/raio": {
+      "name": "Raio",
+      "rule": 25,
+      "sheet": 36
+    },
+    "Base/Runas/rio": {
+      "name": "Rio",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Painel/Runas/rio": {
+      "name": "Rio",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Base/Runas/rubi": {
+      "name": "Rubi",
+      "rule": 12,
+      "sheet": 16
+    },
+    "Painel/Runas/rubi": {
+      "name": "Rubi",
+      "rule": 12,
+      "sheet": 21
+    },
+    "Base/Runas/sedimentacao": {
+      "name": "Sedimentação",
+      "rule": 10,
+      "sheet": 15
+    },
+    "Painel/Runas/sedimentacao": {
+      "name": "Sedimentação",
+      "rule": 10,
+      "sheet": 20
+    },
+    "Base/Runas/topazio": {
+      "name": "Topázio",
+      "rule": 9,
+      "sheet": 13
+    },
+    "Painel/Runas/topazio": {
+      "name": "Topázio",
+      "rule": 9,
+      "sheet": 20
+    },
+    "Base/Runas/trevas": {
+      "name": "Trevas",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Painel/Runas/trevas": {
+      "name": "Trevas",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Base/Runas/vacuo": {
+      "name": "Nascimento",
+      "rule": 7,
+      "sheet": 11
+    },
+    "Painel/Runas/vacuo": {
+      "name": "Nascimento",
+      "rule": 7,
+      "sheet": 11
+    },
+    "Base/Runas/vendaval": {
+      "name": "Vendaval",
+      "rule": 13,
+      "sheet": 17
+    },
+    "Painel/Runas/vendaval": {
+      "name": "Vendaval",
+      "rule": 13,
+      "sheet": 17
+    },
+    "Base/Runas/caos": {
+      "name": "Caos",
+      "rule": 22,
+      "sheet": 26
+    },
+    "Painel/Runas/caos": {
+      "name": "Caos",
+      "rule": 22,
+      "sheet": 26
+    },
+    "Base/Runas/corrente": {
+      "name": "Corrente",
+      "rule": 15,
+      "sheet": 20
+    },
+    "Painel/Runas/corrente": {
+      "name": "Corrente",
+      "rule": 15,
+      "sheet": 26
+    },
+    "Base/Runas/diamante": {
+      "name": "Diamante",
+      "rule": 13,
+      "sheet": 17
+    },
+    "Painel/Runas/diamante": {
+      "name": "Diamante",
+      "rule": 13,
+      "sheet": 22
+    },
+    "Base/Runas/djinn": {
+      "name": "Djinn",
+      "rule": 24,
+      "sheet": 32
+    },
+    "Painel/Runas/djinn": {
+      "name": "Djinn",
+      "rule": 24,
+      "sheet": 32
+    },
+    "Base/Runas/ebulicao": {
+      "name": "Ebulição",
+      "rule": 16,
+      "sheet": 21
+    },
+    "Painel/Runas/ebulicao": {
+      "name": "Ebulição",
+      "rule": 16,
+      "sheet": 21
+    },
+    "Base/Runas/eletricidade": {
+      "name": "Eletricidade",
+      "rule": 11,
+      "sheet": 16
+    },
+    "Painel/Runas/eletricidade": {
+      "name": "Eletricidade",
+      "rule": 11,
+      "sheet": 20
+    },
+    "Base/Runas/empatia": {
+      "name": "Empatia",
+      "rule": 19,
+      "sheet": 24
+    },
+    "Painel/Runas/empatia": {
+      "name": "Empatia",
+      "rule": 19,
+      "sheet": 24
+    },
+    "Base/Runas/entropia": {
+      "name": "Entropia",
+      "rule": 12,
+      "sheet": 16
+    },
+    "Painel/Runas/entropia": {
+      "name": "Entropia",
+      "rule": 12,
+      "sheet": 16
+    },
+    "Base/Runas/erupcao": {
+      "name": "Erupção",
+      "rule": 12,
+      "sheet": 17
+    },
+    "Painel/Runas/erupcao": {
+      "name": "Erupção",
+      "rule": 12,
+      "sheet": 22
+    },
+    "Base/Runas/fenix": {
+      "name": "Fênix",
+      "rule": 24,
+      "sheet": 31
+    },
+    "Painel/Runas/fenix": {
+      "name": "Fênix",
+      "rule": 24,
+      "sheet": 36
+    },
+    "Base/Runas/geada": {
+      "name": "Geada",
+      "rule": 20,
+      "sheet": 25
+    },
+    "Painel/Runas/geada": {
+      "name": "Geada",
+      "rule": 20,
+      "sheet": 25
+    },
+    "Base/Runas/golem": {
+      "name": "Golem",
+      "rule": 25,
+      "sheet": 32
+    },
+    "Painel/Runas/golem": {
+      "name": "Golem",
+      "rule": 25,
+      "sheet": 37
+    },
+    "Base/Runas/ninfa": {
+      "name": "Ninfa",
+      "rule": 14,
+      "sheet": 21
+    },
+    "Painel/Runas/ninfa": {
+      "name": "Ninfa",
+      "rule": 14,
+      "sheet": 28
+    },
+    "Base/Runas/pleroma": {
+      "name": "Pleroma",
+      "rule": 19,
+      "sheet": 23
+    },
+    "Painel/Runas/pleroma": {
+      "name": "Pleroma",
+      "rule": 19,
+      "sheet": 23
+    },
+    "Base/Runas/poeira": {
+      "name": "Poeira",
+      "rule": 10,
+      "sheet": 15
+    },
+    "Painel/Runas/poeira": {
+      "name": "Poeira",
+      "rule": 10,
+      "sheet": 21
+    },
+    "Base/Runas/praia": {
+      "name": "Praia",
+      "rule": 12,
+      "sheet": 17
+    },
+    "Painel/Runas/praia": {
+      "name": "Praia",
+      "rule": 12,
+      "sheet": 17
+    },
+    "Base/Runas/supernova": {
+      "name": "Supernova",
+      "rule": 26,
+      "sheet": 30
+    },
+    "Painel/Runas/supernova": {
+      "name": "Supernova",
+      "rule": 26,
+      "sheet": 35
+    },
+    "Base/Runas/estagnacao": {
+      "name": "Estagnação",
+      "rule": 29,
+      "sheet": 35
+    },
+    "Painel/Runas/estagnacao": {
+      "name": "Estagnação",
+      "rule": 29,
+      "sheet": 35
+    },
+    "Base/Runas/gravidade": {
+      "name": "Gravidade",
+      "rule": 11,
+      "sheet": 17
+    },
+    "Painel/Runas/gravidade": {
+      "name": "Gravidade",
+      "rule": 11,
+      "sheet": 17
+    },
+    "Base/Runas/instabilidade": {
+      "name": "Transformação",
+      "rule": 17,
+      "sheet": 23
+    },
+    "Painel/Runas/instabilidade": {
+      "name": "Transformação",
+      "rule": 17,
+      "sheet": 23
+    },
+    "Base/Runas/vida": {
+      "name": "Vida",
+      "rule": 16,
+      "sheet": 25
+    },
+    "Painel/Runas/vida": {
+      "name": "Vida",
+      "rule": 16,
+      "sheet": 29
+    },
+    "Base/Runas/humano": {
+      "name": "Humano",
+      "rule": 14,
+      "sheet": 24
+    },
+    "Painel/Runas/humano": {
+      "name": "Humano",
+      "rule": 14,
+      "sheet": 24
+    },
+    "Base/Runas/the_machine": {
+      "name": "The Machine",
+      "rule": 13,
+      "sheet": 20
+    },
+    "Painel/Runas/the_machine": {
+      "name": "The Machine",
+      "rule": 13,
+      "sheet": 20
+    },
+    "Base/Relíquias/relic_alchemist": {
+      "name": "O Alquimista",
+      "rule": 16,
+      "sheet": 20
+    },
+    "Base/Relíquias/relic_anomalous": {
+      "name": "O Anômalo",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Base/Relíquias/relic_boulder": {
+      "name": "O Rochedo",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Base/Relíquias/relic_bulwark": {
+      "name": "O Baluarte",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Base/Relíquias/relic_child": {
+      "name": "A Criança",
+      "rule": 14,
+      "sheet": 18
+    },
+    "Base/Relíquias/relic_clown": {
+      "name": "O Palhaço",
+      "rule": 18,
+      "sheet": 22
+    },
+    "Base/Relíquias/relic_collector": {
+      "name": "O Colecionador",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Base/Relíquias/relic_conductor": {
+      "name": "O Condutor",
+      "rule": 19,
+      "sheet": 23
+    },
+    "Base/Relíquias/relic_creator": {
+      "name": "O Criador",
+      "rule": 14,
+      "sheet": 18
+    },
+    "Base/Relíquias/relic_destroyer": {
+      "name": "O Destruidor",
+      "rule": 14,
+      "sheet": 18
+    },
+    "Base/Relíquias/relic_engineer": {
+      "name": "O Engenheiro",
+      "rule": 17,
+      "sheet": 21
+    },
+    "Base/Relíquias/relic_ether": {
+      "name": "O Éter",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Base/Relíquias/relic_inferno": {
+      "name": "O Inferno",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Base/Relíquias/relic_ocean": {
+      "name": "O Oceano",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Base/Relíquias/relic_return": {
+      "name": "O Retorno",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Base/Relíquias/relic_sky": {
+      "name": "O Céu",
+      "rule": 15,
+      "sheet": 19
+    },
+    "Base/Relíquias/relic_squire": {
+      "name": "O Escudeiro",
+      "rule": 11,
+      "sheet": 15
+    },
+    "Base/Relíquias/relic_void": {
+      "name": "O Nada",
+      "rule": 16,
+      "sheet": 20
+    },
+    "Base/Modificadores/slot_accumulator": {
+      "name": "Accumulator",
+      "rule": 19,
+      "sheet": 22
+    },
+    "Overclock/Modificadores/anomalous_slot_accumulator": {
+      "name": "Anômalo Accumulator",
+      "rule": 35,
+      "sheet": 39
+    },
+    "Base/Modificadores/slot_catalyzer": {
+      "name": "Catalyzer",
+      "rule": 19,
+      "sheet": 22
+    },
+    "Overclock/Modificadores/anomalous_slot_catalyzer": {
+      "name": "Anômalo Catalyzer",
+      "rule": 35,
+      "sheet": 39
+    },
+    "Base/Modificadores/slot_charger": {
+      "name": "Charger",
+      "rule": 10,
+      "sheet": 13
+    },
+    "Overclock/Modificadores/anomalous_slot_charger": {
+      "name": "Anômalo Charger",
+      "rule": 26,
+      "sheet": 30
+    },
+    "Base/Modificadores/slot_condenser": {
+      "name": "Condenser",
+      "rule": 16,
+      "sheet": 19
+    },
+    "Overclock/Modificadores/anomalous_slot_condenser": {
+      "name": "Anômalo Condenser",
+      "rule": 32,
+      "sheet": 36
+    },
+    "Base/Modificadores/slot_conector": {
+      "name": "Conector",
+      "rule": 13,
+      "sheet": 16
+    },
+    "Overclock/Modificadores/anomalous_slot_conector": {
+      "name": "Anômalo Conector",
+      "rule": 29,
+      "sheet": 33
+    },
+    "Base/Modificadores/slot_dispenser": {
+      "name": "Dispenser",
+      "rule": 14,
+      "sheet": 17
+    },
+    "Overclock/Modificadores/anomalous_slot_dispenser": {
+      "name": "Anômalo Dispenser",
+      "rule": 30,
+      "sheet": 34
+    },
+    "Base/Modificadores/slot_enhancer": {
+      "name": "Enhancer",
+      "rule": 18,
+      "sheet": 21
+    },
+    "Overclock/Modificadores/anomalous_slot_enhancer": {
+      "name": "Anômalo Enhancer",
+      "rule": 34,
+      "sheet": 38
+    },
+    "Base/Modificadores/slot_igniter": {
+      "name": "Igniter",
+      "rule": 13,
+      "sheet": 16
+    },
+    "Overclock/Modificadores/anomalous_slot_igniter": {
+      "name": "Anômalo Igniter",
+      "rule": 29,
+      "sheet": 33
+    },
+    "Base/Modificadores/slot_pressurizer": {
+      "name": "Pressurizer",
+      "rule": 16,
+      "sheet": 19
+    },
+    "Overclock/Modificadores/anomalous_slot_pressurizer": {
+      "name": "Anômalo Pressurizer",
+      "rule": 32,
+      "sheet": 36
+    },
+    "Base/Modificadores/slot_purifier": {
+      "name": "Purifier",
+      "rule": 17,
+      "sheet": 20
+    },
+    "Overclock/Modificadores/anomalous_slot_purifier": {
+      "name": "Anômalo Purifier",
+      "rule": 33,
+      "sheet": 37
+    },
+    "Base/Modificadores/slot_refractor": {
+      "name": "Refractor",
+      "rule": 15,
+      "sheet": 18
+    },
+    "Overclock/Modificadores/anomalous_slot_refractor": {
+      "name": "Anômalo Refractor",
+      "rule": 31,
+      "sheet": 35
+    },
+    "Base/Modificadores/slot_resonator": {
+      "name": "Resonator",
+      "rule": 11,
+      "sheet": 14
+    },
+    "Overclock/Modificadores/anomalous_slot_resonator": {
+      "name": "Anômalo Resonator",
+      "rule": 27,
+      "sheet": 31
+    },
+    "Base/Modificadores/slot_stabilizer": {
+      "name": "Stabilizer",
+      "rule": 16,
+      "sheet": 19
+    },
+    "Overclock/Modificadores/anomalous_slot_stabilizer": {
+      "name": "Anômalo Stabilizer",
+      "rule": 32,
+      "sheet": 36
+    },
+    "Base/Modificadores/slot_transmuter": {
+      "name": "Transmuter",
+      "rule": 17,
+      "sheet": 20
+    },
+    "Overclock/Modificadores/anomalous_slot_transmuter": {
+      "name": "Anômalo Transmuter",
+      "rule": 33,
+      "sheet": 37
+    },
+    "Base/Peças/piece_domino_gold": {
+      "name": "Dominó",
+      "rule": 4,
+      "sheet": 9
+    },
+    "Overclock/Peças/piece_domino_gold": {
+      "name": "Dominó",
+      "rule": 8,
+      "sheet": 14
+    },
+    "Base/Peças/piece_l_shape": {
+      "name": "Peça em L",
+      "rule": 4,
+      "sheet": 11
+    },
+    "Overclock/Peças/piece_l_shape": {
+      "name": "Peça em L",
+      "rule": 8,
+      "sheet": 16
+    },
+    "Base/Peças/piece_single": {
+      "name": "Slot Único",
+      "rule": 4,
+      "sheet": 10
+    },
+    "Overclock/Peças/piece_single": {
+      "name": "Slot Único",
+      "rule": 8,
+      "sheet": 15
+    },
+    "Base/Peças/piece_tetromino_t": {
+      "name": "Peça em T",
+      "rule": 4,
+      "sheet": 11
+    },
+    "Overclock/Peças/piece_tetromino_t": {
+      "name": "Peça em T",
+      "rule": 8,
+      "sheet": 16
+    }
+  },
+  "date": "2026-12-12"
+}

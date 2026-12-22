@@ -160,6 +160,7 @@ func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 			alive = true
 			context.grid.slot_changed.emit(my_slot.grid_position)
 			soul_absorbed.emit(my_slot)
+			context.effect_resolved.emit(&"soul_bind", my_slot, my_slot)
 		if context and context.round_ledger:
 			context.round_ledger.begin_activation(self, my_slot, context.get_simultaneous_batch_id())
 		# Free activation: don't consume a charge
@@ -168,14 +169,12 @@ func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 		elif not data.free_reads:
 			current_activations += 1
 		
-		# Track simultaneous batch
-		if context.is_simultaneous_active():
-			last_simultaneous_batch_id = context.get_simultaneous_batch_id()
-
 		# Single source of truth for "this rune is activating now" — every activation
 		# path (reader, triggered, simultaneous, connector) funnels through here.
 		var activation_batch_id := context.get_simultaneous_batch_id() if context else -1
 		if context:
+			last_simultaneous_batch_id = activation_batch_id
+			context.track_simultaneous_activation(self)
 			context.rune_activation_started.emit(my_slot, self, activation_batch_id)
 
 		# Track total activations for Memory rune and Rhythm conditions

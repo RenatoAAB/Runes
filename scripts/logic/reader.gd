@@ -16,6 +16,9 @@ signal step_completed(coord: Vector2i)
 signal step_departing(destination: Vector2i, seconds: float)
 signal sequence_stopped
 signal sequence_started(context: BattleContext)
+## A visible board can register a one-shot entrance on sequence_started.
+## It targets the first actual contact, even after empty or void cells.
+var release_light: Callable
 ## The visible panel may return a cancellable Tween for its crystal discharge.
 var present_crystal: Callable
 var _draining_silent_tail := false
@@ -59,6 +62,28 @@ var _activation_count: int = 0
 var _pace_origin: int = 0
 ## Invalidates async continuations after cancellation or a new sequence.
 var _sequence_generation: int = 0
+var _reading_wait := ReadingWait.new()
+
+## A caller may release the Reader as soon as a reading completes. Relay the
+## wait from a separate object so that the Reader is free during that callback.
+class ReadingWait:
+	signal finished
+	var source: Signal
+
+	func until(next: Signal) -> Signal:
+		source = next
+		source.connect(wake, CONNECT_ONE_SHOT)
+		return finished
+
+	func wake() -> void:
+		source = Signal()
+		var active: ReadingWait = self
+		active.finished.emit()
+
+	func cancel() -> void:
+		if not source.is_null() and source.is_connected(wake):
+			source.disconnect(wake)
+			wake()
 
 ## Owning panel instance (optional, for relic processing)
 var panel_instance: PanelInstance = null
@@ -183,6 +208,14 @@ func _process_next_step() -> void:
 	
 	var first_visit := current_index == 0 and _activation_count == 0
 	var has_contact := has_light_contact(slot)
+	if has_contact and release_light.is_valid():
+		var release := release_light
+		release_light = Callable()
+		_crystal_tween = release.call(coord)
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+			return
+		if _wait_for_crystal(_resume_first_contact.bind(generation, sequence_context, sequence_ledger)):
+			return
 	current_step_seconds = _get_dynamic_step_delay()
 	step_started.emit(coord)
 	
@@ -207,39 +240,48 @@ func _process_next_step() -> void:
 		# Emit event for empty slot
 		_emit_empty_slot_event(coord, score_before)
 	
+	# Keep the light orbiting this socket until its transformation settles.
+	# The departure signal below still gets the normal travel duration.
+	for reveal in sequence_context.contact_reveals:
+		while reveal.is_running():
+			await _next_reading_frame()
+			if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+				return
+	sequence_context.contact_reveals.clear()
+
 	if loop_resolved:
 		# Wait for the closing frame before starting the quiet beat. The next
 		# visit resumes immediately after this beat with the panel's own pace.
 		while sequence_context.has_visible_loop_presentation():
-			await get_tree().process_frame
+			await _next_reading_frame()
 			if not _is_current_sequence(generation, sequence_context, sequence_ledger):
 				return
 	elif present_crystal.is_valid() and event_bus and event_bus.is_battle_active and not _has_pending_contact(current_index + 1):
-		# Give the final contact one render frame. Still visit every trailing
-		# socket for its signals and rules, without a timer or a new light target.
+		# Keep the last activation on its socket for its whole musical beat.
+		# Silent tail visits still run their gameplay hooks without extra beats.
 		_draining_silent_tail = true
 		if has_contact:
-			await get_tree().process_frame
+			await _reading_wait.until(get_tree().create_timer(current_step_seconds, false).timeout)
 	else:
 		_draining_silent_tail = false
 		var delay := current_step_seconds
 		var destination := _next_light_contact(current_index + 1)
 		if has_contact:
 			step_departing.emit(destination if destination.x >= 0 else coord, delay)
-		elif first_visit and destination.x >= 0:
+		elif first_visit and destination.x >= 0 and not release_light.is_valid():
 			delay = minf(delay, 0.30)
 			step_departing.emit(destination, delay)
 		else:
 			# Keep the real per-slot hooks/signals, including newly created
 			# contents, while the light travels directly between contacts.
 			delay = 0.0
-		await get_tree().create_timer(delay).timeout
+		await _reading_wait.until(get_tree().create_timer(delay, false).timeout)
 	if not _is_current_sequence(generation, sequence_context, sequence_ledger):
 		return
 	# End the old note and clear its focus before the board rests.
 	step_completed.emit(coord)
 	if loop_resolved:
-		await get_tree().create_timer(LOOP_RECOVERY_SECONDS).timeout
+		await _reading_wait.until(get_tree().create_timer(LOOP_RECOVERY_SECONDS, false).timeout)
 		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
 			return
 		_pace_origin = _activation_count
@@ -247,6 +289,14 @@ func _process_next_step() -> void:
 	
 	if is_running: # Check in case stopped mid-sequence
 		_process_next_step()
+
+
+## SceneTree.process_frame also fires during pause. Preserve the normal frame
+## boundary, then wait for game time if the player stopped on that frame.
+func _next_reading_frame() -> void:
+	await _reading_wait.until(get_tree().process_frame)
+	if is_inside_tree() and is_running and get_tree().paused:
+		await _reading_wait.until(get_tree().create_timer(0.0, false).timeout)
 
 
 ## A residue or an anomalous socket can react even without a rune.
@@ -508,34 +558,46 @@ func _finish_sequence() -> void:
 	# Execute slot round-end effects after the last step
 	_execute_round_end_slot_effects()
 
-	# The reading has ended. Let the crystal fly while the final modifiers settle.
-	if present_crystal.is_valid():
-		_crystal_tween = present_crystal.call()
-
 	# Drain only the visible presentations captured for this completed panel.
 	# Bounded lanes need at most two pulses; no presenter means no wait.
 	var presentations: Array[Dictionary] = []
 	if event_bus:
 		presentations = event_bus.capture_modifier_presentations(grid_manager)
-	var presentation_deadline := Time.get_ticks_msec()+2000
+	var reveal_budget := get_tree().create_timer(2.0, false)
 	var waited_for_reveal := false
 	while (event_bus and event_bus.modifier_presentations_pending(presentations)) or (sequence_context and sequence_context.has_visible_loop_presentation()):
 		waited_for_reveal = true
-		await get_tree().process_frame
+		await _next_reading_frame()
 		if not _is_current_sequence(generation, sequence_context, sequence_ledger):return
-		if Time.get_ticks_msec()>presentation_deadline:
+		if reveal_budget.time_left <= 0.0:
 			event_bus.cancel_modifier_presentations(presentations);break
 	if waited_for_reveal:
-		await get_tree().process_frame
+		await _next_reading_frame()
 		if not _is_current_sequence(generation, sequence_context, sequence_ledger):return
 
 	loop_heat_changed.emit([], 0)
+	# Launch the orb and its bass together only after the last visible effects.
+	if present_crystal.is_valid():
+		_crystal_tween = present_crystal.call()
+	if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+		return
 	# Complete the visible crystal before relics or a panel/round transition.
-	if _crystal_tween and _crystal_tween.is_valid():
-		_after_crystal = _resolve_panel.bind(generation, sequence_context, sequence_ledger)
-		set_process(true)
+	if _wait_for_crystal(_resolve_panel.bind(generation, sequence_context, sequence_ledger)):
 		return
 	await _resolve_panel(generation, sequence_context, sequence_ledger)
+
+
+func _resume_first_contact(generation: int, context: BattleContext, ledger: RoundResultLedger) -> void:
+	if _is_current_sequence(generation, context, ledger):
+		_process_next_step()
+
+
+func _wait_for_crystal(resume: Callable) -> bool:
+	if not _crystal_tween or not _crystal_tween.is_valid():
+		return false
+	_after_crystal = resume
+	set_process(true)
+	return true
 
 
 func _process(_delta: float) -> void:
@@ -665,13 +727,13 @@ func _process_relics_sequentially(relics: Array, stats: BattleRoundStatistics) -
 		var units := maxi(0, relic.data.calculator.get_activation_count(stats))
 		if units == 0:
 			# Keep a cancellation boundary even for neutral relics, without a pulse.
-			await get_tree().create_timer(get_relic_pulse_duration(1,0)).timeout
+			await _reading_wait.until(get_tree().create_timer(get_relic_pulse_duration(1,0), false).timeout)
 			if not _is_current_sequence(generation, sequence_context, sequence_ledger):return combined
 		for unit_index in units:
 			var duration := get_relic_pulse_duration(units, unit_index)
 			relic_activation_pulse.emit(i, relic, unit_index, units, duration)
 			if not _is_current_sequence(generation, sequence_context, sequence_ledger):return combined
-			await get_tree().create_timer(duration).timeout
+			await _reading_wait.until(get_tree().create_timer(duration, false).timeout)
 			if not _is_current_sequence(generation, sequence_context, sequence_ledger):
 				return combined
 
@@ -705,11 +767,13 @@ func stop_sequence() -> void:
 	sequence_stopped.emit()
 	loop_heat_changed.emit([], 0)
 	if battle_context:
+		battle_context.finish_contact_reveals()
 		battle_context.cancel_loop_presentations()
 	is_running = false
 	_sequence_generation += 1
 	if battle_context and battle_context.round_ledger:
 		battle_context.round_ledger.active = false
+	_reading_wait.cancel()
 
 
 func _is_current_sequence(generation: int, context: BattleContext, ledger: RoundResultLedger) -> bool:

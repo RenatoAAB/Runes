@@ -19,8 +19,12 @@ func execute(context: EffectContext, _targets: Array[GridSlot]) -> void:
 		return
 	var definition := context.battle.read_sequence[previous]
 	context.previous_read_index = previous - 1
+	var echoed := false
 	for effect in definition.effects:
 		if effect and effect.trigger == GameEnums.EffectTrigger.ON_READ:
+			if not echoed:
+				context.resolved(&"rune_copy")
+				echoed = true
 			effect.execute(context)
 	context.previous_read_index = previous
 

@@ -1,35 +1,55 @@
 shader_type canvas_item;
-render_mode unshaded, blend_add;
 
-uniform float fill_level : hint_range(0.0, 1.0) = 0.0;
-uniform float surface_y = 227.0;
-uniform float surge : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 gold : source_color = vec4(1.0, 0.66, 0.18, 1.0);
-uniform vec4 amber : source_color = vec4(1.0, 0.40, 0.055, 1.0);
+// Lighting is painted into the same pixels as the tube. The upper left
+// faces the panel, the lower right shares the garnet side of its frame.
+uniform float surface_y = 260.0;
+uniform float flame_time = -1.0;
+varying vec4 ink;
 
-// As in the shop furnace, light falls in pixel-aligned bands on the scenery.
-// Each aperture radiates only over its submerged length.
-float aperture(vec2 p, float upper, float lower, float surface) {
-    float height = max(0.0, lower - max(upper, surface));
-    vec2 nearest = vec2(16.0, clamp(p.y, lower - height, lower));
-    vec2 d = (p - nearest) / vec2(36.0, 30.0);
-    return smoothstep(0.0, 8.0, height) * exp(-2.2 * dot(d, d));
+void vertex() {
+	ink = COLOR;
 }
 
+const vec3 LINE = vec3(46.,34.,47.) / 255.;
+const vec3 SIDE = vec3(131.,28.,93.) / 255.;
+const vec3 FACE = vec3(195.,36.,84.) / 255.;
+const vec3 EDGE = vec3(240.,79.,120.) / 255.;
+const vec3 TOP = vec3(252.,167.,144.) / 255.;
+const vec3 MOLTEN = vec3(251.,107.,29.) / 255.;
+const vec3 LIT = vec3(249.,194.,43.) / 255.;
+
 void fragment() {
-    vec2 p = floor(UV * vec2(104.0, 244.0)) + vec2(-34.5, 36.5);
-    float warm = max(max(aperture(p, 74.0, 106.0, surface_y),
-                         aperture(p, 118.0, 150.0, surface_y)),
-                     max(aperture(p, 162.0, 194.0, surface_y),
-                         aperture(p, 206.0, 238.0, surface_y)));
-    // The first submerged pixels sit behind the inventory. Ease the light in
-    // as lava appears over its edge and keep an empty discharge flash isolated.
-    warm *= smoothstep(0.0, 0.06, fill_level);
-    warm = floor(warm * 9.0 + 0.5) / 9.0;
-    vec2 vent = (p - vec2(22.0, 206.0)) / vec2(43.0, 30.0);
-    float flash = floor(exp(-2.0 * dot(vent, vent)) * 9.0 + 0.5) / 9.0;
-    float flicker = 0.97 + 0.03 * sin(TIME * 6.0);
-    vec3 light = gold.rgb * warm * (0.24 + 0.16 * fill_level) * flicker
-        + amber.rgb * flash * surge * 0.62;
-    COLOR = vec4(light, COLOR.a);
+	// The atlas for the ruby digits and the discharge are separate draws.
+	ivec2 size = textureSize(TEXTURE, 0);
+	if (size == ivec2(51,260)) {
+		vec4 pigment = texture(TEXTURE, UV);
+		vec2 p = floor(UV * vec2(size));
+		float row = mod(p.y - 65., 44.);
+		bool hot = p.y >= surface_y;
+		vec3 paint;
+		if (pigment.g > 0.56 && pigment.r > 0.94) {
+			// The hot face stays broad. A single line catches the crystal light.
+			paint = p.x == 12. || p.y == surface_y ? LIT : MOLTEN;
+			if (flame_time >= 0.0 && hot && p.x > 12. && p.y > surface_y) {
+				// Two streams of gold rise through the lava, clipped by its painted alpha.
+				float t = flame_time;
+				float y = p.y + 23.0 * t;
+				float x = p.x - 15.5 + 0.85 * sin(y * 0.29 - t * 2.0);
+				float tongues = sin(x * 1.34 + 0.65 * sin(y * 0.37) + t * 3.0);
+				float roll = sin(y * 0.41 + tongues * 1.5) + 0.6 * sin(0.23 * y - x * 1.25 + 2.0 * t);
+				float fire = roll + 0.62 * tongues - 0.17 * abs(x);
+				float core = smoothstep(-0.45, 0.45, fire);
+				paint = mix(MOLTEN, LIT, core);
+			}
+		} else if (row < 7.) {
+			// The joint shares the panel's colour breaks, no glossy metal rings.
+			paint = row < 1. || row >= 6. || p.x < 9. || p.x > 21. ? LINE :
+				(row == 1. ? EDGE : (row < 4. && p.x < 20. ? FACE : SIDE));
+		} else {
+			paint = p.x <= 10. ? EDGE : (p.x == 11. ? FACE : SIDE);
+			if (p.x >= 20. || row == 7.) { paint = LINE; }
+			if (hot && p.x == 11.) { paint = TOP; }
+		}
+		COLOR = vec4(paint, pigment.a) * ink;
+	}
 }

@@ -10,7 +10,7 @@
 script = ExtResource("1_data")
 id = "trevas"
 rune_name = "Trevas"
-description = "Destrua a runa anterior. Se bem sucedido, gere residuo manico nos adjacentes."
+description = "Destrua a runa anterior. Se bem sucedido, gere Mana nos adjacentes."
 rarity = 1
 elements = Array[int]([4])
 textures = Array[Texture2D]([ExtResource("5_ii3ui")])

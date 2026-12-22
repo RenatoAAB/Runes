@@ -5,6 +5,34 @@ extends Node
 ## to its child players: RunicSymphony, SFXPlayer, AmbientPlayer.
 ## Supports two battle audio modes: SYMPHONY and BATTLE_TRACK.
 
+signal cue_played(id: StringName)
+
+const Foley := preload("res://scripts/audio/runic_foley.gd")
+var _sounds := {}
+var _trade: StringName = &"purchase_success"
+var _sold_at := -1
+var _last_powder := -1000
+var _detail_at := {}
+var _detail_frame := -1
+var _detail_count := 0
+var _drag_kind := ""
+# Each repeated physical gesture keeps its own sequence. Interleaving another
+# action cannot return the next contact to the exact same pitch.
+const VARIATIONS := [1.0, 0.988, 1.007, 0.995, 1.014, 0.985, 1.004, 0.991, 1.011]
+const TOUCHES := [
+	&"mana_gain", &"mana_spent",
+	&"drag_start", &"drop_success", &"drop_fail", &"turn_page", &"rotate",
+	&"objective_ink", &"nib_touch", &"reroll", &"purchase_success", &"socket_ready",
+	&"socket_open", &"modifier_fit", &"water_ring", &"blood_drip", &"lift_gear",
+	&"set_gear", &"socket_crack", &"stone_resist", &"purchase_piece", &"purchase_modifier",
+	&"rune_swap", &"rune_shift", &"petrify_set", &"petrify_break", &"sell_item",
+	&"offer_emerge", &"read_earth", &"read_water", &"read_fire", &"oil_burn",
+]
+var _variation: Dictionary[StringName, int] = {}
+const SOFT_DETAILS := [&"mark_restore", &"charge_shift", &"rune_shift", &"rune_copy",
+		&"rune_rebirth", &"machine_awake", &"condition_miss", &"stone_resist"]
+
+
 enum BattleAudioMode {
 	SYMPHONY,      ## Runic symphony IS the battle music (elemental chords)
 	BATTLE_TRACK   ## Dedicated battle music + simple ticks per rune
@@ -63,8 +91,16 @@ func _ready() -> void:
 	if not reading_pace:
 		reading_pace = load("res://resources/audio/reading_pace_default.tres") as ReadingPaceConfig
 
+	# Keep authored resources untouched and prefer any supplied audio.
+	var pcm := Foley.read_pcm()
+	for id: StringName in Foley.VOICES:
+		var authored := sfx_bank.get_sfx(id) if sfx_bank else null
+		_sounds[id] = authored if authored else Foley.render(id, pcm)
 	_create_child_players()
 	_load_volume_settings()
+	# The entrance has no managers. Bind each playable board when it is ready,
+	# including a fresh board after restarting a practice lesson.
+	get_tree().node_added.connect(_watch_board)
 	# Defer signal connections so all autoloads/managers are ready
 	call_deferred("_connect_signals")
 	# Apply initial volumes
@@ -104,6 +140,7 @@ func _connect_signals() -> void:
 	# EventBus
 	_event_bus = get_node_or_null("/root/EventBus")
 	if _event_bus:
+		_safe_connect(_event_bus, "economy_transaction", _on_economy)
 		_safe_connect(_event_bus, "battle_started", _on_battle_started)
 		_safe_connect(_event_bus, "battle_ended", _on_battle_ended)
 		_safe_connect(_event_bus, "rune_destroyed", _on_rune_destroyed)
@@ -112,8 +149,6 @@ func _connect_signals() -> void:
 		_safe_connect(_event_bus, "infinite_loop_detected", _on_infinite_loop)
 		_safe_connect(_event_bus, "slot_read", _on_slot_read)
 		_safe_connect(_event_bus, "rune_activation_started", _on_rune_activation_started)
-		_safe_connect(_event_bus, "drag_started", _on_drag_started)
-		_safe_connect(_event_bus, "drag_ended", _on_drag_ended)
 
 	# GameManager (may not exist immediately; retry once after a short delay)
 	_game_manager = get_tree().get_first_node_in_group("game_manager")
@@ -154,6 +189,28 @@ func _retry_connect() -> void:
 		if _shop_manager:
 			_safe_connect(_shop_manager, "transaction_completed", _on_transaction_completed)
 			_safe_connect(_shop_manager, "insufficient_funds", _on_insufficient_funds)
+
+
+func _watch_board(node: Node) -> void:
+	if node is MainController:
+		node.initialization_complete.connect(_retry_connect, CONNECT_ONE_SHOT)
+		node.tree_exiting.connect(_release_board, CONNECT_ONE_SHOT)
+
+
+func _release_board() -> void:
+	_variation.clear()
+	_detail_at.clear()
+	_drag_kind = ""
+	_sold_at = -1
+	_trade = &"purchase_success"
+	_last_powder = -1000
+	_bind_reader(null)
+	runic_symphony.stop_current_sound()
+	ambient_player.stop_track()
+	ambient_player.restore_volume()
+	_game_manager = null
+	_panel_manager = null
+	_shop_manager = null
 
 
 func _find_node_by_class(class_name_str: String) -> Node:
@@ -311,8 +368,7 @@ func _on_battle_started(_panel_count: int) -> void:
 	if _panel_manager and _panel_manager.has_method("get_active_panel"):
 		_bind_reader(_panel_manager.get_active_panel())
 
-	if sfx_enabled and sfx_bank and sfx_bank.battle_start:
-		_play_sfx(sfx_bank.battle_start)
+	play_cue(&"battle_start")
 
 	match battle_audio_mode:
 		BattleAudioMode.SYMPHONY:
@@ -338,7 +394,7 @@ func _on_battle_ended(total_score: int, target_score: int, victory: bool) -> voi
 		ambient_player.stop_track()
 
 	# Play victory/defeat sting
-	if sfx_enabled:
+	if sfx_enabled and not (_game_manager and _game_manager.is_in_group("practice_game")):
 		if victory and ambient_config and ambient_config.victory_sting:
 			_play_sfx(ambient_config.victory_sting)
 		elif not victory and ambient_config and ambient_config.defeat_sting:
@@ -350,23 +406,19 @@ func _on_battle_ended(total_score: int, target_score: int, victory: bool) -> voi
 
 
 func _on_rune_destroyed(_slot, _rune) -> void:
-	if sfx_enabled and sfx_bank and sfx_bank.rune_destroy:
-		_play_sfx(sfx_bank.rune_destroy)
+	play_cue(&"rune_destroy")
 
 
 func _on_rune_created(_slot, _rune) -> void:
-	if sfx_enabled and sfx_bank and sfx_bank.rune_create:
-		_play_sfx(sfx_bank.rune_create)
+	play_cue(&"rune_create")
 
 
 func _on_relic_activated(_event) -> void:
-	if sfx_enabled and sfx_bank and sfx_bank.relic_activate:
-		_play_sfx(sfx_bank.relic_activate)
+	play_cue(&"relic_activate")
 
 
 func _on_infinite_loop(_event) -> void:
-	if sfx_enabled and sfx_bank and sfx_bank.infinite_loop:
-		_play_sfx(sfx_bank.infinite_loop)
+	play_cue(&"infinite_loop")
 
 
 func _on_slot_read(event) -> void:
@@ -379,20 +431,6 @@ func _on_slot_read(event) -> void:
 			# Pitch proportional to score delta (subtle variation)
 			var pitch := clampf(1.0 + float(score_delta) / 200.0, 0.8, 1.6)
 			_play_sfx(sfx_bank.score_pop, 0.0, pitch)
-
-
-func _on_drag_started() -> void:
-	if sfx_enabled and sfx_bank and sfx_bank.drag_start:
-		_play_sfx(sfx_bank.drag_start)
-
-
-func _on_drag_ended(success: bool) -> void:
-	if not sfx_enabled or not sfx_bank:
-		return
-	if success and sfx_bank.drop_success:
-		_play_sfx(sfx_bank.drop_success)
-	elif not success and sfx_bank.drop_fail:
-		_play_sfx(sfx_bank.drop_fail)
 
 
 # ===========================================================================
@@ -431,21 +469,113 @@ func _on_panel_battle_started(panel_index: int) -> void:
 # Signal handlers — ShopManager
 # ===========================================================================
 
+func _on_economy(event: EconomyEvent) -> void:
+	# One voice per real balance change. Keep the shop material under the powder.
+	if event.amount > 0 and event.balance_after > event.balance_before and event.source != &"starting_bonus":
+		var now := Time.get_ticks_msec()
+		if now - _last_powder >= 100:
+			_last_powder = now
+			play_cue(&"mana_gain")
+	elif event.amount < 0 and event.balance_after < event.balance_before:
+		if event.transaction_type == EconomyEvent.TransactionType.COST and event.source == &"mana_anomaly":
+			play_cue(&"anomaly_take")
+		else:
+			play_cue(&"mana_spent")
+
+	if event.transaction_type == EconomyEvent.TransactionType.SHOP_SELL:
+		# Sales at the fountain bypass ShopManager.transaction_completed.
+		_sold_at = Engine.get_process_frames()
+		play_cue(&"sell_item")
+	elif event.transaction_type == EconomyEvent.TransactionType.SHOP_PURCHASE:
+		_sold_at = -1
+		var reason := String(event.source)
+		if reason.begins_with("pedestal_") or reason.begins_with("scroll_"):
+			_trade = &"reroll"
+		elif reason == "overclock_machinery":
+			_trade = &"overclock"
+		elif reason.begins_with("shop_piece_"):
+			_trade = &"purchase_piece"
+		elif reason.begins_with("shop_modifier_"):
+			_trade = &"purchase_modifier"
+		elif reason.begins_with("shop_relic_"):
+			_trade = &"purchase_relic"
+		elif reason in ["relic_seal", "relic_unseal"]:
+			_trade = &"seal"
+		else:
+			_trade = &"purchase_success"
+
 func _on_transaction_completed(success: bool, _message: String) -> void:
-	if not sfx_enabled or not sfx_bank:
-		return
-	if success and sfx_bank.purchase_success:
-		_play_sfx(sfx_bank.purchase_success)
+	if success and _sold_at != Engine.get_process_frames():
+		play_cue(_trade)
+	_trade = &"purchase_success"
 
 
 func _on_insufficient_funds(_cost: int, _balance: int) -> void:
-	if sfx_enabled and sfx_bank and sfx_bank.purchase_fail:
-		_play_sfx(sfx_bank.purchase_fail)
+	play_cue(&"purchase_fail")
 
 
 # ===========================================================================
 # Convenience
 # ===========================================================================
+
+func begin_drag(data: Variant) -> void:
+	_drag_kind = str(data.get("item_type", "")) if data is Dictionary else ""
+	_contact(&"drag_start")
+
+func end_drag(accepted: bool) -> void:
+	_contact(&"drop_success" if accepted else &"drop_fail")
+	_drag_kind = ""
+
+func _contact(action: StringName) -> void:
+	if not sfx_enabled:
+		return
+	var lifting := action == &"drag_start"
+	var stream_id := action
+	if _drag_kind in ["piece", "modifier"]:
+		stream_id = &"lift_gear" if lifting else &"set_gear"
+	elif _drag_kind == "relic":
+		stream_id = &"lift_relic" if lifting else &"set_relic"
+	# Installation has a separate mechanical or ethereal response. Keep the
+	# hand contact underneath it, especially when selling into the fountain.
+	var quiet := not lifting and (action != stream_id or _sold_at == Engine.get_process_frames())
+	_play_sfx(_sounds[stream_id], -10.0 if quiet else -2.0, _touch_pitch(stream_id))
+	cue_played.emit(action)
+
+func _touch_pitch(action: StringName) -> float:
+	# No gameplay RNG. Notes, the crystal and ritual downbeat keep their tuning.
+	if action not in TOUCHES:
+		return 1.0
+	var index: int = _variation.get(action, posmod(hash(action), VARIATIONS.size()))
+	_variation[action] = (index + 1) % VARIATIONS.size()
+	return VARIATIONS[index]
+
+func play_cue(id: StringName) -> void:
+	if sfx_enabled and _sounds.has(id):
+		_play_sfx(_sounds[id], -2.5 if id == &"battle_start" else -1.0, _touch_pitch(id))
+		cue_played.emit(id)
+
+## Keep short textures under the main rune note. Limit coincident accents
+## during chains without delaying the reader or emitting a cue while muted.
+func play_detail(id: StringName) -> void:
+	if not sfx_enabled or not _sounds.has(id):
+		return
+	var now := Time.get_ticks_msec()
+	var soft := id in SOFT_DETAILS or id.begins_with("read_") or id.begins_with("residue_") or id.begins_with("heat_")
+	var repeat_ms := 135 if soft or id in [&"nib_touch", &"socket_ready", &"water_ring", &"rare_offer"] else 0
+	if repeat_ms > 0 and now - int(_detail_at.get(id, -1000)) < repeat_ms:
+		return
+	var frame := Engine.get_process_frames()
+	if _detail_frame != frame:
+		_detail_frame = frame
+		_detail_count = 0
+	if soft and _detail_count >= 2:
+		return
+	_detail_at[id] = now
+	if soft:
+		_detail_count += 1
+	_play_sfx(_sounds[id], -13.0 if soft else -7.0, _touch_pitch(id))
+	cue_played.emit(id)
+
 
 func _play_sfx(stream: AudioStream, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if sfx_player:

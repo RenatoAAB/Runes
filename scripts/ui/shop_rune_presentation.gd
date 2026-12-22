@@ -1,4 +1,5 @@
 extends Node2D
+signal renewal_finished
 ## Visual-only offer presentation. Original RuneUI owns input, tooltip and drag.
 @export_group("FlutuaÃ§Ã£o")
 @export_range(0.0,8.0,0.25) var float_amplitude := 2.0
@@ -22,6 +23,15 @@ extends Node2D
 var shop: ShopUI
 var states: Dictionary = {}
 var elapsed := 0.0
+# The fixed RuneUI remains the sole pointer target. Only the surface drawing moves.
+const SUBMERGE := 0.21
+const RISE_AT := 0.29
+const RISE_TIME := 0.33
+const STAGGER := 0.045
+var renewal_time := -1.0
+var _previous: Array[Texture2D] = []
+var _emerged := false
+var _refill_pending := false
 var _particle_texture: ImageTexture
 var _hidden_disabled_material: ShaderMaterial
 
@@ -43,8 +53,13 @@ func _bind_manager() -> void:
 	_sync()
 
 func _visibility_changed() -> void:
-	if not shop.is_visible_in_tree(): _clear_all()
-	else: _sync()
+	if not shop.is_visible_in_tree():
+		finish_renewal()
+		_clear_all()
+	else:
+		_sync()
+		if _refill_pending:
+			renew([])
 
 func _clear(index: int) -> void:
 	if not states.has(index): return
@@ -161,7 +176,11 @@ func _configure(state: Dictionary, rarity: int) -> void:
 
 func _process(delta: float) -> void:
 	_sync()
-	if states.is_empty(): return
+	if states.is_empty():
+		finish_renewal()
+		return
+	if renewal_time >= 0.0:
+		_advance_renewal(delta)
 	elapsed += delta
 	var drag: Variant = get_viewport().gui_get_drag_data() if get_viewport().gui_is_dragging() else null
 	for index in states:
@@ -172,4 +191,89 @@ func _process(delta: float) -> void:
 		# The existing offer (including glow/sparks) travels with its input rune.
 		var moving: bool = state.ui.is_dragging_rune()
 		state.visual.z_index = RenderingServer.CANVAS_ITEM_Z_MAX if moving else 0
-		state.visual.visible = moving or not (drag is Dictionary and drag.get("source_ui") == state.ui)
+		state.visual.visible = renewal_time < 0.0 and (moving or not (drag is Dictionary and drag.get("source_ui") == state.ui))
+
+# A fresh stock is a distinct event, unlike a purchase which only shifts the shelf.
+func snapshot() -> Array[Texture2D]:
+	var textures: Array[Texture2D] = []
+	for slot: SlotUI in shop.purchasable_runes_container.get_children():
+		textures.append(slot.rune_ui.texture if is_instance_valid(slot.rune_ui) and slot.rune_ui.rune_instance else null)
+	return textures
+
+func renew(old_faces: Array) -> void:
+	_refill_pending = not shop.is_visible_in_tree()
+	if _refill_pending:
+		return
+	_sync()
+	_previous.assign(old_faces)
+	renewal_time = 0.0 if not old_faces.is_empty() else SUBMERGE
+	_emerged = false
+	for state in states.values():
+		state.visual.hide()
+	queue_redraw()
+
+func finish_renewal() -> void:
+	if renewal_time < 0.0:
+		return
+	renewal_time = -1.0
+	_previous.clear()
+	for state in states.values():
+		state.visual.show()
+	queue_redraw()
+	renewal_finished.emit()
+
+func _advance_renewal(delta: float) -> void:
+	# Browsing and dragging are never delayed by a presentation. A hover reveals
+	# the actual current stock immediately, including the tooltip under the cursor.
+	var hovered := get_viewport().gui_get_hovered_control()
+	if get_viewport().gui_is_dragging() or (hovered and shop.purchasable_runes_container.is_ancestor_of(hovered)):
+		finish_renewal()
+		return
+	renewal_time += delta
+	if not _emerged and renewal_time >= RISE_AT:
+		_emerged = true
+		get_node("/root/SoundManager").play_detail(&"offer_emerge")
+	if renewal_time >= RISE_AT + RISE_TIME + STAGGER * (states.size()-1):
+		finish_renewal()
+	else:
+		queue_redraw()
+
+func _draw() -> void:
+	if renewal_time < 0.0:
+		return
+	for i: int in states:
+		var state: Dictionary = states[i]
+		var phase := renewal_time - i * STAGGER
+		var arriving := phase >= RISE_AT
+		var texture: Texture2D = state.rune.texture if arriving else (_previous[i] if i < _previous.size() else null)
+		var wet := smoothstep(0.0, RISE_TIME, phase-RISE_AT) if arriving else 1.0-smoothstep(0.0, SUBMERGE, phase)
+		var center := to_local(state.slot.get_global_rect().get_center()).round()
+		var waterline := center + Vector2(0, 15)
+		if texture:
+			var size := texture.get_size()
+			# The top emerges first. Horizontal slices break into ripples as the
+			# lower edge touches the water, without stretching the engraved face.
+			var height := roundi(wet * size.y)
+			var origin := waterline - Vector2(floorf(size.x * 0.5), height)
+			for y in range(0, height, 2):
+				var lip := height-y
+				var drift := 0.0
+				if lip < 7 and wet < 0.97:
+					drift = roundf(sin(phase*28.0 + y*1.6) * (7-lip)*0.45)
+				var region := Rect2(0, y, size.x, mini(2, height-y))
+				var shade := Color("#8ff8e2") if lip < 3 and wet < 0.97 else Color.WHITE
+				draw_texture_rect_region(texture, Rect2(origin + Vector2(drift,y), region.size), region, shade)
+		if phase <= 0 or phase > RISE_AT + RISE_TIME:
+			continue
+		var pulse := sin(PI * phase / (RISE_AT + RISE_TIME))
+		for side in [-1, 1]:
+			for band in 2:
+				var spread := roundf(pulse * (14 + 4 * band))
+				var offset := Vector2(side * spread, band * 3)
+				var tip := waterline + offset
+				var foam := Color("#e3fff0") if band == 0 else Color("#32bbb8")
+				draw_line(tip, tip - Vector2(side * 6, 0), foam)
+				draw_line(tip - Vector2(side * 6, -1), tip - Vector2(side * 10, -1), foam)
+			var bead := Vector2(side * roundf(9 + 10 * pulse), -roundf(pulse * (7 if side < 0 else 10)))
+			draw_rect(Rect2(waterline + bead + Vector2.DOWN, Vector2(2,2)), Color("#32bbb8"))
+			draw_rect(Rect2(waterline + bead, Vector2(2,1)), Color("#e3fff0"))

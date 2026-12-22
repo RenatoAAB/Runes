@@ -27,6 +27,8 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		else:
 			var current = target_rune.stat_modifiers.get("reader_return_bonus", 0)
 			target_rune.stat_modifiers["reader_return_bonus"] = current + final_bonus
+		if final_bonus != 0:
+			ctx.resolved(&"return_bonus", slot)
 
 
 func get_description() -> String:

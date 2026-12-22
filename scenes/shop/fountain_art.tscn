@@ -1,4 +1,4 @@
-[gd_scene load_steps=28 format=3]
+[gd_scene load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/shop_fountain_art.gd" id="1"]
 [ext_resource type="Texture2D" path="res://sprites/scenes/shop/background.png" id="2"]
@@ -17,6 +17,19 @@
 [ext_resource type="Script" path="res://scripts/ui/shop_room_lighting.gd" id="13_light"]
 
 [ext_resource type="Texture2D" path="res://sprites/scenes/shop/floor/floor-overlay.png" id="14_floor"]
+
+[ext_resource type="Texture2D" path="res://sprites/scenes/shop/shop-luck-wall.png" id="15_wall"]
+[ext_resource type="Script" path="res://scripts/ui/shop_mana_surface.gd" id="16_mana"]
+
+[ext_resource type="Texture2D" path="res://sprites/scenes/shop/study-desk.png" id="17_desk"]
+
+[ext_resource type="Texture2D" path="res://sprites/scenes/shop/crystal-lantern.png" id="18_lantern"]
+
+[ext_resource type="Texture2D" path="res://sprites/scenes/shop/forge-tools.png" id="19_forge_tools"]
+
+[ext_resource type="Texture2D" path="res://sprites/scenes/shop/shop-spiral.png" id="20_spiral"]
+
+[ext_resource type="Texture2D" path="res://sprites/scenes/shop/shop-ivy.png" id="21_ivy"]
 
 [sub_resource type="AtlasTexture" id="WaterFrame_0"]
 atlas = ExtResource("3")
@@ -109,6 +122,41 @@ centered = false
 [node name="FloorFinish" type="Sprite2D" parent="Background"]
 texture_filter = 1
 texture = ExtResource("14_floor")
+centered = false
+
+[node name="StudyDesk" type="Sprite2D" parent="Background"]
+texture_filter = 1
+position = Vector2(13, 246)
+texture = ExtResource("17_desk")
+centered = false
+
+[node name="ManaSurface" type="Sprite2D" parent="."]
+texture = ExtResource("15_wall")
+centered = false
+script = ExtResource("16_mana")
+
+[node name="ShopSpiral" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(228, 17)
+texture = ExtResource("20_spiral")
+centered = false
+
+[node name="ShopIvy" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(432, 20)
+texture = ExtResource("21_ivy")
+centered = false
+
+[node name="CrystalLantern" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(606, 181)
+texture = ExtResource("18_lantern")
+centered = false
+
+[node name="ForgeTools" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(173, 37)
+texture = ExtResource("19_forge_tools")
 centered = false
 
 [node name="Furnace" type="Sprite2D" parent="."]

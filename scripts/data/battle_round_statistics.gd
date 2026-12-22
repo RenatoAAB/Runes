@@ -90,7 +90,7 @@ static func build_from(context: BattleContext, grid: GridManager) -> BattleRound
 
 	# Activations by element
 	stats.activations_by_element = _count_activations_by_element(context.activation_history)
-	stats.simultaneous_runes_activated_count = _count_simultaneous_unique_runes(context.activation_history)
+	stats.simultaneous_runes_activated_count = _count_simultaneous_unique_runes(context.activation_history, context.simultaneous_runes_this_round)
 	stats.successful_conditions_count = context.successful_conditions_count
 	stats.mana_anomalies_created_count = context.mana_anomalies_created_count
 
@@ -118,8 +118,9 @@ static func _count_activations_by_element(history: Array[Dictionary]) -> Diction
 	return counts
 
 
-static func _count_simultaneous_unique_runes(history: Array[Dictionary]) -> int:
-	var unique_runes: Dictionary = {}
+static func _count_simultaneous_unique_runes(history: Array[Dictionary], members: Dictionary = {}) -> int:
+	# Connector activations run through RuneInstance but can bypass history.
+	var unique_runes := members.duplicate()
 	for entry in history:
 		var batch_id: int = entry.get("simultaneous_batch_id", -1)
 		if batch_id < 0:

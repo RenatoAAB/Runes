@@ -114,12 +114,13 @@ func get_description() -> String:
 		SlotState.HAS_RESIDUE:
 			parts.append("with residue")
 		SlotState.HAS_MANA_RESIDUE:
-			parts.append("with mana residue")
+			parts.append("com Mana")
 		SlotState.HAS_MANA_ANOMALY:
-			parts.append("with mana anomaly")
+			parts.append("com Anomalia")
 
 	if not required_residue_id.is_empty():
-		parts.append("with %s" % required_residue_id)
+		var info := TooltipTexts.get_residue_info(required_residue_id)
+		parts.append("com %s" % info.get("name", required_residue_id))
 
 	if not required_elements.is_empty():
 		parts.append(ElementIcons.join(required_elements))

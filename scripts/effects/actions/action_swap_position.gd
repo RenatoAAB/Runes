@@ -35,6 +35,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 	var rune = ctx.source_rune
 	ctx.source_slot.remove_rune()
 	target_slot.set_rune(rune)
+	ctx.resolved(&"rune_shift", target_slot)
 	if ctx.battle.grid:
 		ctx.battle.grid.slot_changed.emit(ctx.source_slot.grid_position)
 		ctx.battle.grid.slot_changed.emit(target_slot.grid_position)

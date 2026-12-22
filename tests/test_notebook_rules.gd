@@ -70,7 +70,7 @@ func test_remaining_charges() -> void:
 			var remaining: int = available if free else available - 1
 			var expected := remaining * 10
 			var preview := str(card_view(ice).result)
-			check(preview.contains("10 pontos agora") and (preview.contains("+%d pontos permanentes" % expected) if expected else not preview.contains("permanentes")), "Gelo previews immediate score and the actual permanent gain")
+			check(preview.contains("Pontue 10 agora") and (preview.contains("+%d pontos permanentes" % expected) if expected else not preview.contains("permanentes")), "Gelo previews immediate score and the actual permanent gain")
 			check(ice.rune.current_activations == 0 and ice.rune.next_activation_free == free and not ice.rune.permanent_buffs.has("score_bonus"), "Preview never spends or grants anything")
 			check(activate(ice) == 10 and ice.rune.permanent_buffs.get("score_bonus", 0) == expected, "Gelo counts charges after payment, including a free read")
 			fresh_board()
@@ -156,6 +156,14 @@ func test_catalog() -> void:
 		var pages := TooltipBuilder.build_rune_effect_pages(instance, null, false)
 		var sheet := NotebookContent.rune(instance, pages)
 		check(not sheet.compact.is_empty() and not sheet.details.is_empty() and str(sheet.meta).contains("Grau"), "Both notebook views and grade exist for " + data.id)
+		var copy := plain(sheet.compact + "\n" + sheet.details + "\n" + sheet.meta)
+		check(not copy.contains("ativação") and not copy.contains("ativações") and not copy.contains("Recue o leitor") and not copy.contains("Calor gasto"), "Shared rune vocabulary for " + data.id)
+		if data.id == "gelo":
+			check(copy.contains("Ganhe +10 pontos permanentes por carga restante.") and copy.contains("Pontue 10."), "Ice distinguishes its score from the permanent gain")
+		if data.id == "ninfa":
+			check(not copy.contains("sem Mana") and copy.contains("pontue 1.000"), "Ninfa states the independent living score")
+		if data.id == "humano":
+			check(sheet.affinities.count("[img=") == 5, "Humano retains all five affinities in the compact view")
 		if data.id == "luz":
 			check(sheet.compact.contains("Pontue seus bônus.") and sheet.compact.contains("Enquanto Luz estiver no painel"), "Luz explains who gains points and when")
 		var last := -2
@@ -163,15 +171,19 @@ func test_catalog() -> void:
 			var focus := plain(str(sheet.focus_texts.get(page.index, "")))
 			check(page.index > last and not focus.is_empty(), "Each authored effect keeps its original index and explanation for " + data.id)
 			last = page.index
-			if data.id in ["incendio", "oleo", "labareda", "raio", "supernova"] and page.index == 0:
-				check(focus.contains("todo o Calor") and focus.contains("×1"), "Heat pages retain cost and minimum for " + data.id)
+			if data.id in ["incendio", "oleo", "raio", "supernova"] and page.index == 0:
+				check(focus.contains("todo o Calor") and focus.contains("× Calor consumido") and not focus.contains("mínimo"), "Heat pages name the consumed heat without the redundant minimum for " + data.id)
+			if data.id == "labareda":
+				check(focus.contains("Fogo") and focus.contains("4 lados") and focus.contains("Pontue 100" if page.index == 0 else "Gere 1 de"), "Labareda explains its two neighbour rewards")
+			if data.id == "raio":
+				check(focus.contains("Pontue 50 por runa ativada simultaneamente"), "Raio names simultaneous activations")
 			if data.id in ["lago", "mar"]:
 				check(focus.contains("Pedra") and focus.contains("4 lados"), "The elemental requirement stays explicit for " + data.id)
 	for file in DirAccess.get_files_at("res://resources/relics"):
 		if not file.ends_with(".tres"): continue
 		var data := load("res://resources/relics/" + file) as RelicData
 		var sheet := NotebookContent.relic(data)
-		check(sheet.compact.contains("Ao fim da leitura") and (sheet.details.contains("dão ×") or data.calculator is RelicCalcLargestFormationThreshold), "Relic timing and counted example match " + data.id)
+		check(sheet.meta.contains("Ao fim da leitura") and sheet.compact.contains("Pontos ×") and (sheet.details.contains("dão ×") or data.calculator is RelicCalcLargestFormationThreshold), "Relic timing and counted example match " + data.id)
 	var creator := NotebookContent.relic(load("res://resources/relics/relic_creator.tres"))
 	check(creator.details.contains("Duas runas criadas dão ×1,44"), "Creator illustrates two occurrences with its actual factor squared")
 	for file in DirAccess.get_files_at("res://resources/slot_modifiers"):

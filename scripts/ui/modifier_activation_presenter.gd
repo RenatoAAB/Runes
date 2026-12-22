@@ -72,6 +72,11 @@ func _play(result:Dictionary)->void:
 	visual.bind_overlay(host._modifier_overlay,load(file) if ResourceLoader.exists(file) else null)
 	visual.original_overlay=bound_slot.slot.data.modifier_overlay_texture
 	visual.play()
+	# Match the real mechanical stroke, including a coalesced second cycle.
+	# Rejected events and hidden sockets never reach this presentation.
+	var sounds := get_node_or_null("/root/SoundManager")
+	if sounds:
+		sounds.play_detail(&"set_gear")
 func _on_ended(reason:String)->void:
 	_release_hold()
 	if reason=="completed" and not pending.is_empty():

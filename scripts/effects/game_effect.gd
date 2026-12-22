@@ -41,6 +41,7 @@ func execute(ctx: EffectContext) -> bool:
 func _execute(ctx: EffectContext) -> bool:
 	EffectLogger.log_trigger(ctx, self)
 	if requires_soul and not ctx.source_rune.alive:
+		ctx.resolved(&"soul_missing")
 		ctx.source_rune.last_effect_success = false
 		return false
 
@@ -64,6 +65,7 @@ func _execute(ctx: EffectContext) -> bool:
 		bypassed = true
 
 	if not condition_met:
+		ctx.resolved(&"condition_miss")
 		if ctx.source_rune:
 			ctx.source_rune.last_effect_success = false
 		EffectLogger.log_effect_complete(ctx, self, false)
@@ -73,6 +75,7 @@ func _execute(ctx: EffectContext) -> bool:
 	var targets = selector.select(ctx)
 
 	if targets.is_empty():
+		ctx.resolved(&"target_missing")
 		if ctx.source_rune:
 			ctx.source_rune.last_effect_success = false
 		EffectLogger.log_effect_complete(ctx, self, false)
@@ -86,11 +89,14 @@ func _execute(ctx: EffectContext) -> bool:
 	action.execute(ctx, targets)
 	action.end_modifier_observation(ctx)
 	if bypassed:
+		ctx.resolved(&"condition_bypass")
 		ModifierActivationEvents.emit_result(ctx.battle, ctx.source_slot, "slot_refractor", {"rune":ctx.source_rune})
 	if bypassed and ctx.battle and ctx.battle.round_ledger:
 		ctx.battle.round_ledger.record_modifier(ctx.source_rune, ctx.source_slot, "condition_bypassed", 1)
 
 	var succeeded := not ctx.source_rune or ctx.source_rune.last_effect_success
+	if condition and succeeded and not bypassed:
+		ctx.resolved(&"condition_met")
 	EffectLogger.log_effect_complete(ctx, self, succeeded)
 	return succeeded
 

@@ -10,6 +10,6 @@ script = ExtResource("1")
 id = "slot_condenser"
 slot_name = "Condenser"
 rarity = 0
-description = "Resíduos mânicos lidos/consumidos aqui nunca desaparecem (ele volta imediatamente)."
+description = "Reponha Mana ou Anomalia neste slot após leitura ou consumo."
 texture = ExtResource("art_base")
 modifier_overlay_texture = ExtResource("art_overlay")

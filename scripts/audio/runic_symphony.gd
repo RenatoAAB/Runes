@@ -34,6 +34,10 @@ func _ready() -> void:
 	_playback = _player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 
 
+func _exit_tree() -> void:
+	SFXPlayer.release_voices(_playback, _active_ids)
+
+
 ## Plays the sound(s) for a rune — either a custom sound or an elemental chord.
 ## When layer is true the notes stack over whatever is already sounding instead of
 ## cutting it, so chained/simultaneous activations build a chord.

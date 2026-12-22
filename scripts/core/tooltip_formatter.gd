@@ -19,13 +19,14 @@ extends Object
 
 # ---------------------------------------------------------------------------
 # Termos de domínio: texto simples → BBCode
-# A chave é case-insensitive na busca (ver format()).
+# A inicial maiúscula distingue a marca Mana do saldo de mana.
 # ---------------------------------------------------------------------------
 const TERMS: Dictionary = {
 	"Mana Residue": TooltipTexts.RESIDUE_LABEL,
 	"Mana Anomaly": TooltipTexts.ANOMALY_LABEL,
 	"Anomalia de Mana": TooltipTexts.ANOMALY_LABEL,
 	"anomalia de mana": TooltipTexts.ANOMALY_LABEL,
+	"Anomalias": TooltipTexts.ANOMALIES_LABEL,
 	TooltipTexts.MANA_RESIDUE: TooltipTexts.RESIDUE_LABEL,
 	TooltipTexts.MANA_ANOMALY: TooltipTexts.ANOMALY_LABEL,
 }
@@ -34,13 +35,20 @@ const TERMS: Dictionary = {
 # format() — aplica todas as substituições de termos em uma string de texto.
 # Chame este método no final do pipeline de construção de descrição.
 # ---------------------------------------------------------------------------
+static var _terms_pattern: RegEx
+
 static func format(text: String) -> String:
-	var result := text
-	for term: String in TERMS:
-		# Substituição simples — o termo pode aparecer em qualquer capitalização
-		# mas preservamos a forma canônica definida na chave do dict.
-		result = result.replace(term, TERMS[term])
-	return result
+	# Ignore marcas já formatadas e tags como caminhos de ícones.
+	if _terms_pattern == null:
+		_terms_pattern = RegEx.create_from_string(
+			r"\[mana_(?:anomaly|residue)_fx\].*?\[/mana_(?:anomaly|residue)_fx\]|\[[^\]]+\]|\b(%s)\b" % "|".join(TERMS.keys()))
+	var result := ""
+	var cursor := 0
+	for found: RegExMatch in _terms_pattern.search_all(text):
+		result += text.substr(cursor, found.get_start() - cursor)
+		result += str(TERMS.get(found.get_string(1), found.get_string()))
+		cursor = found.get_end()
+	return result + text.substr(cursor)
 
 # ---------------------------------------------------------------------------
 # Ícones de elemento
@@ -186,7 +194,7 @@ static func residue_line(residue_id: String) -> String:
 		return ""
 	var name_part := residue_name(residue_id)
 	var desc: String = info.get("description", "")
-	var result := bold("Resíduo: %s" % name_part) + "\n"
+	var result := bold("Marca: %s" % name_part) + "\n"
 	if not desc.is_empty():
 		result += colorize(desc, Color.SILVER) + "\n"
 	return result

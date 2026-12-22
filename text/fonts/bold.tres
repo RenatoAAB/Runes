@@ -1,9 +1,14 @@
 [gd_resource type="FontVariation" load_steps=3 format=3]
 
-[ext_resource type="FontFile" path="res://text/fonts/pixel_operator_bold.res" id="1_face"]
+[ext_resource type="FontFile" path="res://text/fonts/RunesEntalhe.res" id="1_face"]
 [ext_resource type="FontVariation" path="res://text/fonts/body.tres" id="2_body"]
 
 [resource]
-resource_name = "Negrito — Pixel Operator Bold"
+resource_name = "Negrito — Runes Entalhe"
 base_font = ExtResource("1_face")
+variation_embolden = 0.55
+variation_transform = Transform2D(0.89, 0, 0, 1, 0, 0)
+spacing_top = -2
+spacing_bottom = -1
+spacing_glyph = -1
 fallbacks = Array[Font]([ExtResource("2_body")])

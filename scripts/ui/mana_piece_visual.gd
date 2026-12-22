@@ -10,6 +10,12 @@ const DRIVE_ACCELERATION := 6.5
 ## Playback scales the shared wall clock only; the seeded physical loop stays intact.
 const PLAYBACK_SPEED := 0.5
 const LOOP_BANK := preload("res://resources/visual/mana_loop_states.res")
+# Residual heat affects the displayed standing wave only. No extra physics
+# steps, force, elemental displacement, or changes to the shared panel clock.
+const HOT_SECONDS := 2.75
+var warmth := Vector3(0.0,0.0,-1.0)
+var _turn_start := 0.0
+var _warm_wave: Dictionary = {}
 var loop_seeded := false
 var loop_seed_usec := 0
 var drive_indices := PackedInt32Array()
@@ -123,6 +129,7 @@ func _seed_mature_loop() -> void:
 	for i in active:
 		heights[i]=basis.h_cos[i]*co+basis.h_sin[i]*si
 		velocities[i]=basis.v_cos[i]*co+basis.v_sin[i]*si
+	_warm_wave=basis
 	loop_seeded=true
 	loop_seed_usec=Time.get_ticks_usec()-started
 
@@ -136,7 +143,20 @@ static func phase_for_ordinal(ordinal: int) -> float:
 		weight *= 0.5
 	return value
 
+func warm_after_spend(coord: Vector2i) -> void:
+	if coord not in cells:
+		return
+	_turn_start = fposmod(_advance_angle(),TAU) if warmth.z>=0.0 else 0.0
+	var origin := Vector2(coord - origin_cell)*40.0 + Vector2(20,20)
+	warmth = Vector3(origin.x,origin.y,0.0)
+
+func _advance_angle() -> float:
+	# Smoothly finish a whole extra cycle, so the cold phase matches exactly.
+	var u := clampf(warmth.z / HOT_SECONDS,0.0,1.0)
+	return lerpf(_turn_start, TAU if _turn_start<PI else TAU*2.0, u*(2.0-u))
+
 func clear_field() -> void:
+	warmth.z = -1.0
 	heights.fill(0.0)
 	velocities.fill(0.0)
 	simulation_time = 0.0
@@ -185,6 +205,11 @@ func advance_frame(delta: float) -> void:
 		panel_clock.frame = frame
 	if _last_frame == frame: return
 	_last_frame = frame
+	if warmth.z >= 0.0:
+		warmth.z += delta
+		if warmth.z >= HOT_SECONDS:
+			warmth.z = -1.0
+			_upload()
 	var due := maxi(0,panel_clock.tick-clock_tick)
 	var steps := mini(6,due)
 	if due>6:
@@ -239,7 +264,19 @@ func step_fixed() -> void:
 	worst_step_usec = maxi(worst_step_usec,last_step_usec)
 
 func _upload() -> void:
-	_image = Image.create_from_data(field_size.x,field_size.y,false,Image.FORMAT_RF,heights.to_byte_array())
+	var surface := heights
+	if warmth.z >= 0.0 and not _warm_wave.is_empty():
+		# Shift only the periodic component. Keep any live impacts or ripples.
+		var theta := TAU * (simulation_time-phase_seconds)/DROP_INTERVAL
+		var shifted := theta + _advance_angle()
+		var dc := cos(shifted)-cos(theta)
+		var ds := sin(shifted)-sin(theta)
+		var hc: PackedFloat32Array = _warm_wave.h_cos
+		var hs: PackedFloat32Array = _warm_wave.h_sin
+		surface = heights.duplicate()
+		for i in active:
+			surface[i] += hc[i]*dc + hs[i]*ds
+	_image = Image.create_from_data(field_size.x,field_size.y,false,Image.FORMAT_RF,surface.to_byte_array())
 	if field_texture == null: field_texture = ImageTexture.create_from_image(_image)
 	else: field_texture.update(_image)
 	upload_count += 1

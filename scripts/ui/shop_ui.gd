@@ -15,8 +15,14 @@ signal upgrade_completed(new_rune: RuneInstance)
 signal view_panel_requested
 signal shop_closed
 
+const ShopPieceKit := preload("res://scripts/ui/shop_piece_kit.gd")
+
 # --- References ---
 var shop_manager: ShopManager
+@onready var _offers: Node = get_node_or_null("RunePresentation")
+var _fresh_runes := false
+var _prior_offers: Array[Texture2D] = []
+var feedback := preload("res://scripts/ui/bench_feedback.gd").new()
 
 # --- UI Node References (from scene via @onready) ---
 @onready var enter_panel_button: Button = $EnterPanel
@@ -26,11 +32,8 @@ var shop_manager: ShopManager
 @onready var purchasable_modifiers_container: Control = get_node_or_null("PurchasableSlotsModifiers")
 @onready var overclock_button: Button = get_node_or_null("ExtraOptionsFurnace")
 @onready var relic_seal_button: Button = get_node_or_null("RelicSealButton")
-@onready var water_bar: ColorRect = get_node_or_null("ElementDistribution/WaterBar")
-@onready var earth_bar: ColorRect = get_node_or_null("ElementDistribution/EarthBar")
-@onready var spirit_bar: ColorRect = get_node_or_null("ElementDistribution/SpiritBar")
-@onready var air_bar: ColorRect = get_node_or_null("ElementDistribution/AirBar")
-@onready var fire_bar: ColorRect = get_node_or_null("ElementDistribution/FireBar")
+@onready var _mana_surface = $FountainArt/ManaSurface
+var _pedestal_pending := false
 @onready var element_distribution_hover_area: Control = get_node_or_null("ElementDistribution/HoverArea")
 @onready var purchasable_relics_container: GridContainer = get_node_or_null("PurchasableRelics")
 @onready var sell_area: SellArea = get_node_or_null("SellArea")
@@ -48,7 +51,6 @@ var shop_manager: ShopManager
 # --- Internal State ---
 var _upgrade_rune_1: RuneInstance = null
 var _upgrade_rune_2: RuneInstance = null
-var _piece_preview_grids: Array[SlotPiecePreviewGrid] = []  # Track for cleanup
 
 
 func _ready() -> void:
@@ -57,6 +59,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_connect_signals()
 	_setup_ui()
+	feedback.attach.call_deferred(self)
 
 
 func _connect_signals() -> void:
@@ -87,7 +90,7 @@ func _connect_signals() -> void:
 	if element_pedestals:
 		element_pedestals.visible = true
 		
-		# Connect pedestal buttons to show color bars and adjust weights
+		# Connect pedestal buttons to adjust weights and stir the fountain
 		var fire_btn = element_pedestals.get_node_or_null("Fire")
 		if fire_btn and not fire_btn.pressed.is_connected(_on_pedestal_pressed.bind(GameEnums.Element.FIRE)):
 			fire_btn.pressed.connect(_on_pedestal_pressed.bind(GameEnums.Element.FIRE))
@@ -117,6 +120,8 @@ func _connect_signals() -> void:
 
 func _connect_shop_manager_signals() -> void:
 	if shop_manager:
+		if not shop_manager.shop_stocked.is_connected(_on_stocked):
+			shop_manager.shop_stocked.connect(_on_stocked)
 		if not shop_manager.shop_updated.is_connected(_on_shop_updated):
 			shop_manager.shop_updated.connect(_on_shop_updated)
 		if not shop_manager.transaction_completed.is_connected(_on_transaction_completed):
@@ -152,12 +157,28 @@ func initialize(manager: ShopManager, player_level: int = 1, refresh_now: bool =
 		_on_shop_updated()
 
 
+func _on_stocked(offers: Array[Dictionary]) -> void:
+	if _offers and offers.any(func(offer: Dictionary): return offer.type == "rune"):
+		_fresh_runes = true
+		_prior_offers.clear()
+		if is_visible_in_tree():
+			_prior_offers = _offers.snapshot()
+		feedback.stock_changed()
+
 func _on_shop_updated() -> void:
 	_refresh_rune_shop()
 	_refresh_slots_shop()  # Combined pieces & modifiers
 	_refresh_relic_shop()
 	_refresh_upgrade_slots()
 	_update_reroll_button()
+	if _fresh_runes:
+		_fresh_runes = false
+		_offers.renew(_prior_offers)
+		_prior_offers.clear()
+	if element_distribution_hover_area and get_viewport().gui_get_hovered_control() == element_distribution_hover_area:
+		_show_element_distribution_tooltip()
+	elif sell_area and get_viewport().gui_get_hovered_control() == sell_area:
+		_show_fountain_elements()
 
 
 # --- Purchasable Runes Section ---
@@ -228,11 +249,6 @@ func _refresh_slots_shop() -> void:
 func _refresh_pieces_shop() -> void:
 	if not purchasable_pieces_container or not shop_manager:
 		return
-	for pg in _piece_preview_grids:
-		if is_instance_valid(pg):
-			pg.get_parent().remove_child(pg)
-			pg.queue_free()
-	_piece_preview_grids.clear()
 	for child in purchasable_pieces_container.get_children():
 		var slot := child as SlotUI
 		if not slot:
@@ -244,26 +260,8 @@ func _refresh_pieces_shop() -> void:
 		var data: SlotPieceData = shop_manager.available_pieces[index]
 		var instance := SlotPieceInstance.new(data)
 		instance.current_rotation = shop_manager.get_piece_display_rotation(index)
-		var shape := instance.get_current_shape()
-		var low := Vector2i(999,999)
-		var high := Vector2i(-999,-999)
-		for cell in shape:
-			low = low.min(cell)
-			high = high.max(cell)
-		var dimensions := high - low + Vector2i.ONE
-		var cell_size := maxi(1, mini(16 / maxi(1,dimensions.x), 16 / maxi(1,dimensions.y)))
-		var preview := SlotPiecePreviewGrid.new()
-		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		slot.add_child(preview)
-		preview.setup_from_instance(instance, cell_size, 0)
-		var shift := ((Vector2(23,19) - preview.custom_minimum_size) * 0.5).floor()
-		for cell: Control in preview.get_children():
-			cell.position += shift
-			var style := cell.get_theme_stylebox("panel") as StyleBoxFlat
-			if style:
-				style.set_corner_radius_all(0)
-		_piece_preview_grids.append(preview)
+		var kit := ShopPieceKit.texture_for(instance.get_current_shape())
+		slot.set_shop_kit_display(kit, &"PieceKit", Vector2(1.5, -1.5))
 		slot.set_shop_mode(true, shop_manager.get_piece_price_display(data))
 		slot.set_shop_item("piece", data, instance)
 		_connect_bench_buy(slot, index, "piece")
@@ -488,6 +486,7 @@ func _perform_upgrade() -> void:
 		_upgrade_rune_2 = null
 		_refresh_upgrade_slots()
 		upgrade_completed.emit(new_rune)
+		feedback.upgrade()
 
 
 # --- Buy Handlers ---
@@ -496,15 +495,20 @@ func _on_buy_rune_pressed(index: int) -> void:
 	if not shop_manager:
 		return
 	
+	if _offers:
+		_offers.finish_renewal()
 	# Check if inventory is full
 	var main_ctrl = get_tree().get_first_node_in_group("main_controller")
 	if main_ctrl and main_ctrl.is_inventory_full():
+		feedback.full_bag()
 		shop_manager.transaction_completed.emit(false, "Inventory full!")
 		return
 	
+	var free := shop_manager.has_free_pick()
 	var rune = shop_manager.buy_rune(index)
 	if rune:
 		rune_purchased.emit(rune)
+		feedback.purchase(rune, purchasable_runes_container.get_child(index), free)
 		_refresh_rune_shop()
 
 
@@ -514,12 +518,18 @@ func _on_buy_piece_pressed(index: int) -> void:
 	
 	var main_ctrl = get_tree().get_first_node_in_group("main_controller")
 	if main_ctrl and main_ctrl.is_inventory_full():
+		feedback.full_bag()
 		shop_manager.transaction_completed.emit(false, "Inventory full!")
 		return
 	
+	var origin: Control
+	for slot in purchasable_pieces_container.get_children():
+		if slot is SlotUI and _bench_offer_index(shop_manager.available_pieces, slot.name == "Extra") == index:
+			origin = slot
 	var piece = shop_manager.buy_piece(index)
 	if piece:
 		piece_purchased.emit(piece)
+		feedback.purchase(piece, origin)
 		_refresh_slots_shop()
 
 
@@ -529,12 +539,18 @@ func _on_buy_modifier_pressed(index: int) -> void:
 	
 	var main_ctrl = get_tree().get_first_node_in_group("main_controller")
 	if main_ctrl and main_ctrl.is_inventory_full():
+		feedback.full_bag()
 		shop_manager.transaction_completed.emit(false, "Inventory full!")
 		return
 	
+	var origin: Control
+	for slot in purchasable_modifiers_container.get_children():
+		if slot is SlotUI and _bench_offer_index(shop_manager.available_modifiers, slot.name == "Extra") == index:
+			origin = slot
 	var modifier = shop_manager.buy_modifier(index)
 	if modifier:
 		modifier_purchased.emit(modifier)
+		feedback.purchase(modifier, origin)
 		_refresh_slots_shop()
 
 
@@ -546,6 +562,7 @@ func _on_buy_relic_pressed(index: int) -> void:
 	var relic = shop_manager.buy_relic(index)
 	if relic:
 		relic_purchased.emit(relic)
+		feedback.purchase(relic, purchasable_relics_container.get_child(index))
 		_refresh_relic_shop()
 
 
@@ -581,7 +598,8 @@ func _update_reroll_button() -> void:
 		if relic_seal_button.has_method("sync_state"):
 			relic_seal_button.sync_state()
 		
-	_update_elemental_bars()
+	if not _pedestal_pending:
+		_mana_surface.sync(shop_manager)
 
 
 func _on_overclock_pressed() -> void:
@@ -593,18 +611,23 @@ func _on_overclock_pressed() -> void:
 func _on_relic_seal_pressed() -> void:
 	if not shop_manager:
 		return
-	shop_manager.toggle_relic_seal()
+	if shop_manager.toggle_relic_seal():
+		feedback.seal(shop_manager.relic_sealed)
 
 
 func _on_pedestal_pressed(element_index: int) -> void:
 	if not shop_manager:
 		return
-	if element_index == -1:
-		# Neutral pedestal: rerolls offers keeping the current distribution intact
-		shop_manager.reroll_with_current_probabilities()
-	else:
-		shop_manager.adjust_elemental_probabilities(element_index as GameEnums.Element)
-	_update_elemental_bars()
+	var old_faces: Array = _offers.snapshot() if _offers else []
+	# shop_updated is synchronous. Keep the previous mixture until payment succeeds.
+	_pedestal_pending = true
+	var changed := shop_manager.reroll_with_current_probabilities() if element_index == -1 else shop_manager.adjust_elemental_probabilities(element_index as GameEnums.Element)
+	_pedestal_pending = false
+	if changed:
+		_mana_surface.sync(shop_manager, element_index)
+		if _offers:
+			_offers.renew(old_faces)
+		feedback.pedestal(element_index)
 
 
 func _connect_element_distribution_hover() -> void:
@@ -613,15 +636,6 @@ func _connect_element_distribution_hover() -> void:
 			element_distribution_hover_area.mouse_entered.connect(_on_element_distribution_mouse_entered)
 		if not element_distribution_hover_area.mouse_exited.is_connected(_on_element_distribution_mouse_exited):
 			element_distribution_hover_area.mouse_exited.connect(_on_element_distribution_mouse_exited)
-		return
-
-	for bar in [water_bar, earth_bar, spirit_bar, air_bar, fire_bar]:
-		if not bar:
-			continue
-		if not bar.mouse_entered.is_connected(_on_element_distribution_mouse_entered):
-			bar.mouse_entered.connect(_on_element_distribution_mouse_entered)
-		if not bar.mouse_exited.is_connected(_on_element_distribution_mouse_exited):
-			bar.mouse_exited.connect(_on_element_distribution_mouse_exited)
 
 
 func _on_element_distribution_mouse_entered() -> void:
@@ -638,40 +652,17 @@ func _show_element_distribution_tooltip() -> void:
 	if not shop_manager:
 		return
 
-	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
-	if not tooltip_manager or not tooltip_manager.has_method("set_slot_tooltip"):
+	var tooltip_manager := get_tree().get_first_node_in_group("tooltip_manager") as TooltipManager
+	if tooltip_manager:
+		tooltip_manager.show_distribution(NotebookContent.rarity_distribution(shop_manager.get_current_rarity_probabilities()))
+
+
+func _show_fountain_elements() -> void:
+	if not shop_manager or get_viewport().gui_is_dragging():
 		return
-
-	var text = TooltipBuilder.build_element_distribution_tooltip(
-		shop_manager.elemental_weights,
-		shop_manager.get_current_rarity_probabilities()
-	)
-	tooltip_manager.set_slot_tooltip(text)
-
-
-func _update_elemental_bars() -> void:
-	if not shop_manager or not shop_manager.elemental_weights:
-		return
-		
-	if water_bar:
-		var prob = shop_manager.elemental_weights.get(GameEnums.Element.WATER, 0.20)
-		water_bar.offset_top = 47.0 - (32.0 * prob)
-		
-	if earth_bar:
-		var prob = shop_manager.elemental_weights.get(GameEnums.Element.EARTH, 0.20)
-		earth_bar.offset_top = 47.0 - (32.0 * prob)
-		
-	if spirit_bar:
-		var prob = shop_manager.elemental_weights.get(GameEnums.Element.SPIRIT, 0.20)
-		spirit_bar.offset_top = 47.0 - (32.0 * prob)
-		
-	if air_bar:
-		var prob = shop_manager.elemental_weights.get(GameEnums.Element.AIR, 0.20)
-		air_bar.offset_top = 47.0 - (32.0 * prob)
-		
-	if fire_bar:
-		var prob = shop_manager.elemental_weights.get(GameEnums.Element.FIRE, 0.20)
-		fire_bar.offset_top = 47.0 - (32.0 * prob)
+	var tooltip_manager := get_tree().get_first_node_in_group("tooltip_manager") as TooltipManager
+	if tooltip_manager:
+		tooltip_manager.show_distribution(NotebookContent.element_distribution(shop_manager.elemental_weights))
 
 
 # --- Sell Area ---
@@ -680,6 +671,8 @@ func _setup_sell_area() -> void:
 	if not sell_area:
 		return
 	
+	if sell_area.has_signal("elements_requested") and not sell_area.is_connected("elements_requested", _show_fountain_elements):
+		sell_area.connect("elements_requested", _show_fountain_elements)
 	# Connect sell area signals for all item types
 	if sell_area.has_signal("rune_sold"):
 		if not sell_area.rune_sold.is_connected(_on_sell_area_rune_sold):
@@ -718,6 +711,7 @@ func _on_sell_area_relic_sold(_relic: RelicInstance, price: int) -> void:
 
 
 func _refresh_after_sell() -> void:
+	feedback.sale()
 	# Refresh inventory display
 	var main_controller = get_tree().get_first_node_in_group("main_controller")
 	if not main_controller:
@@ -744,7 +738,7 @@ func _on_transaction_completed(success: bool, message: String) -> void:
 
 func _on_insufficient_funds(cost: int, balance: int) -> void:
 	print("[Shop] Insufficient mana: need %d, have %d" % [cost, balance])
-	# TODO: Flash money display red
+	feedback.refused()
 
 
 func _on_economy_changed(_event) -> void:

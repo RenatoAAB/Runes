@@ -12,6 +12,7 @@ func execute(ctx: EffectContext, _targets: Array[GridSlot]) -> void:
 	for cell in grid.get_neighbors(position):
 		if not cell.is_void() and cell.loose_souls > 0:
 			cell.loose_souls -= 1
+			ctx.resolved(&"transform_copy", destination, cell)
 			var model_context := EffectContext.new(model.rune, model, ctx.battle)
 			ActionDuplicateSelf.new().execute(model_context, [destination])
 			grid.slot_changed.emit(cell.grid_position)

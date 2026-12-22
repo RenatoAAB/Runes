@@ -1,0 +1,300 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/practice/practice_room.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/practice/practice_layout.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/practice/practice_room_layout.gd" id="3"]
+[ext_resource type="Font" path="res://text/fonts/body.tres" id="5"]
+[ext_resource type="Font" path="res://text/fonts/bold.tres" id="6"]
+[ext_resource type="Script" path="res://scripts/practice/practice_marker.gd" id="7"]
+[ext_resource type="Font" path="res://text/fonts/title.tres" id="8"]
+
+[ext_resource type="Shader" path="res://resources/practice/practice_focus.gdshader" id="9_focus"]
+
+[sub_resource type="ShaderMaterial" id="FocusLight"]
+resource_local_to_scene = true
+shader = ExtResource("9_focus")
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_bottom = 1
+border_color = Color(0.48, 0.17, 0.20, 1)
+content_margin_left = 2.0
+content_margin_right = 2.0
+content_margin_top = 0.0
+content_margin_bottom = 0.0
+anti_aliasing = false
+
+[sub_resource type="Theme" id="Ink"]
+default_font = ExtResource("5")
+default_font_size = 16
+Label/colors/font_color = Color(0.25, 0.15, 0.20, 1)
+Label/constants/line_spacing = 0
+Button/fonts/font = ExtResource("6")
+Button/font_sizes/font_size = 16
+Button/colors/font_color = Color(0.40, 0.19, 0.24, 1)
+Button/colors/font_hover_color = Color(0.58, 0.15, 0.19, 1)
+Button/colors/font_pressed_color = Color(0.38, 0.13, 0.17, 1)
+Button/colors/font_focus_color = Color(0.40, 0.19, 0.24, 1)
+Button/styles/normal = SubResource("Focus")
+Button/styles/focus = SubResource("Focus")
+Button/styles/hover = SubResource("Focus")
+Button/styles/pressed = SubResource("Focus")
+Button/styles/disabled = SubResource("Focus")
+
+[node name="PracticeRoom" type="Control"]
+process_mode = 3
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="Layout" type="Control" parent="."]
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+script = ExtResource("2")
+
+[node name="BoardView" type="SubViewportContainer" parent="Layout"]
+process_mode = 3
+offset_right = 640.0
+offset_bottom = 360.0
+texture_filter = 1
+mouse_filter = 0
+
+[node name="Board" type="SubViewport" parent="Layout/BoardView"]
+size = Vector2i(640, 360)
+size_2d_override = Vector2i(640, 360)
+size_2d_override_stretch = true
+canvas_item_default_texture_filter = 0
+handle_input_locally = false
+render_target_update_mode = 4
+
+[node name="Guide" type="Control" parent="Layout/BoardView/Board"]
+process_mode = 3
+offset_right = 640.0
+offset_bottom = 360.0
+texture_filter = 1
+z_index = 24
+mouse_filter = 2
+theme = SubResource("Ink")
+script = ExtResource("3")
+
+[node name="Marks" type="Control" parent="Layout/BoardView/Board/Guide"]
+offset_right = 640.0
+offset_bottom = 360.0
+mouse_filter = 2
+script = ExtResource("7")
+
+[node name="FocusShade" type="ColorRect" parent="Layout/BoardView/Board/Guide/Marks"]
+visible = false
+show_behind_parent = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+self_modulate = Color(1, 1, 1, 0.42)
+material = SubResource("FocusLight")
+
+[node name="ContinueSurface" type="Control" parent="Layout/BoardView/Board/Guide"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_default_cursor_shape = 2
+mouse_filter = 0
+
+[node name="Page" type="PanelContainer" parent="Layout/BoardView/Board/Guide"]
+visible = true
+custom_minimum_size = Vector2(187, 0)
+texture_filter = 1
+mouse_filter = 2
+
+[node name="Body" type="VBoxContainer" parent="Layout/BoardView/Board/Guide/Page"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="Header" type="HBoxContainer" parent="Layout/BoardView/Board/Guide/Page/Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Glyph" type="TextureRect" parent="Layout/BoardView/Board/Guide/Page/Body/Header"]
+layout_mode = 2
+mouse_filter = 2
+custom_minimum_size = Vector2(14, 14)
+size_flags_vertical = 4
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Layout/BoardView/Board/Guide/Page/Body/Header"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("8")
+size_flags_horizontal = 3
+autowrap_mode = 3
+text = ""
+
+[node name="Rule" type="ColorRect" parent="Layout/BoardView/Board/Guide/Page/Body"]
+layout_mode = 2
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.66, 0.41, 0.36, 0.60)
+
+[node name="Rows" type="VBoxContainer" parent="Layout/BoardView/Board/Guide/Page/Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Free" type="Label" parent="Layout/BoardView/Board/Guide/Page/Body"]
+layout_mode = 2
+mouse_filter = 2
+visible = false
+text = "Trace novas combinações."
+autowrap_mode = 3
+
+[node name="Tabs" type="HBoxContainer" parent="Layout/BoardView/Board/Guide/Page/Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Index" type="Button" parent="Layout/BoardView/Board/Guide/Page/Body/Tabs"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+flat = true
+text = "Lições"
+
+[node name="Hint" type="Button" parent="Layout/BoardView/Board/Guide/Page/Body/Tabs"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+flat = true
+text = "Dica"
+
+[node name="Space" type="Control" parent="Layout/BoardView/Board/Guide/Page/Body/Tabs"]
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 3
+
+[node name="Action" type="Button" parent="Layout/BoardView/Board/Guide/Page/Body/Tabs"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+flat = true
+text = "Próxima"
+
+[node name="Annotation" type="PanelContainer" parent="Layout/BoardView/Board/Guide"]
+visible = false
+custom_minimum_size = Vector2(181, 0)
+texture_filter = 1
+mouse_filter = 2
+
+[node name="Copy" type="VBoxContainer" parent="Layout/BoardView/Board/Guide/Annotation"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Rule" type="RichTextLabel" parent="Layout/BoardView/Board/Guide/Annotation/Copy"]
+layout_mode = 2
+mouse_filter = 2
+visible = false
+autowrap_mode = 3
+text = ""
+
+[node name="Note" type="RichTextLabel" parent="Layout/BoardView/Board/Guide/Annotation/Copy"]
+layout_mode = 2
+mouse_filter = 2
+autowrap_mode = 3
+text = ""
+
+[node name="Continue" type="Button" parent="Layout/BoardView/Board/Guide/Page/Body/Tabs"]
+visible = false
+layout_mode = 2
+mouse_default_cursor_shape = 2
+flat = true
+text = "Continuar"
+accessibility_name = "Continuar a demonstração"
+
+[node name="FadeNote" type="Timer" parent="Layout/BoardView/Board/Guide"]
+process_mode = 1
+one_shot = true
+wait_time = 5.0
+
+[node name="BookBackdrop" type="Control" parent="Layout/BoardView/Board/Guide"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 0
+
+[node name="Book" type="PanelContainer" parent="Layout/BoardView/Board/Guide"]
+visible = false
+custom_minimum_size = Vector2(193, 0)
+texture_filter = 1
+mouse_filter = 0
+
+[node name="Body" type="VBoxContainer" parent="Layout/BoardView/Board/Guide/Book"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Header" type="HBoxContainer" parent="Layout/BoardView/Board/Guide/Book/Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="Layout/BoardView/Board/Guide/Book/Body/Header"]
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 3
+theme_override_fonts/font = ExtResource("8")
+text = "Lições"
+
+[node name="Close" type="Button" parent="Layout/BoardView/Board/Guide/Book/Body/Header"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+flat = true
+text = "Voltar"
+
+[node name="Rule" type="ColorRect" parent="Layout/BoardView/Board/Guide/Book/Body"]
+layout_mode = 2
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.66, 0.41, 0.36, 0.60)
+
+[node name="Contents" type="ScrollContainer" parent="Layout/BoardView/Board/Guide/Book/Body"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 128)
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="List" type="VBoxContainer" parent="Layout/BoardView/Board/Guide/Book/Body/Contents"]
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 1
+
+[node name="FootRule" type="ColorRect" parent="Layout/BoardView/Board/Guide/Book/Body"]
+layout_mode = 2
+mouse_filter = 2
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.66, 0.41, 0.36, 0.60)
+
+[node name="Foot" type="HBoxContainer" parent="Layout/BoardView/Board/Guide/Book/Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Reset" type="Button" parent="Layout/BoardView/Board/Guide/Book/Body/Foot"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+flat = true
+text = "Recomeçar"
+
+[node name="Space" type="Control" parent="Layout/BoardView/Board/Guide/Book/Body/Foot"]
+layout_mode = 2
+mouse_filter = 2
+size_flags_horizontal = 3
+
+[node name="Back" type="Button" parent="Layout/BoardView/Board/Guide/Book/Body/Foot"]
+layout_mode = 2
+mouse_default_cursor_shape = 2
+flat = true
+text = "Menu"

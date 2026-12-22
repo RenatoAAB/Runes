@@ -130,6 +130,19 @@ func _spawn_burst(slot_ui: Control, element_color: Color) -> void:
 # DESTRUCTION — the rune dissolves, the slot stays put
 # =============================================================================
 
+const HUMAN_SOUL_HOLD := 0.72
+const HUMAN_FADE := 0.22
+const MACHINE_REVEAL := 0.60
+
+
+func _hold_contact(cell: SlotUI, reveal: Tween) -> void:
+	if not cell.is_visible_in_tree() or not cell.current_slot_data:
+		return
+	var bus := get_node_or_null("/root/EventBus")
+	if bus and bus.battle_context:
+		bus.battle_context.hold_contact(cell.current_slot_data, reveal)
+
+
 func on_rune_destroyed(slot: GridSlot, rune: RuneInstance) -> void:
 	if not _config or not rune:
 		return
@@ -151,7 +164,8 @@ func on_rune_destroyed(slot: GridSlot, rune: RuneInstance) -> void:
 	# into a flat coloured square for half a second — the rune vanished inside it
 	# instead of visibly dissolving. Now only a ghost of the rune dissolves, on the
 	# FX layer, and the slot frame/background/residue stay untouched.
-	_spawn_dissolve_ghost(slot_ui, element_color)
+	if rune.data.id != "vacuo":
+		_spawn_dissolve_ghost(slot_ui, element_color)
 
 
 ## Each removed rune supplied its own texture before its UI was freed. The
@@ -204,6 +218,15 @@ func _spawn_dissolve_ghost(slot_ui: Control, element_color: Color) -> void:
 
 	var tween := ghost.create_tween()
 
+	# The model resolves absorption and sacrifice in one tick. Keep the eye
+	# visible on the snapshot while the light waits over the socket.
+	if source.texture.resource_path == RuneUI.LIVING_HUMAN_PATH:
+		tween.tween_interval(HUMAN_SOUL_HOLD)
+		tween.tween_property(ghost, "modulate:a", 0.0, HUMAN_FADE).set_trans(Tween.TRANS_SINE)
+		tween.tween_callback(ghost.queue_free)
+		_hold_contact(slot_ui, tween)
+		return
+
 	# Charge up into the element/mana colour, then scatter.
 	tween.tween_property(
 		ghost, "modulate",
@@ -252,6 +275,13 @@ func on_rune_created(slot: GridSlot, rune: RuneInstance) -> void:
 	slot_ui.modulate = _flash_color(element_color)
 
 	var tween = slot_ui.create_tween()
+
+	if rune.data.id == "the_machine" and is_instance_valid(_fx_layer):
+		tween.tween_interval(HUMAN_SOUL_HOLD + HUMAN_FADE * 0.5)
+		tween.tween_property(slot_ui, "scale", Vector2.ONE, MACHINE_REVEAL).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(slot_ui, "modulate", Color.WHITE, MACHINE_REVEAL).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_hold_contact(slot_ui, tween)
+		return
 
 	# Scale 0 → overshoot → 1.0
 	tween.tween_property(

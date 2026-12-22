@@ -13,6 +13,7 @@ func execute(ctx: EffectContext, _targets: Array[GridSlot]) -> void:
 		if not offering:
 			return
 		offering.loose_souls -= 1
+		ctx.resolved(&"soul_offering", ctx.source_slot, offering)
 		var fill := ActionApplyResidue.new()
 		fill.residue_id = "mana_residue"
 		fill.execute(ctx, ctx.battle.grid.grid)

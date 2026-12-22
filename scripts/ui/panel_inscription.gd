@@ -12,6 +12,7 @@ const TRAVEL_SECONDS := 1.12
 var main: Node
 var manager: TooltipManager
 var _reader: Reader
+var marks := preload("res://scripts/ui/reading_marks.gd").new()
 var _description_dirty := true
 
 ## Tint the visited socket red for inspection. F3 toggles this in debug builds.
@@ -21,6 +22,7 @@ var _description_dirty := true
 		if is_node_ready():
 			_sync_debug_highlight()
 @onready var light := $ReaderLight
+@onready var crystal_entity := $CrystalEntity
 @onready var _debug_fill: ColorRect = $DebugReaderHighlight
 
 var source := Vector2i(-1, -1)
@@ -47,12 +49,19 @@ var elapsed := 0.0
 var duration := 0.45
 var _reader_generation := -1
 var _had_note := false
+var _entity_released := false
 var read_progress: float:
 	get:
 		return clampf(elapsed / maxf(duration, 0.001), 0.0, 1.0)
 
 func setup(game: Node) -> void:
 	main = game
+	if main.activator_node:
+		light.crystal_progress.connect(main.activator_node.follow_crystal)
+		light.absorption_changed.connect(main.activator_node.on_absorption_changed)
+	marks.name = "ReadingMarks"
+	add_child(marks)
+	move_child(marks, 0)
 	manager = main.get_node("UI/TooltipManager")
 	manager.effect_focus_changed.connect(_effect_focus_changed)
 	main.grid_container.visibility_changed.connect(_board_layout_changed)
@@ -68,7 +77,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _board_layout_changed() -> void:
 	if not main.grid_container.is_visible_in_tree():
+		_return_entity(true)
 		light.clear()
+		marks.clear()
 	_sync_debug_highlight()
 	queue_redraw()
 
@@ -88,6 +99,7 @@ func bind_reader(reader: Reader) -> void:
 	if is_instance_valid(_reader):
 		_reader.present_crystal = Callable()
 		_reader.step_departing.disconnect(_step_departing)
+		_reader.sequence_started.disconnect(_begin_reading)
 		_reader.sequence_stopped.disconnect(_clear_step)
 		_reader.step_started.disconnect(_step_started)
 		_reader.step_completed.disconnect(_step_completed)
@@ -98,6 +110,7 @@ func bind_reader(reader: Reader) -> void:
 	if _reader:
 		_reader.present_crystal = _present_crystal
 		_reader.step_departing.connect(_step_departing)
+		_reader.sequence_started.connect(_begin_reading)
 		_reader.sequence_stopped.connect(_clear_step)
 		_reader.step_started.connect(_step_started)
 		_reader.step_completed.connect(_step_completed)
@@ -111,16 +124,46 @@ func reset_panel() -> void:
 func invalidate() -> void:
 	_description_dirty = true
 
+func _begin_reading(_context: BattleContext) -> void:
+	marks.begin(_reader)
+	if main.game_manager.current_phase == GameEnums.GamePhase.BATTLE and main.grid_container.is_visible_in_tree() and crystal_entity.is_visible_in_tree():
+		_reader.release_light = _release_light
+
+func _release_light(coord: Vector2i) -> Tween:
+	if not main.grid_container.is_visible_in_tree() or not main.grid_ui_slots.has(coord) or not crystal_entity.is_visible_in_tree():
+		return null
+	var entrance: Tween = crystal_entity.begin_reading(center_at(coord))
+	_entity_released = entrance != null and entrance.is_valid()
+	return entrance
+
+func _return_entity(cancelled := false) -> void:
+	if not _entity_released:
+		return
+	_entity_released = false
+	if cancelled:
+		crystal_entity.cancel_reading()
+	else:
+		crystal_entity.finish_reading()
+
 func _step_started(coord: Vector2i) -> void:
+	light.show()
 	_close_inscription()
 	if _reader_generation != _reader._sequence_generation:
 		light.clear()
 		_had_note = false
 		previous = Vector2i(-1, -1)
 		_reader_generation = _reader._sequence_generation
+		if not marks.is_bound_to(_reader):
+			marks.begin(_reader)
+	if main.grid_container.is_visible_in_tree():
+		marks.visit(coord)
 	step = coord
 	if main.grid_container.is_visible_in_tree() and main.grid_ui_slots.has(coord) and _reader.has_light_contact(_reader.grid_manager.get_slot(coord)):
 		light.touch(center_at(coord))
+		# Use the very same contact as the light, before residue collection
+		# changes the slot. A silent transit or a split chord adds no beats.
+		if main.activator_node:
+			main.activator_node.read_contact(_reader.current_step_seconds)
 	elapsed = 0.0
 	_sync_debug_highlight()
 	queue_redraw()
@@ -130,6 +173,7 @@ func _step_departing(destination: Vector2i, seconds: float) -> void:
 	if main.grid_container.is_visible_in_tree() and main.grid_ui_slots.has(destination):
 		if not light.orb.visible:
 			light.touch(center_at(step) + Vector2(-26, -18))
+		marks.depart(step, destination, seconds)
 		light.fly_to(center_at(destination), seconds)
 
 func _rune_sounded(slot: GridSlot, rune: RuneInstance, batch: int) -> void:
@@ -137,15 +181,23 @@ func _rune_sounded(slot: GridSlot, rune: RuneInstance, batch: int) -> void:
 		_had_note = true
 		if rune and main.grid_container.is_visible_in_tree():
 			var elements := rune.get_elements()
+			marks.activate(slot, rune, elements)
 			light.flash_elements(elements, batch)
 			if batch >= 0 and main.grid_ui_slots.has(slot.grid_position) and light.orb.visible:
 				light.split.collect(center_at(slot.grid_position), elements, light.head, _reader.current_step_seconds)
 
 func _present_crystal() -> Tween:
+	marks.clear(true)
 	if not _had_note or not main.grid_container.is_visible_in_tree() or main.game_manager.current_phase != GameEnums.GamePhase.BATTLE:
 		light.clear()
+		_return_entity()
 		return null
-	return light.absorb()
+	var discharge: Tween = light.absorb()
+	if discharge:
+		discharge.finished.connect(_return_entity, CONNECT_ONE_SHOT)
+	else:
+		_return_entity()
+	return discharge
 
 func _step_completed(coord: Vector2i) -> void:
 	if step == coord:
@@ -156,9 +208,13 @@ func _step_completed(coord: Vector2i) -> void:
 
 func _sequence_finished(_score: int, reader: Reader) -> void:
 	if reader == _reader:
-		_clear_step()
+		_clear_step(true)
 
-func _clear_step() -> void:
+func _clear_step(finish_pickups := false) -> void:
+	if is_instance_valid(_reader):
+		_reader.release_light = Callable()
+	_return_entity(true)
+	marks.clear(finish_pickups)
 	_had_note = false
 	light.clear()
 	previous = Vector2i(-1,-1)
@@ -170,7 +226,7 @@ func _clear_step() -> void:
 
 func _phase_changed(phase: GameEnums.GamePhase) -> void:
 	if phase != GameEnums.GamePhase.BATTLE:
-		_clear_step()
+		_clear_step(phase in [GameEnums.GamePhase.RESOLUTION, GameEnums.GamePhase.PLANNING])
 	if phase != GameEnums.GamePhase.PLANNING:
 		# Native hover and the inscription share the same effect indices. Clear
 		# them before restoring overlays or starting the Reader.

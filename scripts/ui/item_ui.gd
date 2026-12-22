@@ -12,6 +12,7 @@ signal piece_rotated(piece: SlotPieceInstance, pointer_position: Vector2)
 
 enum ItemType { NONE, RELIC, MODIFIER, PIECE }
 
+const PieceKit := preload("res://scripts/ui/shop_piece_kit.gd")
 const SlotPiecePreviewGridScript = preload("res://scripts/ui/slot_piece_preview_grid.gd")
 
 var item_type: ItemType = ItemType.NONE
@@ -21,7 +22,6 @@ var item_instance: Variant = null  # RelicInstance, null for modifiers, SlotPiec
 var _modifier_overlay: Sprite2D
 var _background: ColorRect
 var _label: Label
-var _piece_preview_grid: Control = null
 var _is_dragging: bool = false
 
 
@@ -143,9 +143,6 @@ func clear() -> void:
 		_background.color = Color(0.2, 0.2, 0.2, 0.5)
 	if _label:
 		_label.text = ""
-	if _piece_preview_grid:
-		_piece_preview_grid.call("clear")
-		_piece_preview_grid.get_parent().visible = false
 
 
 func _update_visuals() -> void:
@@ -175,17 +172,18 @@ func _update_visuals() -> void:
 				border = modifier.slot_data_override.modifier_overlay_texture
 		
 		ItemType.PIECE:
-			var _piece = item_data as SlotPieceData
-			color = Color(0.2, 0.2, 0.25)
+			var data := item_data as SlotPieceData
+			var piece := item_instance as SlotPieceInstance
+			color = Color.TRANSPARENT
 			label_text = ""
-			icon = null  # Use preview grid instead
-		
+			icon = PieceKit.texture_for(piece.get_current_shape() if piece else data.get_rotated_shape(0))
+
 		_:
 			color = Color.GRAY
 			label_text = "?"
 	
 	_modifier_overlay.texture = border
-	var native_icon := icon != null and (item_type == ItemType.RELIC or has_modifier_icon() or border != null)
+	var native_icon := icon != null and (item_type in [ItemType.RELIC, ItemType.PIECE] or has_modifier_icon() or border != null)
 	# Apply visuals
 	if _background:
 		_background.color = Color.TRANSPARENT if native_icon else color
@@ -201,31 +199,6 @@ func _update_visuals() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if native_icon else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	
 	visuals_changed.emit()
-
-	# Handle piece preview grid
-	if item_type == ItemType.PIECE:
-		if not _piece_preview_grid:
-			# Wrap in CenterContainer to properly center the grid
-			var center = CenterContainer.new()
-			center.set_anchors_preset(Control.PRESET_FULL_RECT)
-			center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			add_child(center)
-			var grid = SlotPiecePreviewGridScript.new()
-			grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			center.add_child(grid)
-			_piece_preview_grid = grid
-		var piece_data = item_data as SlotPieceData
-		# Use actual size when available, fallback to parent's min size or 36x36
-		var available := size if size.x > 0 and size.y > 0 else Vector2(36, 36)
-		var fit_area := available - Vector2(8, 8)
-		if item_instance:
-			_piece_preview_grid.call("setup_auto_fit_instance", item_instance as SlotPieceInstance, fit_area, 2)
-		else:
-			_piece_preview_grid.call("setup_auto_fit", piece_data, fit_area, 2)
-		_piece_preview_grid.get_parent().visible = true
-	else:
-		if _piece_preview_grid:
-			_piece_preview_grid.get_parent().visible = false
 
 
 func has_modifier_border() -> bool:
@@ -351,6 +324,7 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			# Model rotations use mathematical Y-up; the screen has Y pointing down.
 			item_instance.rotate_counter_clockwise()
+			get_node("/root/SoundManager").play_cue(&"rotate")
 			_update_visuals()
 			set_drag_preview(_create_drag_preview())
 			piece_rotated.emit(item_instance, get_canvas_transform().affine_inverse() * event.position)
@@ -437,7 +411,7 @@ func _create_drag_preview() -> Control:
 		preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		preview_tex.stretch_mode = stretch_mode
 		preview_tex.texture_filter = texture_filter
-		if item_type == ItemType.RELIC or has_modifier_icon() or has_modifier_border():
+		if item_type in [ItemType.RELIC, ItemType.PIECE] or has_modifier_icon() or has_modifier_border():
 			preview_tex.position = -0.5 * size
 		preview_tex.modulate = Color(1, 1, 1, 0.7)
 		control.add_child(preview_tex)

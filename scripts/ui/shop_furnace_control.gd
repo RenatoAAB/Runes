@@ -12,35 +12,19 @@ var markers: Array[Sprite2D] = []
 var hovered := false
 var elapsed := 0.0
 var shop: ShopUI
-var info_panel: PanelContainer
-var info_label: Label
-var active_tooltip := ""
+var _tooltip: TooltipManager
+var _page: Dictionary
+var _page_state: Array = []
 
 func _ready() -> void:
 	shop = get_parent() as ShopUI
-	info_panel = PanelContainer.new()
-	info_panel.position = Vector2(14,244)
-	info_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info_panel.z_index = 50
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color("#241d2d")
-	background.content_margin_left = 4
-	background.content_margin_right = 4
-	background.content_margin_top = 2
-	background.content_margin_bottom = 2
-	info_panel.add_theme_stylebox_override("panel",background)
-	info_label = Label.new()
-	info_label.add_theme_font_size_override("font_size",9)
-	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info_panel.add_child(info_label)
-	info_panel.visible = false
-	shop.add_child.call_deferred(info_panel)
 	mouse_entered.connect(_entered)
 	mouse_exited.connect(_exited)
 	shop.visibility_changed.connect(_visibility_changed)
-	call_deferred("_setup_art")
+	_setup_art.call_deferred()
 
 func _setup_art() -> void:
+	_tooltip = get_tree().get_first_node_in_group("tooltip_manager")
 	furnace = shop.get_node("FountainArt/Furnace")
 	source_image = furnace.texture.get_image()
 	source_image.convert(Image.FORMAT_RGBA8)
@@ -91,19 +75,18 @@ func _visibility_changed() -> void:
 		_clear_tooltip()
 
 func _update_tooltip() -> void:
-	if not info_label or not shop.shop_manager:
+	if not _tooltip or not shop.shop_manager:
 		return
-	var message := "Overclock · 1 mana · uma vez por rodada\nAbra duas ofertas na loja.\nUma peça defeituosa e um modificador anômalo, comprados separadamente."
-	if shop.shop_manager.overclock_purchased_this_round:
-		message += "\nJ\u00e1 utilizado nesta rodada."
-	elif disabled:
-		message += "\nMana insuficiente."
-	info_label.text = message
-	info_panel.visible = true
+	var used := shop.shop_manager.overclock_purchased_this_round
+	var state := [used, disabled]
+	if _page_state != state:
+		_page_state = state
+		_page = NotebookContent.overclock(used, disabled)
+	_tooltip.show_shop_action(self, _page)
 
 func _clear_tooltip() -> void:
-	if info_panel:
-		info_panel.visible = false
+	if _tooltip:
+		_tooltip.clear_shop_action(self)
 
 func _process(delta: float) -> void:
 	if not outline:

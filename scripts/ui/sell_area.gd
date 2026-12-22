@@ -5,6 +5,7 @@ extends Control
 ## Accepts: RuneInstance, SlotPieceInstance, SlotModifierData, RelicInstance.
 ## Displays the sell price when an item is being dragged over.
 
+signal offer_entered
 signal rune_sold(rune: RuneInstance, price: int)
 signal piece_sold(piece: SlotPieceInstance, price: int)
 signal modifier_sold(modifier: SlotModifierData, price: int)
@@ -55,6 +56,7 @@ func _describe_sell_source(source_ui: Variant) -> String:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_exited.connect(_update_display_default)
 	
 	# Make sure children don't block mouse events
 	for child in get_children():
@@ -347,7 +349,9 @@ func _update_display_sell(item_name: String, price: int) -> void:
 		return
 	label.text = "Reciclar %s\n%d Mana" % [item_name, price]
 	label.add_theme_color_override("font_color", Color.LIME)
-	_dragging_over = true
+	if not _dragging_over:
+		_dragging_over = true
+		offer_entered.emit()
 
 
 func _update_display_default() -> void:

@@ -32,6 +32,8 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			instance.permanent_buffs["activation_bonus"] = instance.permanent_buffs.get("activation_bonus", 0) + final_bonus
 
 		slot.set_rune(instance)
+		if instance.permanent_buffs.get("activation_bonus", 0) != 0:
+			ctx.resolved(&"charge_permanent", slot)
 		if ctx.battle.grid:
 			ctx.battle.grid.slot_changed.emit(slot.grid_position)
 		if ctx.battle.event_bus:

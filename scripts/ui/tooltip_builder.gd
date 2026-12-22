@@ -86,9 +86,6 @@ static func build_slot_tooltip(slot: GridSlot, include_modifier := true) -> Stri
 
 	var text = ""
 	var slot_info = slot.get_slot_info()
-	if slot.loose_souls > 0:
-		text += "Alma disponível ×%d\n" % slot.loose_souls
-
 	# Name
 	if include_modifier and slot_info.get("name", "Empty Slot") != "Empty Slot":
 		text += "[b]%s[/b]\n" % slot_info["name"]
@@ -129,31 +126,7 @@ static func build_slot_tooltip(slot: GridSlot, include_modifier := true) -> Stri
 	if slot_info.get("is_broken", false):
 		text += "[color=red]%s[/color]\n" % TooltipTexts.LABEL_BROKEN
 
-	# Residues (states with "residue:" prefix) — shown with dedicated formatting
-	if slot.slot:
-		var residue_ids = slot.slot.get_residue_ids()
-		for rid in residue_ids:
-			text += TooltipFormatter.residue_line(rid)
-
-	# Active states (skip residue states already handled above)
-	for state_id in slot.active_states:
-		if (state_id as String).begins_with(SlotInstance.RESIDUE_PREFIX):
-			continue
-		var data = slot.active_states[state_id]
-		var state_desc = TooltipTexts.get_state_description(state_id)
-		var duration_text = TooltipTexts.LABEL_PERMANENT if data["duration"] > 9999 else TooltipTexts.LABEL_DURATION % data["duration"]
-		var state_name = state_id.capitalize().replace("_", " ")
-		text += "%s %s\n" % [TooltipFormatter.colorize(state_name, Color.YELLOW), duration_text]
-		if not state_desc.is_empty():
-			text += "%s\n" % state_desc
-		if data.get("score_bonus", 0) != 0:
-			text += "%s\n" % TooltipFormatter.colorize(TooltipTexts.LABEL_SCORE_BONUS % data["score_bonus"], Color.CYAN)
-		if data.get("activation_bonus", 0) != 0:
-			text += "%s\n" % TooltipFormatter.colorize(TooltipTexts.LABEL_ACTIVATION_BONUS % data["activation_bonus"], Color.CYAN)
-		if data.get("multiplier_bonus", 0.0) != 0.0:
-			text += "%s\n" % TooltipFormatter.colorize(TooltipTexts.LABEL_MULTIPLIER_BONUS % data["multiplier_bonus"], Color.YELLOW)
-
-	return text
+	return text + NotebookContent.slot_status(slot)
 
 
 # --- Relic Tooltip ---
@@ -212,7 +185,7 @@ static func build_modifier_tooltip(data: SlotModifierData, shop_price_text: Stri
 		text += "\n%s" % TooltipFormatter.colorize(TooltipTexts.get_modifier_auto_description(data), Color.SILVER)
 
 	if data.is_anomalous:
-		var raw_desc = "Anômalo: produz uma anomalia de mana após ser lido."
+		var raw_desc = "Anômalo: produz uma Anomalia após ser lido."
 		text += "\n%s" % TooltipFormatter.bold(TooltipFormatter.format(raw_desc))
 
 	return text
@@ -245,7 +218,7 @@ static func build_rune_stats_tooltip(rune: RuneInstance) -> String:
 		return ""
 	var text = TooltipFormatter.bold(TooltipFormatter.colorize("Última rodada · todas as cópias", Color.GRAY))
 	text += "\n%s pts" % TooltipFormatter.colorize("+%d" % prev_score, Color.CYAN)
-	text += "\n%s %s" % [TooltipFormatter.colorize("★%d" % prev_activations, Color.YELLOW), "ativação" if prev_activations == 1 else "ativações"]
+	text += "\n%s %s" % [TooltipFormatter.colorize("★%d" % prev_activations, Color.YELLOW), "carga" if prev_activations == 1 else "cargas"]
 	return text
 
 
@@ -302,7 +275,7 @@ static func _format_activation_text(rune: RuneInstance, activations: int) -> Str
 	if rune.data.anomaly_aura:
 		return "Passiva · sempre ativa"
 	if rune.data.free_reads:
-		return "Ativações grátis"
+		return "Cargas grátis"
 	var has_bonus = false
 	if rune:
 		has_bonus = rune.permanent_buffs.get("activation_bonus", 0) != 0 or rune.stat_modifiers.get("activation_bonus", 0) != 0

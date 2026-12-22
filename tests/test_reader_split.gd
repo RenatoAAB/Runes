@@ -42,7 +42,7 @@ func run() -> void:
 	context.begin_simultaneous_batch()
 	var outer := context.get_simultaneous_batch_id()
 	context.begin_simultaneous_batch()
-	check(context.get_simultaneous_batch_id() != outer, "Nested chord has its own ID")
+	check(context.get_simultaneous_batch_id() == outer, "Nested activations share the initial chord")
 	context.end_simultaneous_batch()
 	check(context.get_simultaneous_batch_id() == outer, "Later siblings retain their outer chord")
 	context.end_simultaneous_batch()

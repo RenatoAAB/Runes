@@ -24,6 +24,13 @@ signal modifier_dropped(modifier: SlotModifierData, target_slot_ui: SlotUI)
 signal piece_dropped(piece: SlotPieceInstance, target_slot_ui: SlotUI)
 signal relic_slot_dropped(relic: RelicInstance, target_slot_ui: SlotUI, source_slot_ui: SlotUI)
 signal relic_slot_clicked(relic: RelicInstance)
+signal mount_changed(slot: SlotUI, fitted: bool)
+signal piece_target(valid: bool)
+signal mount_rejected(slot: SlotUI)
+var _blocked_mount := false
+var _released_here := false
+
+var _mounted := {}
 
 ## Context type that defines which sprite this slot displays.
 enum SlotContext { PANEL, RELIC, INVENTORY, SHOP }
@@ -47,6 +54,7 @@ var _item_kit_hides_base := false
 var _default_sprite_position := Vector2.ZERO
 var _modifier_visual_offset := Vector2.ZERO
 var _modifier_texture_cache: Dictionary = {}
+var _warm_visible := false
 var _mana_group: ManaPieceVisual
 var _mana_material: ShaderMaterial
 const MANA_SHADER = preload("res://scripts/ui/shaders/piece_mana_flow.gdshader")
@@ -81,6 +89,7 @@ var _effect_preview_role: String = ""
 @export var tooltip_label_settings: LabelSettings
 
 func _ready() -> void:
+	set_process_input(false)
 	clip_contents = true
 
 	# Get the sprite child and clear the PanelContainer background fill
@@ -156,8 +165,20 @@ func set_loop_heat(repeats: int) -> void:
 	_loop_heat.update_heat(repeats, grid_coord)
 
 
+func _input(event: InputEvent) -> void:
+	# Use the actual release in this canvas. A cancelled drag, or the system
+	# pointer outside a SubViewport, must not count as an invalid mount.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		_released_here = Rect2(Vector2.ZERO, size).has_point(point)
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_END:
+		if _blocked_mount and _released_here and not get_viewport().gui_is_drag_successful():
+			mount_rejected.emit(self)
+		set_process_input(false)
+		_released_here = false
+		_blocked_mount = false
 		if multi_effect_overlay:
 			multi_effect_overlay.set_drop_state(-1)
 		# Restoring the RuneUI mouse filter does not guarantee another enter signal.
@@ -254,7 +275,7 @@ func set_modifier_visual_offset(offset: Vector2) -> void:
 func _update_modifier_clipping() -> void:
 	var border_visible := _modifier_overlay != null and _modifier_overlay.texture != null
 	var item_border := is_instance_valid(item_ui) and item_ui.has_modifier_border()
-	var hide_inventory_base := slot_context == SlotContext.INVENTORY and is_instance_valid(item_ui) and item_ui.has_modifier_icon()
+	var hide_inventory_base := slot_context == SlotContext.INVENTORY and is_instance_valid(item_ui) and (item_ui.has_modifier_icon() or item_ui.item_type == ItemUI.ItemType.PIECE)
 	if _slot_sprite and (hide_inventory_base or _item_kit_hides_base):
 		_slot_sprite.visible = not hide_inventory_base
 	_item_kit_hides_base = hide_inventory_base
@@ -262,13 +283,18 @@ func _update_modifier_clipping() -> void:
 	clip_contents = not (border_visible or item_border or _modifier_icon != null)
 
 
-## Shop kit pixels are independent from the mounted SlotData presentation.
 func set_modifier_icon_display(icon: Texture2D) -> void:
+	set_shop_kit_display(icon, &"ModifierKit")
+
+
+## The native artwork can overhang the slot without expanding its click or tooltip area.
+func set_shop_kit_display(icon: Texture2D, kit_name: StringName, texture_offset := Vector2.ZERO) -> void:
 	clear_display()
 	if not icon:
 		return
 	_modifier_icon = Sprite2D.new()
-	_modifier_icon.name = "ModifierKit"
+	_modifier_icon.name = kit_name
+	_modifier_icon.offset = texture_offset
 	_modifier_icon.texture = icon
 	_modifier_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_modifier_icon)
@@ -407,7 +433,14 @@ func _sync_soul_marker() -> void:
 
 func update_slot_info(slot: GridSlot) -> void:
 	_clear_mana_visual()
+	if slot_context == SlotContext.PANEL and slot and slot.slot:
+		var mounted: Dictionary = slot.slot.get_meta("applied_modifiers", {})
+		if current_slot_data == slot and _mounted != mounted:
+			mount_changed.emit(self, not mounted.is_empty())
+		_mounted = mounted.duplicate()
 	current_slot_data = slot
+	if has_node("StoneCasing"):
+		get_node("StoneCasing").bind_slot(slot)
 	_sync_soul_marker()
 	if modifier_activation_presenter:modifier_activation_presenter.refresh()
 	if is_instance_valid(rune_ui):_sync_modifier_reveal(rune_ui.rune_instance)
@@ -442,16 +475,18 @@ func update_slot_info(slot: GridSlot) -> void:
 
 	# Update residue visual overlay
 	if residue_visual and slot.slot:
-		residue_visual.update_residues(slot.slot.get_residue_ids())
+		residue_visual.update_residues(slot.slot.get_residue_ids(), slot.slot.mana_residue_count())
 	elif residue_visual:
 		residue_visual.clear()
 	
 	# Update visual based on slot properties
 	var highlight_color = Color(0, 0, 0, 0)
 	
-	# Check for active states
-	if not slot.active_states.is_empty():
-		highlight_color = Color(0.2, 0.2, 1.0, 0.3)
+	# Stone already has a surface. Keep the generic blue tint for other states.
+	for state in slot.active_states:
+		if state not in ["petrified", SlotInstance.RESIDUE_PREFIX + "petrified", SlotInstance.RESIDUE_PREFIX + "mana_residue", SlotInstance.RESIDUE_PREFIX + "mana_anomaly"]:
+			highlight_color = Color(0.2, 0.2, 1.0, 0.3)
+			break
 	
 	# Check for slot multiplier bonus
 	if slot.get_multiplier() > 1.0:
@@ -473,7 +508,7 @@ func accepts_planning_hover() -> bool:
 	if slot_context != SlotContext.PANEL:
 		return true
 	var game := get_tree().get_first_node_in_group("game_manager") as GameManager
-	return not game or game.current_phase == GameEnums.GamePhase.PLANNING
+	return not game or game.current_phase == GameEnums.GamePhase.PLANNING or get_tree().paused
 
 func _on_mouse_entered() -> void:
 	# While dragging, the carried rune owns effect feedback; don't replace it
@@ -506,6 +541,8 @@ func _on_mouse_entered() -> void:
 			tooltip_manager.set_board_slot(current_slot_data, text, _effect_preview_role if slot_context == SlotContext.PANEL else "")
 
 func _on_mouse_exited() -> void:
+	set_process_input(false)
+	_blocked_mount = false
 	if multi_effect_overlay:
 		multi_effect_overlay.set_drop_state(-1)
 	var tooltip_manager = get_tree().get_first_node_in_group("tooltip_manager")
@@ -612,6 +649,9 @@ func set_rune(rune: RuneInstance) -> void:
 			move_child(residue_visual, -1)
 		if multi_effect_overlay:
 			move_child(multi_effect_overlay, -1)
+	var casing := get_node_or_null("StoneCasing")
+	if casing:
+		casing.bind_rune(rune_ui)
 	_sync_soul_marker()
 
 func _refresh_replaced_rune_hover() -> void:
@@ -660,7 +700,14 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	
 	# Can drop MODIFIERS on UNLOCKED grid slots
 	if data.has("modifier_data") and grid_coord != Vector2i(-1, -1):
-		return is_unlocked
+		var modifier := data.get("modifier_data") as SlotModifierData
+		var valid := is_unlocked and current_slot_data != null and current_slot_data.slot != null and modifier != null and modifier.can_apply_to_slot(current_slot_data.slot)
+		if get_viewport().gui_is_dragging():
+			_blocked_mount = not valid
+			set_process_input(_blocked_mount)
+			if multi_effect_overlay:
+				multi_effect_overlay.set_drop_state(1 if valid else 0)
+		return valid
 	
 	# Can drop PIECES on LOCKED grid slots (to expand the panel)
 	if data.has("piece_data") and grid_coord != Vector2i(-1, -1):
@@ -671,7 +718,12 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 
 		# Validity must be based on the actual piece shape placement, not anchor slot state.
 		if mc and mc.has_method("can_place_piece_at_coord"):
-			return mc.can_place_piece_at_coord(data.get("piece_instance"), data["piece_data"], grid_coord)
+			var valid: bool = mc.can_place_piece_at_coord(data.get("piece_instance"), data["piece_data"], grid_coord)
+			if get_viewport().gui_is_dragging():
+				_blocked_mount = not valid
+				set_process_input(_blocked_mount)
+			piece_target.emit(valid)
+			return valid
 		return not is_unlocked
 	
 	return false
@@ -685,7 +737,7 @@ func _can_drop_rune(data: Dictionary) -> bool:
 	var source_slot: SlotUI = source.get_parent() as SlotUI if is_instance_valid(source) else null
 	if not source_slot or source_slot.slot_context == SlotContext.SHOP:
 		return false
-	if source_slot.current_slot_data and source_slot.current_slot_data.has_state("petrified"):
+	if source_slot.current_slot_data and source_slot.current_slot_data.slot and source_slot.current_slot_data.slot.is_petrified():
 		return false
 	if slot_context == SlotContext.INVENTORY:
 		return _is_inventory_drop_target_empty()
@@ -695,7 +747,7 @@ func _can_drop_rune(data: Dictionary) -> bool:
 		# Inventory placement cannot replace a rune; grid movement may swap.
 		if source_slot.grid_coord == Vector2i(-1, -1):
 			return false
-		if current_slot_data.has_state("petrified"):
+		if current_slot_data.slot and current_slot_data.slot.is_petrified():
 			return false
 	return true
 
@@ -991,6 +1043,13 @@ func _clear_mana_visual() -> void:
 	set_process(false)
 
 func _bind_mana_visual(slot: GridSlot) -> void:
+	_bind_liquid_field(slot)
+	var casing := get_node_or_null("StoneCasing")
+	if casing:
+		var exposed := slot_context == SlotContext.PANEL and is_unlocked and slot != null and slot.slot != null
+		casing.bind_surface(_slot_sprite if exposed else null, _mana_material)
+
+func _bind_liquid_field(slot: GridSlot) -> void:
 	if slot_context != SlotContext.PANEL or not is_unlocked or not slot or not slot.slot or not _slot_sprite:
 		return
 	if not slot.slot.has_meta("mana_visual_group"): return
@@ -1018,6 +1077,9 @@ func _bind_mana_visual(slot: GridSlot) -> void:
 func _process(_delta: float) -> void:
 	if _mana_group and _mana_material and is_visible_in_tree():
 		_mana_group.advance_frame(_delta)
+		if _mana_group.warmth.z >= 0.0 or _warm_visible:
+			_mana_material.set_shader_parameter("afterheat",_mana_group.warmth)
+			_warm_visible = _mana_group.warmth.z >= 0.0
 
 
 ## A presentation token belongs to one generated rune in one slot only.

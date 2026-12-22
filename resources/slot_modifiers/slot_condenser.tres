@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_condenser"
 display_name = "Condenser"
-description = "Resíduos mânicos lidos/consumidos aqui nunca desaparecem (ele volta imediatamente)."
+description = "Reponha Mana ou Anomalia neste slot após leitura ou consumo."
 rarity = 0
 modifier_type = 5
 value = 0.0

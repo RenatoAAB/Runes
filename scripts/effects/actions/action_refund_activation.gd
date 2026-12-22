@@ -2,7 +2,7 @@ class_name ActionRefundActivation
 extends EffectAction
 
 ## Retroactively refunds the current activation charge by decrementing current_activations.
-## Used by Eletricidade: "Se ativada simultaneamente, não gasta ativação"
+## Used by Eletricidade: "Se ativada simultaneamente, não gasta carga"
 ##
 ## NOTE: This is intentionally different from ActionFreeActivation.
 ## ActionFreeActivation sets next_activation_free = true, which affects the NEXT activation.
@@ -19,10 +19,11 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			continue
 		if slot.rune.paid_current_charge and slot.rune.current_activations > 0:
 			slot.rune.current_activations -= 1
+			ctx.resolved(&"charge_refund", slot)
 
 
 func get_description() -> String:
-	return "Esta ativação não gasta carga"
+	return "Ative sem gastar carga"
 
 
 func get_keywords() -> Array[StringName]:

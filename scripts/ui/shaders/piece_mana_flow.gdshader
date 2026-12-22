@@ -4,7 +4,12 @@ uniform sampler2D wave_field : filter_linear, repeat_disable;
 uniform vec2 cell_pixels = vec2(0.0);
 uniform vec2 field_pixels = vec2(120.0);
 uniform bool enabled = true;
+// xy is the spent rune in piece pixels, z is seconds since the vortex closed.
+uniform vec3 afterheat = vec3(0.0,0.0,-1.0);
 uniform float wave_contrast : hint_range(0.0, 1.0) = 0.5;
+uniform float stone_fill : hint_range(0.0, 1.0) = 0.0;
+uniform float stone_break : hint_range(0.0, 1.0) = 0.0;
+uniform float stone_stress : hint_range(0.0, 1.0) = 0.0;
 uniform float loop_churn : hint_range(0.0, 1.0) = 0.0;
 // Local age in seconds after the stone touches its own pool; -1 is at rest.
 uniform float soul_wave_age = -1.0;
@@ -22,6 +27,7 @@ uniform vec3 divider_accent = vec3(0.7647058824,0.1411764706,0.3294117647);
 uniform vec3 divider_highlight = vec3(0.9882352941,0.6549019608,0.5647058824);
 uniform sampler2D opening_map : filter_nearest, repeat_disable;
 // r04 analytical field, evaluated at 2px centers before bilinear interpolation.
+uniform bool elemental_activation_waves = false;
 uniform int activation_count = 0;
 uniform vec4 activation_origins[32]; // origin.xy, age, score strength
 uniform vec4 activation_weights[32]; // normalized envelope, elemental bit mask
@@ -42,6 +48,8 @@ void activation_texel(vec2 coord,out float h,out vec4 color,out vec3 crest){
         float t=event.z;
         float scale=activation_weights[i].x;
         int mask=int(activation_weights[i].y);
+        // Preserve the neutral ripple and the pool below the rune.
+        if (mask != 0 && !elemental_activation_waves) continue;
         // Obscurecido removes effective elements but not the activation itself.
         // A neutral mana ripple preserves feedback without inventing an element.
         if(mask==0){
@@ -94,6 +102,88 @@ void activation_sample(vec2 position,out float h,out vec4 color,out vec3 crest){
     color=mix(mix(c0,c1,f.x),mix(c2,c3,f.x),f.y);
     crest=mix(mix(k0,k1,f.x),mix(k2,k3,f.x),f.y);
 }
+// Mineral planes are cut in piece space. Adjacent hardened cells share
+// their veins, while the front crosses each 40 px basin independently.
+vec2 mineral_seed(vec2 p) {
+    vec3 q = fract(p.xyx * vec3(.1031, .1030, .0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.xx + q.yz) * q.zy);
+}
+
+// Reopen the exact seams that were present when the Mana hardened.
+vec3 fracture_surface(vec2 d, vec3 stone, vec3 water, float grain, float ridge,
+                      vec2 near_delta, vec2 far_delta, bool lit) {
+    vec3 seam = vec3(82.,69.,114.)/255.;
+    vec3 blue = vec3(92.,127.,155.)/255.;
+    vec3 glint = vec3(222.,247.,238.)/255.;
+    float t = stone_break;
+    float r = length(d);
+    // Both sides of a joint are measured from their common bisector.
+    vec2 scale = vec2(15.,12.);
+    float gap = .5 * (dot(far_delta,far_delta)-dot(near_delta,near_delta))
+              / max(.001,length((far_delta-near_delta)/scale));
+    vec2 center = d + near_delta*scale;
+    float pulse = t - r*.009;
+    if (pulse < 0.) return stone;
+    float delay = .11*grain + .35*clamp(length(center)/25.,0.,1.);
+    float sink = smoothstep(.28+delay,.54+delay,t);
+    // The mineral faces stay flat. They lose their inner edge first.
+    float opening = 2.5*smoothstep(.115,.47,pulse) + 12.*sink;
+    float edge = min(gap, r - 5.*smoothstep(.16,.52,t)) - opening;
+    if (edge < 0.) return water;
+    if (edge < .63 && pulse < .11) return seam;
+    if (edge < .94) return lit ? glint : blue;
+    if (edge < 1.65 && pulse < .24 && lit) return glint;
+    return stone;
+}
+
+vec3 mineral_surface(vec3 water, vec2 p, vec2 local) {
+    vec2 tile = p / vec2(15.0, 12.0);
+    vec2 cell = floor(tile);
+    vec2 near_delta = vec2(0.0);
+    vec2 far_delta = vec2(0.0);
+    float first = 10.0;
+    float second = 10.0;
+    float grain = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            vec2 key = cell + vec2(float(x), float(y));
+            vec2 seed = mineral_seed(key + vec2(37., 91.));
+            vec2 d = key + .12 + .76 * seed - tile;
+            float dist = dot(d, d);
+            if (dist < first) {
+                second = first;
+                far_delta = near_delta;
+                first = dist;
+                near_delta = d;
+                grain = seed.x;
+            } else if (dist < second) {
+                second = dist;
+                far_delta = d;
+            }
+        }
+    }
+    // A broken cooling front runs from the lower left to the opposite lip.
+    float ridge = sqrt(second) - sqrt(first);
+    float front = stone_fill * 71.0 - 6.0 - (local.x * .56 + 40.0 - local.y)
+                + 3.0 * (grain - .5) + 3.0 * ridge;
+    if (front < -1.5) return water;
+    if (front < 0.0) return vec3(222., 247., 238.) / 255.;
+    vec3 face = (grain < .28 ? vec3(157., 199., 215.) :
+                (grain < .72 ? vec3(179., 216., 222.) : vec3(194., 224., 222.))) / 255.;
+    bool lit = dot(near_delta - far_delta, vec2(.5, 1.)) > 0.;
+    if (ridge < .085 && lit && (grain < .70 || first > .23)) face = vec3(213., 242., 233.) / 255.;
+    if (ridge < .090 && !lit && (grain < .70 || first > .23)) {
+        face = (grain < .32 ? vec3(124., 112., 152.) : vec3(92., 127., 155.)) / 255.;
+    }
+    if (front < 1.3) face = vec3(135., 188., 207.) / 255.;
+    if (stone_stress > .0 && ridge < .14 * stone_stress) {
+        face = lit ? vec3(227., 250., 243.) / 255. : vec3(82., 69., 114.) / 255.;
+    }
+    if (stone_break > 0.) return fracture_surface(local - vec2(20.),face,water,grain,ridge,near_delta,far_delta,lit);
+    return face;
+}
+
 varying vec4 original_modulation;
 void vertex(){original_modulation=COLOR;}
 void fragment(){
@@ -123,6 +213,18 @@ void fragment(){
         else if(height< -0.020) result.rgb=vec3(155.0,171.0,178.0)/255.0;
         // Soften only the animated water; preserve the wall material below.
         result.rgb=mix(vec3(199.0,220.0,208.0)/255.0,result.rgb,wave_contrast);
+        if (afterheat.z >= 0.) {
+            float dist = length(piece_pixel - afterheat.xy);
+            float age = afterheat.z;
+            float arrival = 0.0038 * dist;
+            float hot = smoothstep(arrival,arrival + .21,age) * (1.0-smoothstep(.78,2.75,age));
+            hot *= mix(1.0, .48, smoothstep(14.,98.,dist));
+            // Retain the silhouettes of the basin crests and metal dividers.
+            vec3 amber = vec3(1.0,.698,.428);
+            if (height > .020) amber = vec3(1.0,.913,.646);
+            if (height < -.020) amber = vec3(.862,.458,.322);
+            result.rgb = mix(result.rgb,amber,hot*.92);
+        }
         result.rgb += soul_wave * vec3(0.075, 0.085, 0.080);
         float activity=clamp(abs(activation)*9.,0.,.75);
         result.rgb=mix(result.rgb,activation>0. ? mix(activation_tint,vec3(1.),.45) : activation_tint*.65,activity);
@@ -167,6 +269,12 @@ void fragment(){
             }
             if(red_divider_joints && divider_sample.a>0.1) result.rgb=divider_sample.a>0.75 ? divider_accent : divider_highlight;
         }
+    }
+    if (stone_fill > 0.0 && (mana_pixel || removed_wall)) {
+        // Keep the actual metal joints and the modifier hardware intact.
+        vec4 joint = texture(opening_map, piece_pixel / field_pixels);
+        bool hardware = removed_wall && (joint.b > .1 || (red_divider_joints && joint.a > .1));
+        if (!hardware) result.rgb = mineral_surface(result.rgb, piece_pixel, piece_pixel - cell_pixels);
     }
     COLOR=result*original_modulation;
 }

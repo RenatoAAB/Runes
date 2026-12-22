@@ -1,4 +1,7 @@
 extends Node2D
+signal absorption_changed(active: bool)
+## Only the lit atlas advances the charge. The orb's flight precedes it.
+signal crystal_progress(fraction: float)
 ## The orbit remains the return path for fragments of a simultaneous chord.
 # One golden angle per reference beat. The clock keeps running through every contact.
 const PHI := 1.61803398875
@@ -23,6 +26,7 @@ var _orbit_center := Vector2.ZERO
 var _bend := Vector2.ZERO
 var _age := 0.0
 var _finale: Tween
+var absorbing := false
 
 @onready var element_filter := $ElementFilter
 @onready var split := $Split
@@ -102,6 +106,8 @@ func absorb() -> Tween:
 	_finale = create_tween()
 	_finale.tween_method(_crystal_time, 0.0, PULL_SECONDS + frames / CRYSTAL_FPS, PULL_SECONDS + frames / CRYSTAL_FPS)
 	_finale.tween_callback(_finish_discharge)
+	absorbing = true
+	absorption_changed.emit(true)
 	return _finale
 
 func _crystal_time(seconds: float) -> void:
@@ -118,6 +124,7 @@ func _crystal_time(seconds: float) -> void:
 	crystal.frame = mini(int(age), crystal.hframes * crystal.vframes - 1)
 	$SceneExposure.set_crystal_frame(age)
 	crystal.show()
+	crystal_progress.emit(clampf(age / (crystal.hframes * crystal.vframes), 0.0, 1.0))
 	# At contact the animated facets take over the entire glow.
 	if orb.visible:
 		split.clear(orb, element_filter)
@@ -131,6 +138,9 @@ func _finish_discharge() -> void:
 	orb.hide()
 	crystal.hide()
 	set_process(false)
+	if absorbing:
+		absorbing = false
+		absorption_changed.emit(false)
 
 func clear() -> void:
 	if _finale:

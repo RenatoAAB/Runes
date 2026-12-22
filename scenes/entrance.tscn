@@ -1,0 +1,73 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/practice/entrance.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/practice/practice_layout.gd" id="2"]
+[ext_resource type="Theme" path="res://resources/practice/practice_theme.tres" id="3"]
+[ext_resource type="Texture2D" path="res://sprites/scenes/background-cristal-painel.png" id="4"]
+[ext_resource type="Font" path="res://text/fonts/title.tres" id="5"]
+
+[node name="Entrance" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3")
+script = ExtResource("1")
+
+[node name="Ground" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.14, 0.10, 0.15, 1)
+mouse_filter = 2
+
+[node name="Layout" type="Control" parent="."]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 640.0
+offset_bottom = 360.0
+script = ExtResource("2")
+
+[node name="Chamber" type="TextureRect" parent="Layout"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("4")
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="Layout"]
+offset_left = 206.0
+offset_top = 69.0
+offset_right = 404.0
+offset_bottom = 124.0
+horizontal_alignment = 1
+theme_override_fonts/font = ExtResource("5")
+theme_override_font_sizes/font_size = 48
+theme_override_colors/font_color = Color(0.20, 0.13, 0.22, 1)
+text = "Runes"
+
+[node name="Practice" type="Button" parent="Layout"]
+offset_left = 223.0
+offset_top = 139.0
+offset_right = 388.0
+offset_bottom = 174.0
+text = "Sala de prática"
+
+[node name="Hint" type="Label" parent="Layout"]
+offset_left = 209.0
+offset_top = 175.0
+offset_right = 401.0
+offset_bottom = 197.0
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.23, 0.18, 0.24, 1)
+text = "Experimente sem perder."
+
+[node name="Play" type="Button" parent="Layout"]
+offset_left = 223.0
+offset_top = 211.0
+offset_right = 388.0
+offset_bottom = 245.0
+text = "Iniciar partida"
+

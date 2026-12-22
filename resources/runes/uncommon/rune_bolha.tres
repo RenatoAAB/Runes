@@ -9,7 +9,7 @@
 script = ExtResource("1_data")
 id = "bolha"
 rune_name = "Bolha"
-description = "Reader retorna para o residuo de mana anterior mais proximo."
+description = "Recue o leitor à Mana anterior mais próxima."
 rarity = 1
 elements = Array[int]([1, 3])
 textures = Array[Texture2D]([ExtResource("4_guuyk")])

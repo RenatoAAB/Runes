@@ -6,6 +6,7 @@ extends RichTextEffect
 ## and aggressive color injections (magenta/green/white).
 
 var bbcode := "mana_anomaly_fx"
+var subtle := false
 
 
 func _process_custom_fx(char_fx: CharFXTransform) -> bool:
@@ -17,6 +18,11 @@ func _process_custom_fx(char_fx: CharFXTransform) -> bool:
 	var burst: float = _glitch_trigger(t, idx)
 	var block_intensity: float = _block_glitch(t, idx)
 	var strength: float = clampf(maxf(burst, block_intensity), 0.0, 1.0)
+	if subtle:
+		# Keep letters intact in the small print, even during a burst.
+		char_fx.offset.x += _block_shift(t, idx) * strength
+		char_fx.color = base_color.lerp(Color(0.91, 0.12, 0.60, base_color.a), strength * 0.35)
+		return true
 
 	# Baseline unstable motion.
 	var jitter_seed: float = t * 17.0 + idx * 6.7

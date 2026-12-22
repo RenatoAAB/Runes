@@ -27,7 +27,7 @@ reward = SubResource("part_2")
 script = ExtResource("ext_2")
 selector = ExtResource("ext_4")
 action = SubResource("part_3")
-description_override = "Consuma 1 Resíduo Mânico adjacente para ganhar +1 ativação permanente."
+description_override = "Consuma 1 Mana adjacente para ganhar +1 ativação permanente."
 
 [sub_resource type="Resource" id="part_5"]
 script = ExtResource("ext_7")
@@ -48,7 +48,7 @@ requires_soul = true
 script = ExtResource("ext_1")
 id = "ninfa"
 rune_name = "Ninfa"
-description = "Consuma 1 Resíduo Mânico adjacente para ganhar +1 ativação permanente. Se viva, pontue 1.000."
+description = "Consuma 1 Mana adjacente para ganhar +1 ativação permanente. Se viva, pontue 1.000."
 rarity = 2
 elements = Array[int]([4, 1])
 textures = Array[Texture2D]([ExtResource("ext_3")])

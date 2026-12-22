@@ -15,7 +15,7 @@ func calculate_multiplier(stats: BattleRoundStatistics) -> float:
 
 
 func get_description() -> String:
-	return "×%.1f por cada anomalia de mana criada nessa rodada." % per_anomaly_multiplier
+	return "×%.1f por cada Anomalia criada nessa rodada." % per_anomaly_multiplier
 
 
 func get_activation_count(stats: BattleRoundStatistics) -> int:

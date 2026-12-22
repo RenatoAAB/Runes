@@ -1,5 +1,6 @@
 class_name ExtraInventoryUI
 extends PanelContainer
+const PieceKit := preload("res://scripts/ui/shop_piece_kit.gd")
 
 ## UI component for displaying non-rune items: relics, modifiers, and slot pieces.
 ## Provides a tabbed or sectioned view of different item types.
@@ -268,19 +269,14 @@ func _create_piece_item(piece: SlotPieceInstance) -> Control:
 	style.content_margin_bottom = 4
 	item.add_theme_stylebox_override("panel", style)
 	
-	# Use SlotPiecePreviewGrid to draw the piece shape with slot-styled cells
-	var center = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	item.add_child(center)
-	
-	var preview_grid = SlotPiecePreviewGrid.new()
-	preview_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(preview_grid)
-	# Auto-fit to fill the item area (minus margins)
-	var fit_area = item_size - Vector2(12, 12)
-	preview_grid.setup_auto_fit_instance(piece, fit_area, 2)
-	
+	var icon := TextureRect.new()
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	icon.texture = PieceKit.texture_for(piece.get_current_shape())
+	item.add_child(icon)
+
 	item.gui_input.connect(_on_piece_input.bind(piece))
 	item.mouse_entered.connect(_on_item_hover.bind(piece, "piece"))
 	item.mouse_exited.connect(_on_item_unhover)

@@ -18,7 +18,12 @@ const LINE_HEIGHT := 16
 const CONTENT_WIDTH := 364.0
 const ResidueFX = preload("res://scripts/ui/tooltip_fx_mana_residue.gd")
 const AnomalyFX = preload("res://scripts/ui/tooltip_fx_mana_anomaly.gd")
-const NOTEBOOK = preload("res://sprites/ui/round_result_notebook.png")
+const Ink := preload("res://scripts/ui/keyword_ink.gd")
+const Motion := preload("res://scripts/ui/book_motion.gd")
+const PORTRAIT_INK := preload("res://resources/shaders/engraved_portrait.gdshader")
+var _engraving := ShaderMaterial.new()
+var _atmosphere := ColorRect.new()
+var _reveal: Tween
 const HEAT_ICON = preload("res://sprites/ui/notebook/icons/heat.png")
 
 @export var title_label: Label
@@ -196,7 +201,7 @@ func _process(_delta: float) -> void:
 				_inspect_data = NotebookContent.rune(snapshot, _inspect_pages)
 			var points := int(row.get("points", 0))
 			var uses := int(row.get("activations", 0))
-			outcome = "%s %s · %d %s" % [_number(points), _plural(points, "ponto", "pontos"), uses, _plural(uses, "ativação", "ativações")]
+			outcome = "%s %s · %d %s" % [_number(points), _plural(points, "ponto", "pontos"), uses, _plural(uses, "carga", "cargas")]
 			for note in _heat_notes(row):
 				outcome += "\n" + NotebookContent.rich("{heat}" + note)
 		"relic":
@@ -247,6 +252,11 @@ func _build() -> void:
 	modal.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton: modal.accept_event())
 	modal_layer.add_child(modal)
+	_engraving.shader = PORTRAIT_INK
+	_atmosphere.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_atmosphere.color = Color.TRANSPARENT
+	modal.add_child(_atmosphere)
+	_atmosphere.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	page = Control.new()
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	modal.add_child(page)
@@ -255,8 +265,11 @@ func _build() -> void:
 	page.offset_right = -5
 	page.offset_top = -164
 	page.offset_bottom = 164
-	var cover := _icon(page, NOTEBOOK, Vector2.ZERO, Vector2(430,328))
-	cover.stretch_mode = TextureRect.STRETCH_SCALE
+	var cover := Panel.new()
+	cover.add_theme_stylebox_override("panel", Ink.surface())
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.add_child(cover)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	title_label = _text(page, "Anotações da rodada", Vector2(25,8), 263, TITLE_SIZE,INK,true,1.0)
 	status_label = _text(page, "", Vector2(25,44), 191, BODY_SIZE, TEAL)
 	_symbol(page,"mana",Vector2(218,44))
@@ -316,6 +329,7 @@ func _build() -> void:
 	modal.add_child(notebook)
 
 func show_result(is_victory: bool, final_score: int, target_score: int, run_completed: bool = false) -> void:
+	var opening := not visible or _is_victory != is_victory or _is_run_complete != run_completed
 	_pointer = Vector2(-1, -1)
 	_inspect_shift = Input.is_key_pressed(KEY_SHIFT)
 	_is_victory = is_victory
@@ -338,6 +352,25 @@ func show_result(is_victory: bool, final_score: int, target_score: int, run_comp
 	if _suspended_input.is_empty(): _suspend_input(get_viewport())
 	show()
 	continue_button.grab_focus()
+	if opening:
+		_present_outcome()
+
+func _present_outcome() -> void:
+	# The round is already frozen. Only presentation changes on opening a report.
+	if _reveal:
+		_reveal.kill()
+	var cue: StringName = &"run_won" if _is_run_complete else (&"level_clear" if _is_victory else &"level_loss")
+	var audio := get_node("/root/SoundManager")
+	audio.play_detail(&"ledger_open")
+	audio.play_detail(cue)
+	Motion.turn(page)
+	_atmosphere.color = Color.TRANSPARENT
+	var tint := Color(0.18, 0.13, 0.20, 0.25)
+	if _is_victory:
+		tint = Color(0.56, 0.97, 0.89, 0.11 if _is_run_complete else 0.05)
+	status_label.add_theme_color_override("font_color", TEAL if _is_victory else RED)
+	_reveal = create_tween()
+	_reveal.tween_property(_atmosphere, "color", tint, 0.30).set_trans(Tween.TRANS_SINE)
 
 func _populate(_final_score: int, _target_score: int) -> void:
 	_clear_inspection()
@@ -500,7 +533,7 @@ func _heat_notes(rune: Dictionary) -> PackedStringArray:
 
 func _rune_entry(rune: Dictionary, y: float, available_width := CONTENT_WIDTH) -> float:
 	var start := y
-	_icon(content,rune.get("icon"),Vector2(0,y))
+	_icon(content,rune.get("icon"),Vector2(0,y)).material = _engraving
 	var total := int(rune.get("charges_consumed",0))+int(rune.get("charges_remaining",0))
 	var head: Array = [{"text":_rune_name(rune)},
 		{"symbol":"laser","text":_number(rune.get("points",0)),"color":TEAL},
@@ -578,13 +611,13 @@ func _modifier_atom(modifier: Dictionary) -> Dictionary:
 		"buff_multiplier": parts = [{"text":"bônus ×"+_decimal(amount)}]
 		"stored_score": parts = [{"symbol":"laser"},{"text":_number(amount)+" "+_plural(int(amount), "ponto guardado", "pontos guardados")}]
 		"effects": parts = [{"text":"efeitos ×"+_decimal(amount)}]
-		"batch": parts = [{"symbol":"lightning"},{"text":"%s %s · %s" % [_number(amount), _plural(int(amount), "ativação", "ativações"), _spent_label(int(modifier.get("detail",0)))]}]
+		"batch": parts = [{"symbol":"lightning"},{"text":"%s %s · %s" % [_number(amount), _plural(int(amount), "carga", "cargas"), _spent_label(int(modifier.get("detail",0)))]}]
 		"charges_preserved": parts = [{"symbol":"lightning"},{"text":"cargas preservadas"}]
 		"connected": parts = [{"symbol":"lightning"},{"text":"ativada por conexão"}]
 		"condition_bypassed": parts = [{"text":"condição dispensada"}]
 		"element": parts = [{"icon":load(ElementIcons.ICON_PATHS[int(amount)]),"badge":true},{"text":"elemento"}]
 		"created": parts = [{"text":"criada"}]
-		"restored_residue": parts = [{"symbol":modifier.get("detail","")},{"text":"restaurado"}]
+		"restored_residue": parts = [{"symbol":modifier.get("detail","")},{"text":"reposta"}]
 		_: parts = [{"text":kind}]
 	parts.append({"symbol":"arrow_left"})
 	if modifier.get("icon")!=null: parts.append({"icon":modifier.icon})
@@ -670,6 +703,7 @@ func _flow(atoms: Array, y: float, x := 0.0, width := CONTENT_WIDTH) -> float:
 				drawn = base
 			elif part.has("icon"):
 				var source := _icon(content,part.icon,Vector2(part_x,part_y),Vector2.ONE*float(part.get("size",16)))
+				source.material = _engraving
 				source.set_meta("flow_source",true)
 				if part.get("overlay","")=="created_plus": _badge(source,16)
 				if part.get("badge",false): _badge(source,8)
@@ -739,15 +773,15 @@ func _build_legend() -> void:
 		["arrow","À direita da seta, quantas vezes a runa ativou"],
 		["plus","+ na runa: criada; X: destruída"],
 		["petrified","Slot petrificado"],
-		["mana_residue","Resíduo Mânico"],
-		["mana_anomaly","Anomalia Mânica"],
+		["mana_residue",TooltipTexts.MANA_RESIDUE],
+		["mana_anomaly",TooltipTexts.MANA_ANOMALY],
 		["heat","Calor gerado ou consumido pela runa"]]
 	for i in items.size():
 		_symbol(legend_panel,items[i][0],Vector2(0,i*17))
 		if items[i][0] in ["mana_residue","mana_anomaly"]:
 			_mana_term(legend_panel,items[i][0],Vector2(24,i*17),CONTENT_WIDTH-24)
 		else: _text(legend_panel,items[i][1],Vector2(24,i*17),CONTENT_WIDTH-24)
-	_text(legend_panel,"Cargas gastas neste grupo de ativações.",Vector2(0,174),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
+	_text(legend_panel,"Cargas gastas por este grupo de runas.",Vector2(0,174),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
 	_text(legend_panel,"Passe o mouse nos itens e segure Shift para ver as notas.",Vector2(0,192),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
 	legend_panel.hide()
 	legend_button.pressed.connect(func():
@@ -757,7 +791,7 @@ func _build_legend() -> void:
 func _mana_term(parent: Node, kind: String, pos: Vector2, width: float) -> RichTextLabel:
 	var anomaly := kind=="mana_anomaly"
 	var code := "mana_anomaly_fx" if anomaly else "mana_residue_fx"
-	var term := "Anomalia Mânica" if anomaly else "Resíduo Mânico"
+	var term := TooltipTexts.MANA_ANOMALY if anomaly else TooltipTexts.MANA_RESIDUE
 	var rich := RichTextLabel.new()
 	rich.position=pos
 	rich.size=Vector2(width,18)/TEXT_SCALE
@@ -789,7 +823,7 @@ func _residue_line(verb: String, count: int, kind: String, y: float) -> float:
 
 func _mana_line(prefix: String, kind: String, y: float) -> float:
 	var anomaly := kind == "mana_anomaly"
-	var term := "Anomalia Mânica" if anomaly else "Resíduo Mânico"
+	var term := TooltipTexts.MANA_ANOMALY if anomaly else TooltipTexts.MANA_RESIDUE
 	var code := "mana_anomaly_fx" if anomaly else "mana_residue_fx"
 	# The notebook needs dark ink on paper; retain the exact tooltip FX scripts.
 	var color := INK.to_html(false) if anomaly else TEAL.to_html(false)
@@ -920,6 +954,11 @@ func _on_continue_pressed() -> void:
 	if _continue_emitted: return
 	_continue_emitted = true
 	continue_button.disabled = true
+	var terminal := not _is_victory or _is_run_complete
+	get_node("/root/SoundManager").play_detail(&"run_close" if terminal else &"level_reset")
+	var board := get_parent() as MainController
+	if board:
+		Motion.close(board.get_node("UI/GameUI"))
 	hide()
 	continue_pressed.emit()
 

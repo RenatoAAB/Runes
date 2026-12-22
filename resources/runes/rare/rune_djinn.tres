@@ -16,13 +16,13 @@ destination_selector = ExtResource("ext_6")
 script = ExtResource("ext_2")
 selector = ExtResource("ext_4")
 action = SubResource("part_1")
-description_override = "Reapareça em um slot aleatório sem gastar carga. Se vivo, consuma 1 Resíduo Mânico adjacente para ativar as runas ao lado do Djinn no destino, mesmo as que têm zero cargas. Elas preservam suas cargas."
+description_override = "Reapareça em um slot aleatório sem gastar carga. Se vivo, consuma 1 Mana adjacente para ativar as runas ao lado do Djinn no destino, mesmo as que têm zero cargas. Elas preservam suas cargas."
 
 [resource]
 script = ExtResource("ext_1")
 id = "djinn"
 rune_name = "Djinn"
-description = "Reapareça em um slot aleatório sem gastar carga. Se vivo, consuma 1 Resíduo Mânico adjacente para ativar as runas ao lado do Djinn no destino, mesmo as que têm zero cargas. Elas preservam suas cargas."
+description = "Reapareça em um slot aleatório sem gastar carga. Se vivo, consuma 1 Mana adjacente para ativar as runas ao lado do Djinn no destino, mesmo as que têm zero cargas. Elas preservam suas cargas."
 rarity = 2
 elements = Array[int]([4, 3])
 textures = Array[Texture2D]([ExtResource("ext_3")])

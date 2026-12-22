@@ -41,6 +41,8 @@ func _apply(amount: int, rune: RuneInstance, ctx: EffectContext, slot: GridSlot,
 			return
 		var current = rune.permanent_buffs.get("score_bonus", 0)
 		rune.permanent_buffs["score_bonus"] = current + final_amount
+		if final_amount != 0:
+			ctx.resolved(&"score_permanent", slot)
 		EffectLogger.log_score(ctx, final_amount, rune.data.id if rune.data else "?")
 		# Notify reactive passives (e.g. Topázio — ON_BUFF_RECEIVED)
 		if emit_buff_received_event and slot and rune:

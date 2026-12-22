@@ -23,7 +23,7 @@ func on_round_advanced(old_level: int, new_level: int, new_target: int) -> void:
 		return
 
 	if _level_label:
-		_animate_label_transition(_level_label, "Level %d" % new_level)
+		_animate_label_transition(_level_label, "Nível %d" % new_level)
 	if _target_label:
 		_animate_label_transition(_target_label, "%d" % new_target)
 

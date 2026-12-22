@@ -11,6 +11,13 @@ import tempfile
 import time
 
 SUITES = {
+    "reading_filters": "tests/test_reading_filters.gd",
+    "ritual": "tests/test_ritual.gd",
+    "mana_stack": "tests/test_mana_stack.gd",
+    "reading_events": "tests/test_reading_events.gd",
+    "audio_materials": "tests/test_audio_materials.gd",
+    "practice": "tests/test_practice_room.gd",
+    "tooltip_writing": "tests/test_tooltip_writing.gd",
     "notebook_rules": "tests/test_notebook_rules.gd",
     "notebook_ui": "tests/test_notebook_ui.gd",
     "runes_v5": "tests/test_runes_v5.gd",
@@ -22,6 +29,7 @@ SUITES = {
     "modifier_activation": "tests/test_modifier_activation.gd",
     "relic_activation_ui": "tests/test_relic_activation_ui.gd",
     "relic_activation": "tests/test_relic_activation.gd",
+    "crystal_entity": "tests/test_crystal_entity.gd",
     "read_focus": "tests/test_rune_read_focus.gd",
     "mana_activation": "tests/test_rune_mana_activation.gd",
     "mana_visual": "tests/test_mana_piece_integration.gd",
@@ -126,12 +134,26 @@ def main():
     if imported['returncode'] == 0 and not imported['script_errors']:
         for name in args.suite or SUITES:
             command = [args.godot, '--audio-driver', 'Dummy', '--path', str(project), '--script', 'res://' + SUITES[name]]
-            if args.render and name in ('notebook_ui', 'runes_v5', 'phoenix_heat', 'ui', 'slot_presentation', 'round_ui', 'mana_activation', 'relic_activation_ui', 'diegetic_numerals', 'panel_inscription'):
+            if args.render and name in ('crystal_entity', 'practice', 'notebook_ui', 'runes_v5', 'phoenix_heat', 'ui', 'slot_presentation', 'round_ui', 'mana_activation', 'relic_activation_ui', 'diegetic_numerals', 'panel_inscription'):
                 command += ['--rendering-method', 'gl_compatibility', '--resolution', '640x360', '--position', '-2000,-2000', '--', '--capture']
             else:
                 command.insert(1, '--headless')
+                if name == 'practice':
+                    command += ['--fixed-fps', '60']
+            if name == 'tooltip_writing':
+                command += ['--', str(output/'tooltip_catalog.json')]
             result = execute(command, output, name, args.timeout, environment(name))
             result['passed'] = result['returncode'] == 0 and not result['script_errors'] and result['checks'] is not None and result['failures'] == 0
+            if name == 'tooltip_writing' and result['passed']:
+                from tooltip_metrics import write_report
+                try:
+                    result['editorial'] = write_report(output, source/'docs/tooltip_baseline.json')
+                    print('Escrita das tooltips:', output/'tooltip_metrics.json', flush=True)
+                    for line in result['editorial']:
+                        print(' ', line, flush=True)
+                except (ValueError, KeyError, OSError) as error:
+                    result.update(passed=False, editorial_error=str(error))
+                    print('Erro ao medir as tooltips:', error, flush=True)
             report['suites'][name] = result
             print(f"{name}: {'PASS' if result['passed'] else 'FAIL'} ({result['checks']} checks)", flush=True)
     report['source_unchanged'] = all(digest(source/rel) == sha for rel, sha in before.items())

@@ -10,7 +10,7 @@
 script = ExtResource("1_data")
 id = "empatia"
 rune_name = "Empatia"
-description = "Se adjacente a residuo manico, consuma-o e copie os efeitos da runa anterior."
+description = "Se houver Mana ao lado, consuma-a e copie os efeitos da runa anterior."
 rarity = 2
 elements = Array[int]([4, 1])
 textures = Array[Texture2D]([ExtResource("5_bvu88")])

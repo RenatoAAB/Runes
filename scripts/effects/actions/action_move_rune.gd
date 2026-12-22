@@ -55,6 +55,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		var moved_rune := source_slot.rune
 		if _move_between_slots(ctx.battle.grid, source_slot, destination_slot) and moved_rune:
 			ctx.battle.record_rune_moved(moved_rune)
+			ctx.resolved(&"rune_swap" if source_slot.rune else &"rune_shift", destination_slot, source_slot)
 
 
 func _pick_destination(ctx: EffectContext, source_slot: GridSlot) -> GridSlot:

@@ -327,10 +327,12 @@ func check_relic_presentation() -> void:
 	set_money(0)
 	await settle()
 	await click_relic_seal()
+	check(tooltip.panel == tooltip.notebook and tooltip.header.get_parsed_text() == "Selar relíquia" and tooltip.notebook.meta.get_parsed_text().contains("Sem Mana"), "Book explains an unaffordable seal")
 	check(not manager.relic_sealed and root.get_node("Stats").get_money() == 0 and manager.available_relics == [data], "Insufficient mana rejects actual seal click without state or offer changes")
 	set_money(100)
 	await settle()
 	await click_relic_seal()
+	check(tooltip.panel == tooltip.notebook and tooltip.header.get_parsed_text() == "Soltar selo" and tooltip.label.get_parsed_text().contains("sem custo extra"), "Sealing updates the book without leaving the crystals")
 	check(manager.relic_sealed and root.get_node("Stats").get_money() == 99 and manager.available_relics == [data], "Actual seal click costs exactly one mana and keeps the offer")
 	await move_mouse(Vector2(620,15))
 	state = presentation.states[0]
@@ -395,7 +397,7 @@ func check_relic_presentation() -> void:
 	check(main._extra_inventory.relics.size() == 1 and root.get_node("Stats").get_money() == 0 and manager.available_relics.is_empty(), "Repeated purchase click cannot duplicate relic or charge again")
 	await create_timer(0.6).timeout
 	check(shop.relic_seal_button.phase == "open" and shop.relic_seal_button.current_frame == 0, "Automatic release returns altar crystals to their open frame")
-	check(shop.relic_seal_button.info_label.text.contains("Altar livre e vazio"), "Purchased altar tooltip describes waiting for next round")
+	check(tooltip.panel == tooltip.notebook and tooltip.header.get_parsed_text() == "Altar vazio" and tooltip.label.get_parsed_text().contains("próxima rodada"), "Purchased altar tooltip describes waiting for next round")
 	await move_mouse(Vector2(620,15))
 	await snap("presentation-purchased-unsealed")
 	# A one-entry pool proves refresh stocks a new offer without depending on RNG.

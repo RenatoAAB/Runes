@@ -1,9 +1,16 @@
-[gd_resource type="FontVariation" load_steps=3 format=3]
+[gd_resource type="FontVariation" load_steps=4 format=3]
 
-[ext_resource type="FontFile" path="res://text/fonts/pixel_operator.res" id="1_face"]
+[ext_resource type="FontFile" path="res://text/fonts/RunesEntalhe.res" id="1_face"]
 [ext_resource type="FontFile" path="res://text/fonts/notebook_glyphs.res" id="2_symbols"]
 
+[sub_resource type="SystemFont" id="SystemFont_marks"]
+font_names = PackedStringArray("Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans")
+
 [resource]
-resource_name = "Corpo — Pixel Operator"
+resource_name = "Corpo — Runes Entalhe"
 base_font = ExtResource("1_face")
-fallbacks = Array[Font]([ExtResource("2_symbols")])
+variation_transform = Transform2D(0.86, 0, 0, 1, 0, 0)
+spacing_top = -2
+spacing_bottom = -1
+spacing_glyph = -2
+fallbacks = Array[Font]([ExtResource("2_symbols"), SubResource("SystemFont_marks")])

@@ -35,6 +35,8 @@ func execute(ctx: EffectContext, _targets: Array[GridSlot]) -> void:
 		var final_bonus = activation_bonus * mult
 		var current: int = slot.rune.permanent_buffs.get("activation_bonus", 0)
 		slot.rune.permanent_buffs["activation_bonus"] = current + final_bonus
+		if final_bonus != 0:
+			ctx.resolved(&"charge_permanent", slot)
 		EventBus.notify_buff_received(slot, slot.rune)
 
 

@@ -13,7 +13,9 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 	for slot in targets:
 		if slot.is_empty():
 			continue
-		slot.rune.next_activation_free = true
+		if not slot.rune.next_activation_free:
+			slot.rune.next_activation_free = true
+			ctx.resolved(&"charge_reserved", slot)
 
 
 func get_empty_preview_text() -> String:

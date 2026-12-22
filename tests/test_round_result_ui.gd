@@ -47,7 +47,7 @@ func inspect_top_rows(popup: BattleResultScreen) -> void:
 	var old_scroll := popup.scroll.scroll_vertical
 	await move_mouse(rune_point)
 	check(popup.notebook.visible and popup.notebook.header.get_parsed_text() == "Rocha", "Hover on the first physical rune opens its loose sheet")
-	check(popup.notebook.result.get_parsed_text().contains("450 pontos · 3 ativações"), "The hovered copy shows its own frozen round contribution")
+	check(popup.notebook.result.get_parsed_text().contains("450 pontos · 3 cargas"), "The hovered copy shows its own frozen round contribution")
 	await capture_pair("round-result-hover-rune")
 	await result_key(KEY_SHIFT, true)
 	check(popup.notebook.diagram.visible and popup.notebook.diagram.pages.size() == 2, "Holding Shift exposes both effects of the historical rune")
@@ -340,7 +340,7 @@ func inspect_oversized_record(stats: Node) -> void:
 	if variant_label:
 		await move_mouse(center(variant_label))
 		var rule := popup.notebook.label.get_parsed_text().replace("\u00a0", " ")
-		check(popup.notebook.header.get_parsed_text() == variant_label.text and rule.contains("Anomalia Mânica"), "The historical anomalous variant retains both its modifier rule and its anomaly")
+		check(popup.notebook.header.get_parsed_text() == variant_label.text and rule.contains("Anomalia"), "The historical anomalous variant retains both its modifier rule and its anomaly")
 		check(not preload("res://resources/slot_modifiers/slot_enhancer.tres").is_anomalous, "Inspecting an older variant preserves the shared catalog resource")
 	popup.queue_free()
 	await settle()
@@ -452,7 +452,7 @@ func petrification_regression() -> void:
 	var rendered := "\n".join(texts(popup.content))
 	check(popup.flow_records.filter(func(f): return f.kind=="petrified" and f.type=="residues_produced").size()==1 and rendered.contains("petrificou"),"Real Diamante shows petrification using its dedicated state symbol")
 	check(popup.flow_records.any(func(f): return f.type=="lightning") and not rendered.contains("carga gasta") and not rendered.contains("cargas gastas"),"Single execution uses capacity-to-executions group without redundant consumed label")
-	check(not rendered.contains("Resíduo Mânico") and not rendered.contains("Anomalia Mânica"),"Petrification alone never acquires a mana label or FX")
+	check(not rendered.contains("Mana") and not rendered.contains("Anomalia"),"Petrification alone never acquires a mana label or FX")
 	await capture_pair("round-result-diamante")
 	popup.queue_free()
 	await settle()
@@ -524,7 +524,7 @@ func production_capture() -> void:
 	first.set_max_activations_override(1)
 	var point := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
 	await move_mouse(point)
-	check(popup.notebook.meta.get_parsed_text().contains("30 ativações") and popup.notebook.result.get_parsed_text().contains("3 ativações"), "Mutating the live rune after the Reader finishes preserves the sheet's historical capacity and actual executions")
+	check(popup.notebook.meta.get_parsed_text().contains("30 cargas") and popup.notebook.result.get_parsed_text().contains("3 cargas"), "Mutating the live rune after the Reader finishes preserves the sheet's historical capacity and actual executions")
 	first.clear_max_activations_override()
 	for i in 12: await wheel(Vector2(300,180))
 	await capture_pair("round-result-production-scroll")
@@ -574,6 +574,12 @@ func mana_round_regression() -> void:
 		manager.current_target_score = scenario.target
 		manager.current_phase = GameEnums.GamePhase.BATTLE
 		var paid_before := paid.size()
+		var audio := root.get_node("SoundManager")
+		var heard: Array[StringName] = []
+		var listen := func(id: StringName): heard.append(id)
+		var was_enabled: bool = audio.sfx_enabled
+		audio.sfx_enabled = true
+		audio.cue_played.connect(listen)
 		manager._on_battle_finished(reader.total_score)
 		await settle()
 		var popup: BattleResultScreen = manager._result_screen
@@ -588,10 +594,15 @@ func mana_round_regression() -> void:
 		# Re-showing must retain the same projection without credit or recalculation.
 		popup.show_result(popup._is_victory,10,scenario.target,popup._is_run_complete)
 		check(popup.summary==report and paid.size()==paid_before,"Reopening result retains frozen total and never pays")
+		var outcome: StringName = &"run_won" if popup._is_run_complete else (&"level_clear" if popup._is_victory else &"level_loss")
+		check(heard.count(&"ledger_open") == 1 and heard.count(outcome) == 1, "Reporting an outcome once survives reflow without duplicate sound")
 		await move_mouse(center(popup.continue_button))
 		await button(true)
 		await button(false)
 		await settle()
+		audio.cue_played.disconnect(listen)
+		audio.sfx_enabled = was_enabled
+		check(heard.count(&"run_close" if scenario.terminal else &"level_reset") == 1, "Continue distinguishes a completed run from a new round")
 		if scenario.terminal:
 			check(paid.size()==paid_before and stats.get_money()==ShopConfig.STARTING_MANA,"Defeat and final victory restart without normal victory payout")
 			check(stats.get_round_summary().is_empty(),"Terminal restart clears the previous summary and reward projection")

@@ -18,6 +18,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			clone.permanent_buffs[key] = ctx.source_rune.permanent_buffs[key]
 		clone.permanent_elements = ctx.source_rune.permanent_elements.duplicate()
 		slot.set_rune(clone)
+		ctx.resolved(&"rune_duplicate", slot)
 		if ctx.battle.grid:
 			ctx.battle.grid.slot_changed.emit(slot.grid_position)
 		if ctx.battle.event_bus:

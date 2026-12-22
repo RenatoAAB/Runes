@@ -1,0 +1,26 @@
+{
+  "powder": {
+    "name": "spinopel-shaking-a-powder-bottle-281274.mp3",
+    "source": "User-provided local reference",
+    "license": "Not independently verified",
+    "mp3_sha256": "eab2b4dc7ccd1787c7435d167c71c82b7d9ee7aa4cd6ded83d599bb3bf248dd1",
+    "source_seconds": [
+      0.059,
+      1.94
+    ],
+    "format": "32 kHz mono PCM16",
+    "sha256": "56e4fcdd0016b4c6a78116699a01bbba04cae08c3731cd3fb5524d0329ceea87"
+  },
+  "shimmer": {
+    "name": "floraphonic-fairy-dust-shimmer-1-175611.mp3",
+    "source": "User-provided local reference",
+    "license": "Not independently verified",
+    "mp3_sha256": "ae59575a12dac692b1316a56494705b8b1176f508d945f513933db4b82109623",
+    "source_seconds": [
+      0.012,
+      3.56
+    ],
+    "format": "32 kHz mono PCM16",
+    "sha256": "b2ade2716673bc58423e68658436b186116ff8bce5d5c04db85dcae0cf1abaad"
+  }
+}

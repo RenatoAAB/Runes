@@ -217,7 +217,7 @@ func exercise_catalog() -> void:
 	await exercise_rune_plate(sample_rune, main.grid_manager.get_slot(GOTA), "", "board")
 	check(tooltip.label.get_parsed_text().count(repeated.description_override) == 2, "Duplicate effects keep both authored rows")
 	main.grid_manager.remove_rune(GOTA)
-	sample.description_override = "DescriÃ§Ã£o especÃ­fica de ensaio"
+	sample.description_override = "Descrição específica de ensaio"
 	await move_mouse(Vector2(630, 60))
 	check(main.grid_manager.place_rune_instance(sample_rune, GOTA), "Place description override fixture")
 	await hover_cell(GOTA)
@@ -347,8 +347,8 @@ func check_focused_page(rune: RuneInstance, indices: Array[int], pos: int, price
 			check(not target.text.contains("sprites/runes") and location.get_parsed_text().contains("Aqui"), "Petrification identifies the cell independently of its occupant in " + identity)
 		if rune.data.id == "fluxo":
 			var rule := words(tooltip.label.text)
-			check(rule.contains("+2 ativações") and rule.contains("próximo slot") and rule.contains("nesta rodada"),
-				"Fluxo describes its actual two temporary activations and next-slot recipient in Portuguese for " + identity)
+			check(rule.contains("+2 cargas") and rule.contains("próximo slot") and rule.contains("nesta rodada"),
+				"Fluxo describes its actual two temporary charges and next-slot recipient in Portuguese for " + identity)
 	if not rune.data.effects[index].description_override.is_empty():
 		var entry := NotebookContent.RuneEntries.text_for(rune.data)
 		var expected := rune.data.effects[index].description_override
@@ -390,7 +390,7 @@ func check_rune_plate(rune: RuneInstance, slot: GridSlot, price: String, locatio
 func exercise_distinct_targets() -> void:
 	var data: RuneData = load("res://resources/runes/common/rune_gota.tres").duplicate()
 	data.id = "two_directions"
-	data.rune_name = "Duas direÃ§Ãµes"
+	data.rune_name = "Duas direções"
 	var above: GameEffect = data.effects[0].duplicate()
 	var direction := SelectorDirectional.new()
 	direction.direction = SelectorDirectional.Direction.ABOVE

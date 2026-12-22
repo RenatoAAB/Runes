@@ -32,6 +32,8 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			var mult = _get_enhancer_multiplier(slot)
 			var current = target_rune.stat_modifiers.get("activation_bonus", 0)
 			target_rune.stat_modifiers["activation_bonus"] = current + buff_amount * mult
+			if buff_amount * mult != 0:
+				ctx.resolved(&"charge_shift", slot)
 
 	if simultaneous:
 		ctx.battle.end_simultaneous_batch()
