@@ -166,6 +166,7 @@ func run() -> void:
 		main.game_manager.current_phase = blocked_phase
 		check(board_rune._get_drag_data(Vector2.ZERO) == null, "Phase %d blocks dragging" % blocked_phase)
 	main.game_manager.current_phase = phase
+	await check_inventory_drag(target, rune)
 	await check_relic_presentation()
 	for relic_key in ["alchemist", "squire", "destroyer", "creator", "engineer", "anomalous", "boulder", "bulwark", "child", "inferno", "ocean", "sky", "ether", "void", "return", "collector", "conductor", "clown"]:
 		await check_relic_art(relic_key)
@@ -173,6 +174,50 @@ func run() -> void:
 	file.store_string(JSON.stringify(cases,"\t"))
 	print("RUNE INTERACTIONS: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+func check_inventory_drag(board: SlotUI, rune: RuneInstance) -> void:
+	var sounds := root.get_node("SoundManager")
+	var contacts: Array[StringName] = []
+	var listen := func(id: StringName):
+		if id in [&"drag_start", &"drop_success", &"drop_fail"]:
+			contacts.append(id)
+	sounds.cue_played.connect(listen)
+	var pocket: SlotUI
+	for slot in main.inventory_ui_slots:
+		if not slot.rune_ui and not slot.item_ui:
+			pocket = slot
+			break
+	check(pocket != null, "Test inventory has a free destination")
+	if not pocket:
+		sounds.cue_played.disconnect(listen)
+		return
+	await grab(board.rune_ui)
+	await move_mouse(center(pocket), true)
+	check(drop_state(pocket) == 1, "Empty inventory slot accepts the rune")
+	await snap("in-hand")
+	await button(false)
+	check(not board.rune_ui and pocket.rune_ui and pocket.rune_ui.rune_instance == rune, "Drop transfers the original rune to the chosen pocket")
+	check(contacts == [&"drag_start", &"drop_success"], "Inventory drop plays the standard landing sound once")
+	if not pocket.rune_ui:
+		sounds.cue_played.disconnect(listen)
+		return
+	await snap("inventory-drop")
+	contacts.clear()
+	await grab(pocket.rune_ui)
+	await snap("inventory-drag")
+	await move_mouse(Vector2(620, 15), true)
+	await button(false)
+	check(contacts == [&"drag_start", &"drop_fail"], "Cancelled inventory drag plays the standard cancellation sound")
+	check(pocket.rune_ui.rune_instance == rune and main.inventory_manager.has_rune(rune), "Cancel preserves pocket and ownership")
+	contacts.clear()
+	await grab(pocket.rune_ui)
+	await move_mouse(center(board), true)
+	check(drop_state(board) == 1, "Board targets still respond after cancellation")
+	await button(false)
+	check(not pocket.rune_ui and board.rune_ui and board.rune_ui.rune_instance == rune, "Immediate pickup returns the same rune to the panel")
+	check(contacts == [&"drag_start", &"drop_success"], "Board drop uses standard drag sounds")
+	sounds.cue_played.disconnect(listen)
+
 
 func set_money(amount: int) -> void:
 	var event := EconomyEvent.new()

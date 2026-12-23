@@ -234,7 +234,7 @@ func _refresh_slot_sprite() -> void:
 		SlotContext.RELIC:
 			_slot_sprite.texture = texture_relic if texture_relic else texture_panel_empty
 		SlotContext.INVENTORY:
-			_slot_sprite.texture = texture_inventory if texture_inventory else texture_panel_empty
+			_slot_sprite.texture = texture_inventory
 		SlotContext.SHOP:
 			_slot_sprite.texture = texture_shop if texture_shop else texture_panel_empty
 		SlotContext.PANEL:

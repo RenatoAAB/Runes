@@ -653,6 +653,8 @@ func _generate_inventory_ui() -> void:
 		if default_tooltip_label_settings:
 			slot_ui.tooltip_label_settings = default_tooltip_label_settings
 		
+		# The painted box already contains the dividers. Preserve the slot and its item layers.
+		slot_ui.texture_inventory = null
 		slot_ui.set_slot_context(SlotUI.SlotContext.INVENTORY)
 		# Connect signals
 		if not slot_ui.rune_dropped.is_connected(_on_rune_dropped):
