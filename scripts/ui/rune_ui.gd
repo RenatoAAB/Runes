@@ -183,7 +183,9 @@ func _get_drag_data(at_position: Vector2) -> Variant:
 	_drag_mouse_filter = mouse_filter
 	_drag_z_index = z_index
 	_drag_top_level = is_set_as_top_level()
-	var origin := get_global_transform()
+	# Only resting runes inherit the inventory box's tilt and enlarged scale.
+	var from_inventory: bool = parent is SlotUI and parent.slot_context == SlotUI.SlotContext.INVENTORY
+	var origin := Transform2D.IDENTITY if from_inventory else get_global_transform()
 	_drag_offset = origin.basis_xform(at_position)
 	set_as_top_level(true)
 	rotation = origin.get_rotation()

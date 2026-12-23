@@ -191,6 +191,8 @@ func check_inventory_drag(board: SlotUI, rune: RuneInstance) -> void:
 	if not pocket:
 		sounds.cue_played.disconnect(listen)
 		return
+	# Use the panel basis without the temporary impact tween on the slot.
+	var panel_pose: Transform2D = main.grid_container.get_global_transform() * board.rune_ui.get_transform()
 	await grab(board.rune_ui)
 	await move_mouse(center(pocket), true)
 	check(drop_state(pocket) == 1, "Empty inventory slot accepts the rune")
@@ -202,11 +204,18 @@ func check_inventory_drag(board: SlotUI, rune: RuneInstance) -> void:
 		sounds.cue_played.disconnect(listen)
 		return
 	await snap("inventory-drop")
+	var resting := pocket.rune_ui.get_transform()
 	contacts.clear()
 	await grab(pocket.rune_ui)
+	var held := pocket.rune_ui.get_global_transform()
+	check(held.x.is_equal_approx(panel_pose.x) and held.y.is_equal_approx(panel_pose.y), "Inventory pickup uses the same axes as the resting panel rune")
+	var grab_point := held.affine_inverse() * pointer
+	await move_mouse(Vector2(372, 304), true)
+	check((pocket.rune_ui.get_global_transform() * grab_point).distance_to(pointer) < 1.0, "Pointer stays on the grabbed point as the rune leaves inventory")
 	await snap("inventory-drag")
 	await move_mouse(Vector2(620, 15), true)
 	await button(false)
+	check(not pocket.rune_ui.is_set_as_top_level() and pocket.rune_ui.get_transform().is_equal_approx(resting), "Cancellation restores the inventory pose")
 	check(contacts == [&"drag_start", &"drop_fail"], "Cancelled inventory drag plays the standard cancellation sound")
 	check(pocket.rune_ui.rune_instance == rune and main.inventory_manager.has_rune(rune), "Cancel preserves pocket and ownership")
 	contacts.clear()
