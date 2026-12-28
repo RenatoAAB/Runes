@@ -32,7 +32,7 @@ A prática livre começa sem The Machine no inventário e repete leituras sem pa
 
 ## Regras do manuscrito e Anotações da rodada
 
-A suíte `notebook_rules` usa o leitor da partida para conferir os efeitos de Empatia, Gelo e Corrente. As fichas do painel mostram as regras sem antecipar o resultado. Os resultados da rodada ficam restritos à revisão. O painel preserva bônus permanentes e o saldo guardado nos slots. Cobre ativações gratuitas, a última carga, cópias sucessivas, um Refractor sem Resíduo e o início de outra rodada. Verifica também o Golem dentro e fora de uma formação, o Djinn sem destino, o saldo da Anomalia Mânica, as posições bloqueadas de O Nada e as variantes contadas por O Engenheiro.
+A suíte `notebook_rules` usa o leitor da partida para conferir os efeitos de Empatia, Gelo e Corrente. As fichas do painel mostram as regras sem antecipar o resultado. Os resultados da rodada ficam restritos à revisão. O painel preserva os bônus permanentes da runa. O saldo do Acumulador dura enquanto a mesma cópia estiver instalada. Cobre ativações gratuitas, a última carga, cópias sucessivas, um Refractor sem Resíduo e o início de outra rodada. Verifica também o Golem dentro e fora de uma formação, o Djinn sem destino, o saldo da Anomalia Mânica, as posições bloqueadas de O Nada e as variantes contadas por O Engenheiro.
 
 O mesmo teste percorre as fichas do catálogo, confere custos, unidades e exemplos de relíquia e diferencia os slots ao alcance das runas que de fato podem receber cada efeito. A suíte `notebook_ui` aponta para cinco runas na cena principal, confere que Shift e os atalhos de página são ignorados e vira folhas inteiras com a roda do mouse nos dois sentidos. Ao passar o mouse sobre um slot ocupado ou vazio, verifica as marcas presentes, o efeito na leitura, a duração dos bônus e as Almas disponíveis. Verifica se as marcas consumidas somem da ficha, se um bônus aparece uma só vez e como Mudança e Purifier alteram a leitura da Anomalia. Abre o pedestal de Pedra e o Overclock com o mouse. Com `--suite notebook_ui --render`, as capturas de cada exemplo ficam na cópia de testes para revisão visual. As suítes `panel_inscription` e `round_ui` conferem a ordem de execução, os textos personalizados e os valores registrados nas Anotações.
 
@@ -174,6 +174,18 @@ Fonte de intenção: `Runes/spec/systems/ui_ux.md` e `Runes/impl/testing_checkli
 ## Arte animada das relíquias aprovadas
 
 A suíte UI aplica os mesmos casos aos ícones aprovados Alquimista L1, Escudeiro S1, Destruidor N3 Abissal, Criador C3, Engenheiro E1, Anômalo A1, Rochedo AtlasEyes, Baluarte ShieldLines, Criança Child, Inferno, Oceano, Céu, Éter Cross, Nada Chalices, Retorno Ouroboros, Colecionador, Condutor e Palhaço compra real com/sem mana, custo único, arraste real do inventário ao painel, preservação da instância, limpeza após compra/remover/substituir e fallback de relíquias sem arte usando uma cópia local de dados com icon=null. Com `--render`, captura loja/inventário/equipado e amostra um ciclo completo de frames. A remoção usa a ação existente para validar limpeza visual; não demonstra o gesto de clique no slot equipado (o ItemUI preexistente captura esse clique).
+
+## Arquitetura, posse e ciclo da rodada
+
+Execute `python -B tools/run_tests.py --godot <executável> --suite architecture` com Godot 4.5.1. O teste usa um perfil isolado.
+
+| Cenário | Resultado esperado |
+|---|---|
+| Arrastar uma oferta sem mana até a fonte | Oferta e saldo intactos. Vender uma cópia adquirida paga uma vez. |
+| Comprar com a bolsa mista ou cheia | A última posição aceita uma relíquia visível. Uma compra excedente mantém saldo e oferta. |
+| Transferir, equipar e fundir | Origem e destino concordam nos sinais. Fusão exige duas instâncias da bolsa. Relíquias respeitam limite e incompatibilidade. |
+| Trocar modificador, mover e devolver a runa | A memória da instalação anterior termina. Resíduos e bônus permanentes continuam com seus donos. A contribuição da casa é aplicada uma vez. |
+| Concluir, cancelar e reiniciar | Duração 5 passa a 4 ao concluir e continua 5 ao cancelar. Cada leitura ganha um novo registro. Cada nível abre uma janela de planejamento e renova uma vez a vitrine. |
 
 ## Apresentação e vínculos de relíquias na loja
 

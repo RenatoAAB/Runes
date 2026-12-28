@@ -126,7 +126,6 @@ func start_sequence() -> void:
 	
 	# Initialize BattleContext
 	battle_context = BattleContext.new(grid_manager)
-	sequence_started.emit(battle_context)
 	battle_context.score_event.connect(_on_score_event)
 	battle_context.reader_jump_request.connect(_on_reader_jump_request)
 	# Share EventBus reference with context for destroy/create notifications
@@ -149,14 +148,19 @@ func start_sequence() -> void:
 	traversal_order = _build_traversal_order()
 	battle_context.set_reader_path(traversal_order)
 	
-	# Reset grid state before starting
-	grid_manager.process_round_end()
+	grid_manager.prepare_round()
 	# Establish this round's ledger before start hooks or an empty-panel finish.
 	if not panel_instance and event_bus and event_bus.has_method("begin_battle"):
 		event_bus.begin_battle(1)  # 1 panel for now
 		event_bus.begin_panel(0)
 	if battle_context.round_ledger:
 		battle_context.round_ledger.register_grid(grid_manager, panel_instance.panel_index if panel_instance else 0)
+	if panel_instance:
+		panel_instance.battle_context = battle_context
+	var started_context := battle_context
+	sequence_started.emit(started_context)
+	if not is_running or started_context != battle_context:
+		return
 	# Execute slot round-start effects after reset, before the first read.
 	_execute_round_start_slot_effects()
 	if traversal_order.is_empty():
@@ -677,12 +681,22 @@ func _resolve_panel(generation: int, sequence_context: BattleContext, sequence_l
 	is_running = false
 	sequence_finished.emit(total_score)
 	
-	# Clean up context signals if needed, though RefCounted handles memory
-	if sequence_context:
-		if sequence_context.score_event.is_connected(_on_score_event):
-			sequence_context.score_event.disconnect(_on_score_event)
-		if battle_context == sequence_context:
-			battle_context = null
+	_release_context(sequence_context)
+
+
+func _release_context(context: BattleContext) -> void:
+	if not context:
+		return
+	if context.score_event.is_connected(_on_score_event):
+		context.score_event.disconnect(_on_score_event)
+	if context.reader_jump_request.is_connected(_on_reader_jump_request):
+		context.reader_jump_request.disconnect(_on_reader_jump_request)
+	if panel_instance and panel_instance.battle_context == context:
+		panel_instance.battle_context = null
+	if is_instance_valid(event_bus) and event_bus.battle_context == context:
+		event_bus.set_battle_references(null, null)
+	if battle_context == context:
+		battle_context = null
 
 
 ## Process relics one-by-one with visual delay between each.
@@ -789,16 +803,23 @@ func stop_sequence() -> void:
 	if _crystal_tween:
 		_crystal_tween.kill()
 		_crystal_tween = null
-	sequence_stopped.emit()
-	loop_heat_changed.emit([], 0)
-	if battle_context:
-		battle_context.finish_contact_reveals()
-		battle_context.cancel_loop_presentations()
+	var interrupted := battle_context
+	var was_running := is_running
 	is_running = false
 	_sequence_generation += 1
-	if battle_context and battle_context.round_ledger:
-		battle_context.round_ledger.active = false
+	if interrupted:
+		if interrupted.round_ledger:
+			interrupted.round_ledger.active = false
+		if is_instance_valid(event_bus) and event_bus.has_method("cancel_battle"):
+			event_bus.cancel_battle(interrupted)
+		interrupted.finish_contact_reveals()
+		interrupted.cancel_loop_presentations()
 	_reading_wait.cancel()
+	_release_context(interrupted)
+	if was_running and is_instance_valid(grid_manager) and grid_manager.is_inside_tree():
+		grid_manager.cancel_round()
+	loop_heat_changed.emit([], 0)
+	sequence_stopped.emit()
 
 
 func _is_current_sequence(generation: int, context: BattleContext, ledger: RoundResultLedger) -> bool:

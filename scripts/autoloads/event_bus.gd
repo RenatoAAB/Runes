@@ -184,6 +184,31 @@ func end_battle(target_score: int, final_score: int = -1, run_victory_score: int
 	])
 
 
+func reset_session() -> void:
+	if round_ledger:
+		round_ledger.active = false
+	set_battle_references(null, null)
+	is_battle_active = false
+	round_ledger = null
+	current_score = 0
+	current_panel_index = 0
+	current_battle_events.clear()
+	current_panel_slot_events.clear()
+	current_planning_events.clear()
+
+## Discard only the interrupted generation. No rewards or battle_ended signal.
+func cancel_battle(context: BattleContext) -> void:
+	if not context or battle_context != context:
+		return
+	if round_ledger:
+		round_ledger.active = false
+	is_battle_active = false
+	current_score = 0
+	current_battle_events.clear()
+	current_panel_slot_events.clear()
+	set_battle_references(null, null)
+
+
 ## Call at the start of a planning phase
 func begin_planning() -> void:
 	current_planning_events.clear()

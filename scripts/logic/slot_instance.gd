@@ -7,6 +7,9 @@ extends RefCounted
 ## Extended to also support holding relics (when used as a relic slot).
 
 signal petrification_changed(active: bool)
+signal states_changed
+
+const Equipment = preload("res://scripts/logic/slot_modifier_instance.gd")
 
 const SlotEffect = preload("res://scripts/data/slot_effects/slot_effect.gd")
 const SlotEffectFactory = preload("res://scripts/data/slot_effects/slot_effect_factory.gd")
@@ -21,12 +24,15 @@ enum SlotContentType {
 var data: SlotData
 
 ## Current slot modifier (slot type) applied to this slot
-var slot_modifier_id: String = ""
+var slot_modifier_id: String:
+	get:
+		return equipment.data.id if equipment.data else ""
 ## Current slot type id (for save/load)
 var slot_type_id: String = ""
 
-## Cached modifier data reference
-var _cached_modifier_data: SlotModifierData = null
+var equipment := Equipment.new()
+var _base_data: SlotData
+var _anomalous_stacks: Dictionary = {}
 
 ## What type of content this slot holds
 var content_type: SlotContentType = SlotContentType.RUNE
@@ -69,6 +75,7 @@ func _init(p_data: SlotData = null):
 		data = _create_default_slot_data()
 	if data and data.slot_effects.is_empty() and data.id.begins_with("slot_"):
 		data.slot_effects = SlotEffectFactory.build(data.id)
+	_base_data = data
 	slot_type_id = data.id if data else ""
 
 
@@ -169,6 +176,7 @@ func add_state(state_id: String, duration: int, score_bonus: int = 0,
 		"activation_bonus": activation_bonus,
 		"multiplier_bonus": multiplier_bonus
 	}
+	states_changed.emit()
 	if new_stone:
 		petrification_changed.emit(true)
 
@@ -178,7 +186,10 @@ func has_state(state_id: String) -> bool:
 
 
 func remove_state(state_id: String) -> void:
-	if active_states.erase(state_id) and state_id in ["petrified", RESIDUE_PREFIX + "petrified"] and not is_petrified():
+	if not active_states.erase(state_id):
+		return
+	states_changed.emit()
+	if state_id in ["petrified", RESIDUE_PREFIX + "petrified"] and not is_petrified():
 		petrification_changed.emit(false)
 
 
@@ -221,6 +232,7 @@ func get_state_activation_bonus() -> int:
 func clear_states() -> void:
 	var was_petrified := is_petrified()
 	active_states.clear()
+	states_changed.emit()
 	if was_petrified:
 		petrification_changed.emit(false)
 
@@ -293,7 +305,7 @@ func has_modifier(modifier_id: String) -> bool:
 
 ## Check if this slot has the anomalous flag active (produz anomalia de mana após leitura)
 func has_anomalous_flag() -> bool:
-	return get_meta("permanent_is_anomalous", false)
+	return (equipment.data != null and equipment.data.is_anomalous) or not _anomalous_stacks.is_empty()
 
 
 ## Get the stack count of a specific modifier
@@ -312,16 +324,18 @@ func apply_modifier(modifier: SlotModifierData) -> bool:
 	
 	# Slot type override replaces current slot data and modifier
 	if modifier.slot_data_override:
+		var previous_id := slot_modifier_id
+		equipment.bonus.clear()
+		equipment = Equipment.new(modifier)
 		data = modifier.slot_data_override
 		if data and data.slot_effects.is_empty() and data.id.begins_with("slot_"):
 			data.slot_effects = SlotEffectFactory.build(data.id)
-		slot_modifier_id = modifier.id
-		_cached_modifier_data = modifier
 		slot_type_id = data.id if data else ""
 		upgrade_level = clamp(upgrade_level, 0, data.max_upgrade_level if data else 0)
-		set_meta("applied_modifiers", { modifier.id: 1 })
-		if modifier.is_anomalous:
-			set_meta("permanent_is_anomalous", true)
+		var installed: Dictionary = get_meta("applied_modifiers", {}).duplicate()
+		installed.erase(previous_id)
+		installed[modifier.id] = 1
+		set_meta("applied_modifiers", installed)
 		return true
 	
 	# Check if already at max stacks
@@ -368,7 +382,7 @@ func apply_modifier(modifier: SlotModifierData) -> bool:
 	applied[modifier.id] = current_stacks + 1
 	set_meta("applied_modifiers", applied)
 	if modifier.is_anomalous:
-		set_meta("permanent_is_anomalous", true)
+		_anomalous_stacks[modifier.id] = true
 	
 	print("Applied modifier '%s' (stack %d)" % [modifier.display_name, current_stacks + 1])
 	return true
@@ -376,16 +390,21 @@ func apply_modifier(modifier: SlotModifierData) -> bool:
 
 ## Get the applied slot modifier data (if any)
 func get_applied_modifier_data() -> SlotModifierData:
-	if _cached_modifier_data:
-		return _cached_modifier_data
-	if slot_modifier_id.is_empty():
-		return null
-	var path = "res://resources/slot_modifiers/%s.tres" % slot_modifier_id
-	if ResourceLoader.exists(path):
-		var data_resource = load(path) as SlotModifierData
-		_cached_modifier_data = data_resource
-		return data_resource
-	return null
+	return equipment.data
+
+
+func unequip_modifier() -> bool:
+	if not equipment.data:
+		return false
+	var installed: Dictionary = get_meta("applied_modifiers", {}).duplicate()
+	installed.erase(slot_modifier_id)
+	equipment.bonus.clear()
+	equipment = Equipment.new()
+	data = _base_data
+	slot_type_id = data.id
+	upgrade_level = mini(upgrade_level, data.max_upgrade_level)
+	set_meta("applied_modifiers", installed)
+	return true
 
 
 ## Apply a state permanently (for state-type modifiers)

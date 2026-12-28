@@ -7,6 +7,11 @@ var _slot_data: Dictionary = {}
 var _global_data: Dictionary = {}
 
 
+func reset() -> void:
+	_slot_data.clear()
+	_global_data.clear()
+
+
 func _slot_key(slot: GridSlot) -> String:
 	return "%d_%d" % [slot.grid_position.x, slot.grid_position.y]
 

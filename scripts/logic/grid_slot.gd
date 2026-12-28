@@ -5,6 +5,10 @@ extends RefCounted
 ## Acts as a container for a SlotInstance (the slot type) and a RuneInstance (the rune).
 ## This is the "position" on the board, while SlotInstance defines the slot's properties.
 
+const Contribution = preload("res://scripts/logic/rune_stat_contribution.gd")
+var _state_bonus := Contribution.new()
+var _obscured := false
+
 var grid_position: Vector2i
 var loose_souls := 0
 var grid_manager: GridManager
@@ -18,10 +22,7 @@ var rune: RuneInstance = null
 
 func _init(pos: Vector2i, slot_data: SlotData = null):
 	grid_position = pos
-	if slot_data:
-		slot = SlotInstance.new(slot_data)
-	else:
-		slot = SlotInstance.new()  # Creates default empty slot
+	set_slot(SlotInstance.new(slot_data))
 
 
 # --- Slot Delegation ---
@@ -52,8 +53,14 @@ func is_void() -> bool:
 ## Set a new slot type at this position
 func set_slot(new_slot: SlotInstance) -> SlotInstance:
 	var old_slot = slot
+	if old_slot:
+		old_slot.states_changed.disconnect(_apply_slot_buffs_to_rune)
+		old_slot.grid_cell = null
+		old_slot.equipment.bonus.clear()
 	slot = new_slot if new_slot else SlotInstance.new()
 	slot.grid_cell = weakref(self)
+	slot.states_changed.connect(_apply_slot_buffs_to_rune)
+	_apply_slot_buffs_to_rune()
 	return old_slot
 
 
@@ -74,13 +81,23 @@ func is_empty() -> bool:
 
 
 func set_rune(new_rune: RuneInstance) -> void:
-	rune = new_rune
-	if rune:
-		_apply_slot_buffs_to_rune()
+	if rune != new_rune:
+		_release_rune()
+		rune = new_rune
+	_apply_slot_buffs_to_rune()
+
+
+func _release_rune() -> void:
+	_state_bonus.clear()
+	slot.equipment.bonus.clear()
+	if rune and _obscured:
+		rune.clear_element_override()
+	_obscured = false
 
 
 func remove_rune(is_destroy: bool = false, battle: BattleContext = null) -> RuneInstance:
 	var removed := rune
+	_release_rune()
 	rune = null
 	if is_destroy and removed:
 		_consume_petrified_residue_on_destroy()
@@ -120,23 +137,13 @@ func _apply_slot_buffs_to_rune() -> void:
 	if not rune:
 		return
 
-	# Apply element overrides for residues
+	_state_bonus.apply(rune, slot.get_state_score_bonus(), slot.get_state_activation_bonus())
 	if slot.has_state("obscurecido"):
 		rune.set_element_override([])
-	else:
+		_obscured = true
+	elif _obscured:
 		rune.clear_element_override()
-	
-	# Apply activation bonus from slot states
-	var activation_bonus = slot.get_state_activation_bonus()
-	if activation_bonus > 0:
-		if not rune.stat_modifiers.has("activation_bonus"):
-			rune.stat_modifiers["activation_bonus"] = 0
-		rune.stat_modifiers["activation_bonus"] += activation_bonus
-	
-	# Apply score bonus from slot states
-	var score_bonus = slot.get_state_score_bonus()
-	if score_bonus > 0:
-		rune.stat_modifiers["score_bonus"] += score_bonus
+		_obscured = false
 
 
 ## Public method to apply slot buffs to a rune (used after rune reset)
@@ -151,15 +158,6 @@ func add_state(state_id: String, duration: int, score_bonus: int = 0,
 				activation_bonus: int = 0, multiplier_bonus: float = 0.0) -> void:
 	slot.add_state(state_id, duration, score_bonus, activation_bonus, multiplier_bonus)
 	
-	# If there's a rune, apply the new bonuses immediately
-	if rune:
-		rune.stat_modifiers["score_bonus"] += score_bonus
-		if not rune.stat_modifiers.has("activation_bonus"):
-			rune.stat_modifiers["activation_bonus"] = 0
-		rune.stat_modifiers["activation_bonus"] += activation_bonus
-		if state_id == "obscurecido":
-			rune.set_element_override([])
-
 
 func has_state(state_id: String) -> bool:
 	return slot.has_state(state_id)
@@ -167,21 +165,14 @@ func has_state(state_id: String) -> bool:
 
 func remove_state(state_id: String) -> void:
 	slot.remove_state(state_id)
-	if rune and state_id == "obscurecido":
-		rune.clear_element_override()
 
 
 func process_states() -> void:
 	slot.process_states()
-	# Ensure element override is cleared if residue expired
-	if rune and not slot.has_state("obscurecido"):
-		rune.clear_element_override()
 
 
 func clear_states() -> void:
 	slot.clear_states()
-	if rune:
-		rune.clear_element_override()
 
 
 # --- Convenience Getters for UI ---
@@ -238,4 +229,3 @@ func on_round_start(context: BattleContext) -> void:
 ## Called at round end
 func on_round_end(context: BattleContext) -> void:
 	slot.execute_on_round_end(context, self)
-	slot.process_states()

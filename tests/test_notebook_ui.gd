@@ -71,6 +71,7 @@ func run() -> void:
 		var definition: RuneData = load("res://resources/runes/%s/rune_%s.tres" % [FIVE[id], id])
 		var rune := RuneInstance.new(definition)
 		if id == "ninfa": rune.alive = true
+		main._panel_manager.get_active_panel().unlock_slot(coords[i])
 		if main.grid_manager.get_slot(coords[i]).rune: main.grid_manager.remove_rune(coords[i])
 		check(main.grid_manager.place_rune_instance(rune, coords[i]), "Place " + id)
 		runes.append(rune)

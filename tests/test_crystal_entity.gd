@@ -95,11 +95,7 @@ func run() -> void:
 	main.reader.stop_sequence()
 	await settle()
 	check(entity.phase == entity.Phase.INSIDE and layer.offset == rest and visits.is_empty(), "Cancelling a shake restores the canvas and entity without a contact")
-	# stop_sequence retires its ledger. Open a fresh round, as the game manager does.
-	var bus := root.get_node("EventBus")
-	bus.begin_battle(1)
-	bus.begin_panel(0)
-	main.reader.start_sequence()
+	main.game_manager.start_battle()
 	var deadline := Time.get_ticks_msec() + 10000
 	while visits.is_empty() and Time.get_ticks_msec() < deadline:
 		await process_frame

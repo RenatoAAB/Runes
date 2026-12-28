@@ -214,18 +214,14 @@ func run() -> void:
 	var bus := root.get_node("EventBus")
 	# A fresh entrance can be cancelled independently of the previous charge.
 	var before_entry := focus_records.size()
-	bus.begin_battle(1)
-	bus.begin_panel(0)
-	r.start_sequence()
+	main.game_manager.start_battle()
 	var entry := r._crystal_tween
 	check(entry and entry.is_valid() and not light.orb.visible and focus_records.size() == before_entry, "The new reading holds its first contact until the entity arrives")
 	r.stop_sequence()
 	await settle()
 	check(entry and not entry.is_valid() and not light.orb.visible and not r.is_running and focus_records.size() == before_entry and completions[0] == 0, "Cancelling the entrance releases the reader without a note or a stale completion")
 	# Hiding just the board releases the presentation while the round resolves.
-	bus.begin_battle(1)
-	bus.begin_panel(0)
-	r.start_sequence()
+	main.game_manager.start_battle()
 	deadline = Time.get_ticks_msec() + 5000
 	while not light.crystal.visible and Time.get_ticks_msec() < deadline:
 		await process_frame

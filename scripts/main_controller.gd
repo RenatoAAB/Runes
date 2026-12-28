@@ -64,6 +64,8 @@ const ManaPouch := preload("res://scripts/ui/mana_pouch.gd")
 @export_group("Shop")
 @export var shop_ui: ShopUI
 var _shop_manager: ShopManager = null
+const SharedInventory = preload("res://scripts/logic/shared_inventory.gd")
+var _inventory: SharedInventory
 
 # Panel system
 var _panel_manager: PanelManager = null
@@ -220,8 +222,7 @@ func _ready() -> void:
 		if activator_node:
 			activator_node.set_phase(game_manager.current_phase)
 		game_manager.free_pick_granted.connect(_on_free_pick_granted)
-		game_manager.game_lost.connect(_on_game_lost)
-		game_manager.game_won.connect(_reset_run_ui)
+		game_manager.board_reset.connect(_reset_run_ui)
 		# Force initial update in case level started before we connected
 		_on_level_started(game_manager.current_level, game_manager.current_target_score)
 	
@@ -349,6 +350,9 @@ func _initialize_panel_system() -> void:
 	
 	# Create ShopManager early so it's available for refresh_shop calls
 	_shop_manager = ShopManager.new()
+	_inventory = SharedInventory.new(inventory_manager, _extra_inventory, _panel_manager)
+	_inventory.preferred_slot = _first_free_bag_slot
+	_shop_manager.inventory = _inventory
 	_shop_manager.name = "ShopManager"
 	add_child(_shop_manager)
 
@@ -485,52 +489,23 @@ func _update_relic_slots_display() -> void:
 
 
 ## Handle relic dropped on a slot
-func _on_relic_dropped(relic: RelicInstance, target_slot_ui: SlotUI, source_slot_ui: SlotUI) -> void:
-	if not _panel_manager or not _extra_inventory:
+func can_equip_relic(relic: RelicInstance, index: int) -> bool:
+	return _inventory.can_equip(relic, _panel_manager.get_panel(index))
+
+
+func _on_relic_dropped(relic: RelicInstance, target: SlotUI, _source: SlotUI) -> void:
+	if not target or not target.is_relic_slot or target._relic_instance:
 		return
-	
-	var target_panel = _panel_manager.get_panel(target_slot_ui.relic_panel_index)
-	if not target_panel:
-		return
-	
-	# If relic comes from another relic slot, detach from that panel first
-	if source_slot_ui and source_slot_ui.is_relic_slot:
-		var source_panel = _panel_manager.get_panel(source_slot_ui.relic_panel_index)
-		if source_panel:
-			source_panel.detach_relic(relic)
-		relic.detach_from_panel()
-		source_slot_ui._relic_instance = null
-	elif relic.is_attached():
-		# Relic is attached to a panel but dragged from somewhere else
-		var source_panel = _panel_manager.get_panel(relic.attached_panel_index)
-		if source_panel:
-			source_panel.detach_relic(relic)
-		relic.detach_from_panel()
-	else:
-		# Remove from extra inventory since it's coming from there
-		_extra_inventory.remove_relic(relic)
-	
-	# Try to attach relic to target panel
-	if target_panel.attach_relic(relic):
-		relic.attach_to_panel(target_slot_ui.relic_panel_index)
-		target_slot_ui._relic_instance = relic
-	
-	_update_relic_slots_display()
-	_update_other_inventory_display()
+	if _inventory.equip(relic, _panel_manager.get_panel(target.relic_panel_index)):
+		_update_relic_slots_display()
+		_update_other_inventory_display()
 
 
 func _on_relic_clicked(relic: RelicInstance) -> void:
-	# Click on attached relic detaches it and returns to extra inventory
-	if relic and relic.is_attached():
-		var panel = _panel_manager.get_panel(relic.attached_panel_index)
-		if panel:
-			panel.detach_relic(relic)
-			relic.detach_from_panel()
-			# Add back to extra inventory
-			if _extra_inventory:
-				_extra_inventory.add_relic(relic)
-			_update_relic_slots_display()
-			_update_other_inventory_display()
+	if _inventory.unequip(relic):
+		_update_relic_slots_display()
+		_update_other_inventory_display()
+
 
 ## Handles multi-effect highlight requests from GridHighlighter.
 ## effect_indices is an array of effect indices that target this slot.
@@ -815,103 +790,17 @@ func _on_grid_slot_changed(coord: Vector2i) -> void:
 
 
 func _on_rune_dropped(rune: RuneInstance, target_slot_ui: SlotUI, source_slot_ui: SlotUI) -> void:
-	var source_label := _slot_ui_log_label(source_slot_ui)
-	var target_label := _slot_ui_log_label(target_slot_ui)
-	var rune_label := _rune_log_label(rune)
-
 	var success := false
-	var target_is_grid := target_slot_ui and target_slot_ui.grid_coord != Vector2i(-1, -1)
-	var target_inventory_index := _get_inventory_visual_slot_index(target_slot_ui)
-	var target_is_inventory := target_inventory_index != -1
-
-	# Case 1: Drop on Grid
-	if target_is_grid:
-		if inventory_manager.has_rune(rune):
-			# Move from Inventory -> Grid (keep RuneInstance to preserve permanent buffs)
-			if grid_manager.place_rune_instance(rune, target_slot_ui.grid_coord):
-				inventory_manager.remove_rune(rune)
-				success = true
-		else:
-			# Move from Grid -> Grid (Swap/Move)
-			var source_coord = _find_rune_coord(rune)
-			if source_coord != Vector2i(-1, -1):
-				grid_manager.move_rune(source_coord, target_slot_ui.grid_coord)
-				success = true
-
-	# Case 2: Drop on Inventory (strict target slot)
-	elif target_is_inventory:
-		if not _is_inventory_drop_target_empty(target_slot_ui):
-			_log_inventory_event("rune_drop_blocked_slot_occupied", {
-				"rune": rune_label,
-				"source": source_label,
-				"target": target_label
-			})
-			success = false
-		else:
-			var source_inventory_index := _find_inventory_rune_index(rune)
-
-			# Inventory -> Inventory: move only to empty target slot (no swap)
-			if source_inventory_index != -1:
-				if source_inventory_index != target_inventory_index:
-					var moved_rune := inventory_manager.remove_rune_at(source_inventory_index)
-					if moved_rune and inventory_manager.add_rune_at(moved_rune, target_inventory_index):
-						success = true
-						_log_inventory_event("rune_move_inventory_to_inventory", {
-							"from_slot": source_inventory_index,
-							"result": "ok",
-							"rune": rune_label,
-							"source": source_label,
-							"target": target_label,
-							"to_slot": target_inventory_index
-						})
-					elif moved_rune:
-						# Roll back when destination insertion fails unexpectedly.
-						inventory_manager.add_rune_at(moved_rune, source_inventory_index)
-						_log_inventory_event("rune_move_inventory_to_inventory", {
-							"from_slot": source_inventory_index,
-							"result": "rollback",
-							"rune": rune_label,
-							"source": source_label,
-							"target": target_label,
-							"to_slot": target_inventory_index
-						})
-			else:
-				# Grid -> Inventory: reserve target slot first, remove from grid only after success.
-				var source_coord := _find_rune_coord(rune)
-				if source_coord != Vector2i(-1, -1) and inventory_manager.add_rune_at(rune, target_inventory_index):
-					var slot = grid_manager.get_slot(source_coord)
-					if slot and slot.rune == rune:
-						slot.remove_rune()
-						grid_manager.slot_changed.emit(source_coord)
-						success = true
-						_log_inventory_event("rune_move_grid_to_inventory", {
-							"from_coord": source_coord,
-							"result": "ok",
-							"rune": rune_label,
-							"source": source_label,
-							"target": target_label,
-							"to_slot": target_inventory_index
-						})
-					else:
-						# Roll back to avoid duplicate ownership if source changed unexpectedly.
-						inventory_manager.remove_rune(rune)
-						_log_inventory_event("rune_move_grid_to_inventory", {
-							"from_coord": source_coord,
-							"result": "rollback",
-							"rune": rune_label,
-							"source": source_label,
-							"target": target_label,
-							"to_slot": target_inventory_index
-						})
-				elif source_coord != Vector2i(-1, -1):
-					_log_inventory_event("rune_move_grid_to_inventory", {
-						"from_coord": source_coord,
-						"result": "add_failed",
-						"rune": rune_label,
-						"source": source_label,
-						"target": target_label,
-						"to_slot": target_inventory_index
-					})
+	if target_slot_ui and target_slot_ui.grid_coord != Vector2i(-1, -1):
+		success = _inventory.move_to_board(rune, target_slot_ui.grid_coord)
+	elif _is_inventory_drop_target_empty(target_slot_ui):
+		success = _inventory.move_to_bag(rune, _get_inventory_visual_slot_index(target_slot_ui))
+	_log_inventory_event("rune_transfer", {
+		"rune": _rune_log_label(rune),
+		"source": _slot_ui_log_label(source_slot_ui),
+		"target": _slot_ui_log_label(target_slot_ui),
+		"result": "ok" if success else "blocked"
+	})
 
 	# Notify EventBus for SFX
 	var event_bus = get_node_or_null("/root/EventBus")
@@ -929,7 +818,7 @@ func _on_rune_dropped(rune: RuneInstance, target_slot_ui: SlotUI, source_slot_ui
 
 ## Handle modifier dropped on a grid slot
 func _on_modifier_dropped(modifier: SlotModifierData, target_slot_ui: SlotUI) -> void:
-	if not modifier or not _panel_manager or not _extra_inventory:
+	if not modifier or not _panel_manager or not _extra_inventory or modifier not in _extra_inventory.modifiers:
 		return
 	
 	var coord = target_slot_ui.grid_coord
@@ -962,7 +851,7 @@ func _on_modifier_dropped(modifier: SlotModifierData, target_slot_ui: SlotUI) ->
 
 ## Handle piece dropped on a locked grid slot
 func _on_piece_dropped(piece: SlotPieceInstance, target_slot_ui: SlotUI) -> void:
-	if not piece or not piece.data or not _panel_manager or not _extra_inventory:
+	if not piece or not piece.data or not _panel_manager or not _extra_inventory or piece not in _extra_inventory.slot_pieces:
 		return
 	
 	var coord = target_slot_ui.grid_coord
@@ -1082,25 +971,6 @@ func _on_upgrade_confirmed(rune: RuneInstance) -> void:
 	for coord in grid_ui_slots:
 		_on_grid_slot_changed(coord)
 
-func _find_rune_coord(rune: RuneInstance) -> Vector2i:
-	for y in range(GridManager.GRID_SIZE):
-		for x in range(GridManager.GRID_SIZE):
-			var coord = Vector2i(x, y)
-			var slot = grid_manager.get_slot(coord)
-			if slot.rune == rune:
-				return coord
-	return Vector2i(-1, -1)
-
-
-func _find_inventory_rune_index(rune: RuneInstance) -> int:
-	if not inventory_manager:
-		return -1
-	for i in range(inventory_manager.max_slots):
-		if inventory_manager.get_rune_at(i) == rune:
-			return i
-	return -1
-
-
 func _get_inventory_visual_slot_index(target_slot_ui: SlotUI) -> int:
 	if not target_slot_ui:
 		return -1
@@ -1155,6 +1025,7 @@ func _update_heat_readout() -> void:
 	$UI/GameUI/HeatPressure.bind_reader(active)
 
 func _on_reading_cancelled() -> void:
+	_clear_rune_read_focus()
 	_score_trails.clear()
 	if activator_node and game_manager.current_phase == GameEnums.GamePhase.BATTLE:
 		activator_node.set_phase(GameEnums.GamePhase.RESOLUTION)
@@ -1257,27 +1128,15 @@ func _on_phase_changed(new_phase: GameEnums.GamePhase) -> void:
 			pass
 
 
-## Called when the player loses the game - reset panels to initial 3x3 state
-func _on_game_lost(_final_level: int) -> void:
-	_reset_run_ui()
-
-
-## Refresh the board and extra inventory for either terminal outcome.
+## Refresh presentation once the model has completed a run reset.
 func _reset_run_ui() -> void:
 	if _panel_manager:
-		_panel_manager.reset_run()
-
 		if _bound_grid_manager != _panel_manager.get_panel(0).grid_manager:
 			_bind_active_panel_nodes()
 		_generate_grid_ui()
 		_generate_relic_slots()
 
 	
-	# Clear extra inventory (relics, modifiers, pieces)
-	if _extra_inventory:
-		_extra_inventory.clear_all()
-		_update_other_inventory_display()
-
 
 func _on_enter_shop_pressed() -> void:
 	# Allow entering shop during PLANNING phase
@@ -1327,16 +1186,6 @@ func _show_shop() -> void:
 	# Use shop UI from scene (assigned via @export)
 	if shop_ui:
 		# Connect shop signals if not already connected
-		if not shop_ui.rune_purchased.is_connected(_on_shop_rune_purchased):
-			shop_ui.rune_purchased.connect(_on_shop_rune_purchased)
-		if not shop_ui.piece_purchased.is_connected(_on_shop_piece_purchased):
-			shop_ui.piece_purchased.connect(_on_shop_piece_purchased)
-		if not shop_ui.modifier_purchased.is_connected(_on_shop_modifier_purchased):
-			shop_ui.modifier_purchased.connect(_on_shop_modifier_purchased)
-		if not shop_ui.relic_purchased.is_connected(_on_shop_relic_purchased):
-			shop_ui.relic_purchased.connect(_on_shop_relic_purchased)
-		if not shop_ui.upgrade_completed.is_connected(_on_shop_upgrade_completed):
-			shop_ui.upgrade_completed.connect(_on_shop_upgrade_completed)
 		if not shop_ui.view_panel_requested.is_connected(_on_view_panel_requested):
 			shop_ui.view_panel_requested.connect(_on_view_panel_requested)
 		
@@ -1386,45 +1235,6 @@ func _hide_shop() -> void:
 		money_label.visible = true
 
 
-func _on_shop_rune_purchased(rune: RuneInstance) -> void:
-	if inventory_manager:
-		inventory_manager.add_rune(rune)
-		_on_inventory_updated()
-
-
-func _on_shop_piece_purchased(piece: SlotPieceInstance) -> void:
-	# Slot pieces go to ExtraInventory for placement on panels
-	if _extra_inventory:
-		_extra_inventory.add_slot_piece(piece)
-		print("Piece added to inventory: %s" % piece.data.display_name)
-	else:
-		push_warning("No ExtraInventory to store piece")
-
-
-func _on_shop_modifier_purchased(modifier: SlotModifierData) -> void:
-	# Modifiers go to ExtraInventory for application on slots
-	if _extra_inventory:
-		_extra_inventory.add_modifier(modifier)
-		print("Modifier added to inventory: %s" % modifier.display_name)
-	else:
-		push_warning("No ExtraInventory to store modifier")
-
-
-func _on_shop_relic_purchased(relic: RelicInstance) -> void:
-	# Relics go to ExtraInventory for attachment to panels
-	if _extra_inventory:
-		_extra_inventory.add_relic(relic)
-		print("Relic added to inventory: %s" % relic.data.display_name)
-	else:
-		push_warning("No ExtraInventory to store relic")
-
-
-func _on_shop_upgrade_completed(new_rune: RuneInstance) -> void:
-	if inventory_manager:
-		inventory_manager.add_rune(new_rune)
-		_on_inventory_updated()
-
-
 func _on_free_pick_granted(count: int) -> void:
 	if _shop_manager:
 		_shop_manager.grant_free_pick(count)
@@ -1459,14 +1269,16 @@ func _remove_stats_display() -> void:
 		_stats_display = null
 
 
-## Check if the shared inventory is full (runes + extra items >= absolute limit of 8)
+func _first_free_bag_slot() -> int:
+	var reserved := _extra_item_slot_map.values()
+	for index in inventory_manager.max_slots:
+		if not inventory_manager.get_rune_at(index) and index not in reserved:
+			return index
+	return -1
+
+
 func is_inventory_full() -> bool:
-	var total_items: int = inventory_manager.get_rune_count()
-	if _extra_inventory:
-		# Relics do not enter the bag storage limit check per Design Spec
-		total_items += _extra_inventory.modifiers.size()
-		total_items += _extra_inventory.slot_pieces.size()
-	return total_items >= 8
+	return _inventory.is_full()
 
 
 # --- Extra Inventory (Pieces, Modifiers, Relics) Display ---
@@ -1571,16 +1383,8 @@ func _on_extra_item_returned(item_type: String, item_data: Variant, item_instanc
 
 	var source_panel_index: int = int(relic.attached_panel_index)
 
-	# Remove from the panel it was attached to.
-	if _panel_manager and relic.attached_panel_index >= 0:
-		var panel = _panel_manager.get_panel(relic.attached_panel_index)
-		if panel:
-			panel.detach_relic(relic)
-
-	# Clear panel attachment and reserve the exact visual slot before adding back.
-	relic.detach_from_panel()
 	var reserved_key := _reserve_extra_item_target_slot("relic", item_data, relic, target_slot_index)
-	var add_success := _extra_inventory.add_relic(relic)
+	var add_success := _inventory.unequip(relic)
 
 	if not add_success and not reserved_key.is_empty():
 		_extra_item_slot_map.erase(reserved_key)

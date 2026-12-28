@@ -678,12 +678,10 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	if is_relic_slot:
 		if _relic_instance != null:
 			return false  # Already has a relic
-		if data.has("relic_instance") and data.relic_instance != null:
-			return true
-		if data.get("item_type") == "relic" and data.has("item_instance"):
-			return true
-		return false
-	
+		var relic := data.get("relic_instance", data.get("item_instance")) as RelicInstance
+		var controller := get_tree().get_first_node_in_group("main_controller") as MainController
+		return controller != null and controller.can_equip_relic(relic, relic_panel_index)
+
 	# Can drop rune instances only on UNLOCKED slots
 	if data.has("rune_instance") and not data.has("source_type"):
 		var accepted := _can_drop_rune(data)

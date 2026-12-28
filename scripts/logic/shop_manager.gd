@@ -7,6 +7,11 @@ extends Node
 
 signal shop_updated  # Emitted when shop inventory changes
 signal transaction_completed(success: bool, message: String)
+signal inventory_full
+
+const SharedInventory = preload("res://scripts/logic/shared_inventory.gd")
+var inventory: SharedInventory
+var _purchase_in_progress := false
 signal insufficient_funds(cost: int, balance: int)
 signal free_pick_available(count: int)  # Emitted when free picks are available
 # Emitted only when new offers are stocked (refresh/scroll/reroll), never on purchases —
@@ -165,6 +170,15 @@ func _load_relic_pool() -> void:
 		dir.list_dir_end()
 
 
+func reset_for_run() -> void:
+	reset_elemental_probabilities()
+	reset_relic_seal()
+	clear_upgrade_slots()
+	_rune_pack_options.clear()
+	free_rune_picks = 0
+	free_pick_available.emit(0)
+
+
 ## Initialize shop with fresh inventory (called at start of each round)
 func refresh_shop(player_level: int = 1) -> void:
 	current_level = player_level
@@ -271,12 +285,19 @@ func buy_rune_pack() -> bool:
 
 ## Pick one rune from the current rune pack
 func pick_from_rune_pack(index: int) -> RuneInstance:
+	return _purchase(_pick_from_rune_pack.bind(index))
+
+
+func _pick_from_rune_pack(index: int) -> RuneInstance:
 	if index < 0 or index >= _rune_pack_options.size():
 		transaction_completed.emit(false, "Invalid rune pack selection")
 		return null
 	
 	var rune_data = _rune_pack_options[index]
-	
+	var rune_instance := RuneInstance.new(rune_data)
+	if not _deliver(rune_instance):
+		return null
+
 	# Use free pick if available
 	if free_rune_picks > 0:
 		free_rune_picks -= 1
@@ -285,8 +306,6 @@ func pick_from_rune_pack(index: int) -> RuneInstance:
 	# Clear pack options
 	_rune_pack_options.clear()
 	
-	# Create instance
-	var rune_instance = RuneInstance.new(rune_data)
 	transaction_completed.emit(true, "Picked %s from rune pack!" % rune_data.rune_name)
 	
 	return rune_instance
@@ -764,8 +783,31 @@ func _pick_weighted_rune() -> RuneData:
 
 # --- Buy Operations ---
 
-## Buy a rune from the shop (or take for free if free picks available)
+## Both inventory and economy events are synchronous. A callback cannot
+## start another delivery until the current offer and price are committed.
+func _purchase(operation: Callable) -> Variant:
+	if _purchase_in_progress:
+		return null
+	_purchase_in_progress = true
+	var item = operation.call()
+	_purchase_in_progress = false
+	return item
+
+
+func _deliver(item: Variant) -> bool:
+	# Standalone simulations have no bag and consume the returned item directly.
+	if not inventory or inventory.acquire(item):
+		return true
+	inventory_full.emit()
+	transaction_completed.emit(false, "Inventory full!")
+	return false
+
+
 func buy_rune(index: int) -> RuneInstance:
+	return _purchase(_buy_rune.bind(index))
+
+
+func _buy_rune(index: int) -> RuneInstance:
 	if index < 0 or index >= available_runes.size() or not available_runes[index]:
 		transaction_completed.emit(false, "Invalid rune index")
 		return null
@@ -779,6 +821,9 @@ func buy_rune(index: int) -> RuneInstance:
 		transaction_completed.emit(false, "Not enough mana")
 		return null
 	
+	var rune_instance := RuneInstance.new(rune_data)
+	if not _deliver(rune_instance):
+		return null
 	# Deduct money or free pick
 	if is_free:
 		free_rune_picks -= 1
@@ -791,9 +836,6 @@ func buy_rune(index: int) -> RuneInstance:
 	if not available_runes.any(func(offer): return offer != null):
 		available_runes.clear()
 	
-	# Create instance
-	var rune_instance = RuneInstance.new(rune_data)
-	
 	var message = "Took %s (FREE!)" % rune_data.rune_name if is_free else "Bought %s for %d mana" % [rune_data.rune_name, cost]
 	transaction_completed.emit(true, message)
 	shop_updated.emit()
@@ -803,6 +845,10 @@ func buy_rune(index: int) -> RuneInstance:
 
 ## Buy a slot piece from the shop
 func buy_piece(index: int) -> SlotPieceInstance:
+	return _purchase(_buy_piece.bind(index))
+
+
+func _buy_piece(index: int) -> SlotPieceInstance:
 	if index < 0 or index >= available_pieces.size():
 		transaction_completed.emit(false, "Invalid piece index")
 		return null
@@ -815,18 +861,17 @@ func buy_piece(index: int) -> SlotPieceInstance:
 		transaction_completed.emit(false, "Not enough mana")
 		return null
 	
+	var piece_instance := SlotPieceInstance.new(piece_data)
+	piece_instance.current_rotation = _available_piece_rotations[index] if index < _available_piece_rotations.size() else 0
+	if not _deliver(piece_instance):
+		return null
 	# Deduct money
 	_spend_money(cost, "shop_piece_%s" % piece_data.id)
 	
 	# Remove from shop
-	var display_rotation = _available_piece_rotations[index] if index < _available_piece_rotations.size() else 0
 	available_pieces.remove_at(index)
 	if index < _available_piece_rotations.size():
 		_available_piece_rotations.remove_at(index)
-	
-	# Create instance com a rotação exibida na vitrine
-	var piece_instance = SlotPieceInstance.new(piece_data)
-	piece_instance.current_rotation = display_rotation
 	
 	transaction_completed.emit(true, "Bought %s for %d mana" % [piece_data.display_name, cost])
 	shop_updated.emit()
@@ -836,6 +881,10 @@ func buy_piece(index: int) -> SlotPieceInstance:
 
 ## Buy a slot modifier from the shop
 func buy_modifier(index: int) -> SlotModifierData:
+	return _purchase(_buy_modifier.bind(index))
+
+
+func _buy_modifier(index: int) -> SlotModifierData:
 	if index < 0 or index >= available_modifiers.size():
 		transaction_completed.emit(false, "Invalid modifier index")
 		return null
@@ -848,7 +897,8 @@ func buy_modifier(index: int) -> SlotModifierData:
 		transaction_completed.emit(false, "Not enough mana")
 		return null
 	
-	# Deduct money
+	if not _deliver(modifier_data):
+		return null
 	_spend_money(cost, "shop_modifier_%s" % modifier_data.id)
 	
 	# Remove from shop
@@ -863,6 +913,10 @@ func buy_modifier(index: int) -> SlotModifierData:
 
 ## Buy a relic from the shop
 func buy_relic(index: int) -> RelicInstance:
+	return _purchase(_buy_relic.bind(index))
+
+
+func _buy_relic(index: int) -> RelicInstance:
 	if index < 0 or index >= available_relics.size():
 		transaction_completed.emit(false, "Invalid relic index")
 		return null
@@ -875,15 +929,15 @@ func buy_relic(index: int) -> RelicInstance:
 		transaction_completed.emit(false, "Not enough mana")
 		return null
 	
+	var relic_instance := RelicInstance.new(relic_data)
+	if not _deliver(relic_instance):
+		return null
 	_spend_money(cost, "shop_relic_%s" % relic_data.id)
 	
 	# Remove from shop
 	available_relics.remove_at(index)
 	# Release only after a successful purchase; restock on the next round refresh.
 	relic_sealed = false
-	
-	# Create instance
-	var relic_instance = RelicInstance.new(relic_data)
 	
 	transaction_completed.emit(true, "Bought %s for %d mana" % [relic_data.display_name, cost])
 	shop_updated.emit()
@@ -899,6 +953,8 @@ func sell_rune(rune: RuneInstance) -> int:
 		transaction_completed.emit(false, "Invalid rune")
 		return 0
 	
+	if not inventory or not inventory.withdraw_for_sale(rune):
+		return 0
 	var price = ShopConfig.get_rune_sell_price(rune.data.rarity, rune.data.tier)
 	_add_money(price, "sell_rune_%s" % rune.data.id)
 	
@@ -912,6 +968,8 @@ func sell_piece(piece: SlotPieceInstance) -> int:
 		transaction_completed.emit(false, "Invalid piece")
 		return 0
 	
+	if not inventory or not inventory.withdraw_for_sale(piece):
+		return 0
 	var price = ShopConfig.get_piece_sell_price(piece.data)
 	_add_money(price, "sell_piece_%s" % piece.data.id)
 	
@@ -925,6 +983,8 @@ func sell_modifier(modifier: SlotModifierData) -> int:
 		transaction_completed.emit(false, "Invalid modifier")
 		return 0
 	
+	if not inventory or not inventory.withdraw_for_sale(modifier):
+		return 0
 	var price = ShopConfig.get_modifier_sell_price(modifier)
 	_add_money(price, "sell_modifier_%s" % modifier.id)
 	
@@ -938,6 +998,8 @@ func sell_relic(relic: RelicInstance) -> int:
 		transaction_completed.emit(false, "Invalid relic")
 		return 0
 	
+	if not inventory or not inventory.withdraw_for_sale(relic):
+		return 0
 	var price = ShopConfig.get_relic_sell_price(relic.data)
 	_add_money(price, "sell_relic_%s" % relic.data.id)
 	
@@ -946,6 +1008,10 @@ func sell_relic(relic: RelicInstance) -> int:
 
 
 # --- Upgrade System (2 identical runes) ---
+
+func get_upgrade_input(index: int) -> RuneInstance:
+	return _upgrade_slot_1 if index == 0 else _upgrade_slot_2
+
 
 ## Set first rune for upgrade
 func set_upgrade_rune_1(rune: RuneInstance) -> void:
@@ -970,6 +1036,10 @@ func can_upgrade() -> bool:
 	if not _upgrade_slot_1 or not _upgrade_slot_2:
 		return false
 	
+	if _upgrade_slot_1 == _upgrade_slot_2 or not inventory:
+		return false
+	if not inventory.runes.has_rune(_upgrade_slot_1) or not inventory.runes.has_rune(_upgrade_slot_2):
+		return false
 	# Must be same rune type (same data id)
 	if _upgrade_slot_1.data.id != _upgrade_slot_2.data.id:
 		return false
@@ -983,6 +1053,10 @@ func can_upgrade() -> bool:
 
 ## Perform the upgrade - consumes both runes, returns upgraded rune
 func perform_upgrade() -> RuneInstance:
+	return _purchase(_perform_upgrade)
+
+
+func _perform_upgrade() -> RuneInstance:
 	if not can_upgrade():
 		transaction_completed.emit(false, "Cannot upgrade - runes don't match or no upgrade available")
 		return null
@@ -994,23 +1068,16 @@ func perform_upgrade() -> RuneInstance:
 		transaction_completed.emit(false, "Not enough mana to upgrade")
 		return null
 	
-	# Charge the upgrade cost
+	var first := _upgrade_slot_1
+	var second := _upgrade_slot_2
+	var consumed_name := first.data.rune_name
+	var upgraded_data := first.data.upgrades_to
+	var upgraded_rune := RuneInstance.new(upgraded_data)
+	clear_upgrade_slots()
+	if not inventory.runes.fuse(first, second, upgraded_rune):
+		return null
 	_spend_money(cost, "upgrade_rune")
-	
-	# Remove the consumed runes from inventory
-	var inventory_manager = get_node_or_null("/root/Main/Managers/InventoryManager")
-	if inventory_manager:
-		inventory_manager.remove_rune(_upgrade_slot_1)
-		inventory_manager.remove_rune(_upgrade_slot_2)
-	
-	var upgraded_data = _upgrade_slot_1.data.upgrades_to
-	var upgraded_rune = RuneInstance.new(upgraded_data)
-	
-	# Clear the slots
-	var consumed_name = _upgrade_slot_1.data.rune_name
-	_upgrade_slot_1 = null
-	_upgrade_slot_2 = null
-	
+
 	transaction_completed.emit(true, "Upgraded 2x %s into %s for %d mana!" % [consumed_name, upgraded_data.rune_name, cost])
 	
 	return upgraded_rune

@@ -25,24 +25,52 @@ func _initialize_slots() -> void:
 
 ## Add a rune to the first available slot
 func add_rune(rune: RuneInstance) -> bool:
-	var empty_slot = _find_first_empty_slot()
-	if empty_slot == -1:
+	return add_rune_at(rune, _find_first_empty_slot())
+
+
+func add_rune_at(rune: RuneInstance, index: int) -> bool:
+	if not return_rune_at(rune, index):
 		return false
-	slots[empty_slot] = rune
-	inventory_updated.emit()
 	_notify_acquired(rune)
 	return true
 
 
-## Add a rune to a specific slot index
-func add_rune_at(rune: RuneInstance, index: int) -> bool:
-	if index < 0 or index >= max_slots:
+## A transfer preserves identity and never counts as an acquisition.
+func return_rune_at(rune: RuneInstance, index: int) -> bool:
+	if not rune or has_rune(rune) or index < 0 or index >= slots.size() or slots[index]:
 		return false
-	if slots[index] != null:
-		return false  # Slot is occupied
 	slots[index] = rune
 	inventory_updated.emit()
-	_notify_acquired(rune)
+	return true
+
+
+## Reserve a single bag position while another owner commits its part.
+## Observers see the final slot when the other model emits its own signals.
+func transfer(index: int, expected: RuneInstance, replacement: RuneInstance, commit: Callable) -> bool:
+	if index < 0 or index >= slots.size() or slots[index] != expected:
+		return false
+	if replacement and has_rune(replacement):
+		return false
+	slots[index] = replacement
+	if not commit.call():
+		slots[index] = expected
+		return false
+	inventory_updated.emit()
+	return true
+
+
+## Publish the replacement only after both inputs have been consumed.
+func fuse(first: RuneInstance, second: RuneInstance, result: RuneInstance) -> bool:
+	if not first or not second or first == second or not result or has_rune(result):
+		return false
+	var a := slots.find(first)
+	var b := slots.find(second)
+	if a < 0 or b < 0:
+		return false
+	slots[a] = result
+	slots[b] = null
+	inventory_updated.emit()
+	_notify_acquired(result)
 	return true
 
 

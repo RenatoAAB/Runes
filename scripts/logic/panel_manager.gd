@@ -4,6 +4,7 @@ extends Node
 ## Owns the run's board and publishes the score after its Reader finishes.
 signal panel_battle_started(panel_index: int)
 signal battle_completed(final_score: int)
+signal battle_cancelled
 
 var is_battle_running := false
 var _panel: PanelInstance
@@ -34,6 +35,7 @@ func setup_panel(parent_node: Node, step_delay := -1.0) -> void:
 				break
 	_panel.setup_grid_and_reader(parent_node, step_delay)
 	_panel.reader.sequence_finished.connect(_finish_battle)
+	_panel.reader.sequence_stopped.connect(_cancel_battle)
 	_panel.reader.score_updated.connect(_on_score_updated)
 
 func start_battle() -> void:
@@ -64,7 +66,17 @@ func _finish_battle(final_score: int) -> void:
 		event_bus.end_battle(target, final_score, victory_score, false)
 	battle_completed.emit(final_score)
 
+func _cancel_battle() -> void:
+	if not is_battle_running:
+		return
+	is_battle_running = false
+	_panel.current_score = 0
+	battle_cancelled.emit()
+
+
 func reset_run() -> void:
+	if _panel and _panel.reader and _panel.reader.is_running:
+		_panel.reader.stop_sequence()
 	is_battle_running = false
 	if _panel:
 		_panel.full_reset()

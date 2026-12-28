@@ -250,7 +250,7 @@ func test_bench_feedback() -> void:
 	main._on_relic_dropped(relic, sockets[0], null)
 	await settle()
 	check(events.count(&"equip") == 1 and sockets[0]._relic_instance == relic, "Attaching a relic responds at its final socket")
-	var peer := RelicInstance.new(load("res://resources/relics/relic_alchemist.tres"))
+	var peer := RelicInstance.new(load("res://resources/relics/relic_void.tres"))
 	main._extra_inventory.add_relic(peer)
 	main._on_relic_dropped(peer, sockets[1], null)
 	await settle()

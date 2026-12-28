@@ -39,6 +39,7 @@ SUITES = {
     "loop_screen": "tests/test_loop_screen.gd",
     "loop_veil": "tests/test_loop_veil.gd",
     "ui": "tests/test_rune_interactions.gd",
+    "architecture": "tests/test_architecture.gd",
     "slot_presentation": "tests/test_slot_modifier_presentation.gd",
     "highlights": "tests/test_highlight_rules.gd",
     "conditions": "tools/test_gameplay_conditions.gd",

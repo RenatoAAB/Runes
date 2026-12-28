@@ -519,7 +519,7 @@ func exercise_board() -> void:
 	check(main.grid_manager.get_slot(GOTA).rune == drop, "Rejected drop preserves Gota")
 	var blast_cell: GridSlot = main.grid_manager.get_slot(BLAST)
 	blast_cell.slot.apply_modifier(load("res://resources/slot_modifiers/slot_accumulator.tres"))
-	blast_cell.slot.set_meta("accumulator_score_bonus", 37)
+	blast_cell.slot.equipment.stored_score = 37
 	main._on_grid_slot_changed(BLAST)
 	root.get_node("Stats")._previous_round_score_by_rune["explosao"] = 23
 	await hover_cell(BLAST)

@@ -255,14 +255,15 @@ func can_place_piece(piece_positions: Array[Vector2i], base_coord: Vector2i) -> 
 
 # --- Relic Management ---
 
-## Attach a relic to this panel
-func attach_relic(relic) -> bool:  # relic: RelicInstance
-	if attached_relics.size() >= data.max_relics:
+func can_attach_relic(relic: RelicInstance) -> bool:
+	return relic != null and relic.data != null and not relic.is_attached() \
+		and relic not in attached_relics and relic.data.can_attach_to_panel(self)
+
+
+func attach_relic(relic: RelicInstance) -> bool:
+	if not can_attach_relic(relic):
 		return false
-	
-	if relic in attached_relics:
-		return false
-	
+	relic.attach_to_panel(panel_index)
 	attached_relics.append(relic)
 	_recalculate_relic_multiplier()
 	relic_attached.emit(relic)
@@ -276,6 +277,7 @@ func detach_relic(relic) -> bool:  # relic: RelicInstance
 		return false
 	
 	attached_relics.remove_at(index)
+	relic.detach_from_panel()
 	_recalculate_relic_multiplier()
 	relic_detached.emit(relic)
 	return true
@@ -321,7 +323,8 @@ func reset_for_battle() -> void:
 ## Full reset for game over - resets unlocked slots back to initial 3x3
 func full_reset() -> void:
 	reset_for_battle()
-	attached_relics.clear()
+	for relic in attached_relics.duplicate():
+		detach_relic(relic)
 	relic_multiplier = 1.0
 	upgrade_level = 0
 	
@@ -342,7 +345,6 @@ func start_battle() -> void:
 		return
 	
 	reset_for_battle()
-	battle_context = BattleContext.new(grid_manager)
 	reader.start_sequence()
 
 

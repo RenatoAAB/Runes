@@ -99,7 +99,7 @@ static func build_slot_tooltip(slot: GridSlot, include_modifier := true) -> Stri
 				effect_text = modifier_data.get_effect_text()
 			text += "[color=silver]%s[/color]\n" % effect_text
 			if modifier_data.id == "slot_accumulator":
-				var perma_buff = slot.slot.get_meta("accumulator_score_bonus", 0)
+				var perma_buff = slot.slot.equipment.stored_score
 				text += "[color=yellow]%s[/color]\n" % (TooltipTexts.LABEL_ACCUMULATED_BUFF % perma_buff)
 
 	# Multiplier

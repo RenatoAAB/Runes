@@ -2,6 +2,7 @@ class_name GameManager
 extends Node
 
 signal level_started(level: int, target_score: int)
+signal board_reset
 signal game_won
 signal game_lost(final_level: int)
 signal phase_changed(new_phase: GameEnums.GamePhase)
@@ -61,10 +62,19 @@ var _main_controller: Node = null  # Reference set during initialization
 func set_panel_manager(pm: PanelManager) -> void:
 	if _panel_manager == pm:
 		return
+	if _panel_manager:
+		_panel_manager.battle_completed.disconnect(_on_battle_finished)
+		_panel_manager.battle_cancelled.disconnect(_on_battle_cancelled)
 	_panel_manager = pm
-
-	if _panel_manager and not _panel_manager.battle_completed.is_connected(_on_battle_finished):
+	if _panel_manager:
 		_panel_manager.battle_completed.connect(_on_battle_finished)
+		_panel_manager.battle_cancelled.connect(_on_battle_cancelled)
+
+
+func _on_battle_cancelled() -> void:
+	if current_phase == GamePhase.BATTLE:
+		current_phase = GamePhase.PLANNING
+		phase_changed.emit(current_phase)
 
 
 func _ready() -> void:
@@ -120,9 +130,7 @@ func _bind_panel_manager() -> void:
 	# Fallback: try to find via group if not set directly
 	var node = get_tree().get_first_node_in_group("panel_manager")
 	if node and node is PanelManager:
-		_panel_manager = node
-		if not _panel_manager.battle_completed.is_connected(_on_battle_finished):
-			_panel_manager.battle_completed.connect(_on_battle_finished)
+		set_panel_manager(node)
 
 func _load_all_runes() -> void:
 	var rune_folders = [
@@ -161,15 +169,11 @@ func start_game() -> void:
 	if _main_controller and _main_controller.has_method("get_shop_manager"):
 		shop_manager = _main_controller.get_shop_manager()
 		if shop_manager:
-			shop_manager.reset_elemental_probabilities()
-			shop_manager.reset_relic_seal()
+			shop_manager.reset_for_run()
 
 	if _panel_manager:
 		_panel_manager.reset_run()
-
-	# Clear all grids via panel manager (grid_manager getter may return null before panels are ready)
-	if grid_manager:
-		grid_manager.clear_grid()
+		board_reset.emit()
 
 	# Reset run statistics (including money) when starting a new game
 	var stats = get_node_or_null("/root/Stats")
@@ -178,21 +182,21 @@ func start_game() -> void:
 
 	var event_bus = get_node_or_null("/root/EventBus")
 	if event_bus:
+		event_bus.reset_session()
 		var run_seed: int = shop_manager.get_seed() if shop_manager else 0
 		event_bus.run_started.emit(run_seed, 1)
 	
-	# Refresh shop inventory at game start
-	_refresh_shop_after_victory()
-	
 	_setup_initial_inventory()
-	# start_level() is now called by select_rune_reward after the player makes their choice.
+
 
 func start_level() -> void:
 	is_initial_setup = false
 	current_target_score = _calculate_target_score(current_level)
 	
-	# Refresh shop inventory at the start of each level
-	_refresh_shop_after_victory()
+	var event_bus = get_node_or_null("/root/EventBus")
+	if event_bus:
+		event_bus.begin_planning()
+	_refresh_level_shop()
 	
 	current_phase = GamePhase.PLANNING
 	phase_changed.emit(current_phase)
@@ -298,9 +302,6 @@ func _handle_win() -> void:
 	# Grant fixed victory mana
 	_grant_victory_money()
 	
-	# Refresh shop after victory
-	_refresh_shop_after_victory()
-	
 	# Go to planning phase (shop is available during planning)
 	_finish_level_transition()
 
@@ -344,7 +345,7 @@ func _grant_interest() -> void:
 	print("[Economy] Interest: %d mana (balance %d \u2192 %d)" % [interest, current_mana, current_mana + interest])
 
 
-func _refresh_shop_after_victory() -> void:
+func _refresh_level_shop() -> void:
 	# Use direct reference to MainController if available
 	if _main_controller and _main_controller.has_method("refresh_shop"):
 		_main_controller.refresh_shop()

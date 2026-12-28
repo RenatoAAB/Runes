@@ -163,13 +163,8 @@ func check_eye_timing(disc: Node, events: Array, contacts: Array[Vector2i]) -> v
 	main._on_grid_slot_changed(pool)
 	contacts.clear()
 	events.clear()
-	disc.set_phase(GameEnums.GamePhase.BATTLE)
 	reader.step_delay = 0.07
-	# stop_sequence invalidated the previous ledger. Start the next panel
-	# with the same round boundary as the live PanelManager.
-	reader.event_bus.begin_battle(1)
-	reader.event_bus.begin_panel(0)
-	reader.start_sequence()
+	main.game_manager.start_battle()
 	main._on_grid_slot_changed(first)
 	var deadline := Time.get_ticks_msec() + 8000
 	var early_orb: bool = light.orb.visible

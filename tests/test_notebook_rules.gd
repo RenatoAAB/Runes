@@ -161,7 +161,7 @@ func test_per_copy_inspection() -> void:
 	rune.stat_modifiers.score_bonus = 20
 	rune.history_by_level.append({"level":1, "points":10, "charges":1})
 	sand.slot.apply_modifier(load("res://resources/slot_modifiers/slot_accumulator.tres"))
-	sand.slot.set_meta("accumulator_score_bonus", 100)
+	sand.slot.equipment.stored_score = 100
 	sand.slot.apply_residue("mana_residue")
 	sand.slot.apply_residue("mana_anomaly")
 	sand.loose_souls = 1

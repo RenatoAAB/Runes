@@ -49,8 +49,12 @@ var _pedestal_pending := false
 @onready var upgrade_cost_label: Label = get_node_or_null("Upgrade/Label")
 
 # --- Internal State ---
-var _upgrade_rune_1: RuneInstance = null
-var _upgrade_rune_2: RuneInstance = null
+var _upgrade_rune_1: RuneInstance:
+	get:
+		return shop_manager.get_upgrade_input(0) if shop_manager else null
+var _upgrade_rune_2: RuneInstance:
+	get:
+		return shop_manager.get_upgrade_input(1) if shop_manager else null
 
 
 func _ready() -> void:
@@ -124,6 +128,8 @@ func _connect_shop_manager_signals() -> void:
 			shop_manager.shop_stocked.connect(_on_stocked)
 		if not shop_manager.shop_updated.is_connected(_on_shop_updated):
 			shop_manager.shop_updated.connect(_on_shop_updated)
+		if not shop_manager.inventory_full.is_connected(feedback.full_bag):
+			shop_manager.inventory_full.connect(feedback.full_bag)
 		if not shop_manager.transaction_completed.is_connected(_on_transaction_completed):
 			shop_manager.transaction_completed.connect(_on_transaction_completed)
 		if not shop_manager.insufficient_funds.is_connected(_on_insufficient_funds):
@@ -416,11 +422,9 @@ func _on_upgrade_slot_2_drop(rune: RuneInstance, _target: SlotUI, _source: SlotU
 
 func set_upgrade_rune(slot_index: int, rune: RuneInstance) -> void:
 	if slot_index == 0:
-		_upgrade_rune_1 = rune
 		if shop_manager:
 			shop_manager.set_upgrade_rune_1(rune)
 	else:
-		_upgrade_rune_2 = rune
 		if shop_manager:
 			shop_manager.set_upgrade_rune_2(rune)
 	
@@ -483,8 +487,6 @@ func _perform_upgrade() -> void:
 	
 	var new_rune = shop_manager.perform_upgrade()
 	if new_rune:
-		_upgrade_rune_1 = null
-		_upgrade_rune_2 = null
 		_refresh_upgrade_slots()
 		upgrade_completed.emit(new_rune)
 		feedback.upgrade()
@@ -498,13 +500,6 @@ func _on_buy_rune_pressed(index: int) -> void:
 	
 	if _offers:
 		_offers.finish_renewal()
-	# Check if inventory is full
-	var main_ctrl = get_tree().get_first_node_in_group("main_controller")
-	if main_ctrl and main_ctrl.is_inventory_full():
-		feedback.full_bag()
-		shop_manager.transaction_completed.emit(false, "Inventory full!")
-		return
-	
 	var free := shop_manager.has_free_pick()
 	var rune = shop_manager.buy_rune(index)
 	if rune:
@@ -514,12 +509,6 @@ func _on_buy_rune_pressed(index: int) -> void:
 
 func _on_buy_piece_pressed(index: int) -> void:
 	if not shop_manager:
-		return
-	
-	var main_ctrl = get_tree().get_first_node_in_group("main_controller")
-	if main_ctrl and main_ctrl.is_inventory_full():
-		feedback.full_bag()
-		shop_manager.transaction_completed.emit(false, "Inventory full!")
 		return
 	
 	var origin: Control
@@ -537,12 +526,6 @@ func _on_buy_modifier_pressed(index: int) -> void:
 	if not shop_manager:
 		return
 	
-	var main_ctrl = get_tree().get_first_node_in_group("main_controller")
-	if main_ctrl and main_ctrl.is_inventory_full():
-		feedback.full_bag()
-		shop_manager.transaction_completed.emit(false, "Inventory full!")
-		return
-	
 	var origin: Control
 	for slot in purchasable_modifiers_container.get_children():
 		if slot is SlotUI and _bench_offer_index(shop_manager.available_modifiers, slot.name == "Extra") == index:
@@ -558,7 +541,6 @@ func _on_buy_relic_pressed(index: int) -> void:
 	if not shop_manager:
 		return
 	
-	# Relics bypass the inventory capacity limit (they integrate directly into active passives)
 	var relic = shop_manager.buy_relic(index)
 	if relic:
 		relic_purchased.emit(relic)

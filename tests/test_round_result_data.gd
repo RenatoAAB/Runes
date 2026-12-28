@@ -619,7 +619,7 @@ func modifier_runtime_matrix() -> void:
 	rune=put(0)
 	rune.data.effects.assign([action_effect(score_action(10),[grid.grid[0]])])
 	grid.grid[0].slot.apply_modifier(load("res://resources/slot_modifiers/slot_accumulator.tres"))
-	grid.grid[0].slot.set_meta("accumulator_score_bonus",20)
+	grid.grid[0].slot.equipment.stored_score = 20
 	rune.permanent_buffs.score_bonus=30
 	start()
 	activate(0)

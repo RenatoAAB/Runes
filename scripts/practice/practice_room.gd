@@ -77,18 +77,8 @@ func _exit_tree() -> void:
 	if is_instance_valid(stats):
 		stats.end_practice()
 	if is_instance_valid(bus):
-		_clear_bus()
+		bus.reset_session()
 		bus.current_money = stats.get_money()
-
-func _clear_bus() -> void:
-	bus.set_battle_references(null, null)
-	bus.is_battle_active = false
-	bus.round_ledger = null
-	bus.current_score = 0
-	bus.current_panel_index = 0
-	bus.current_battle_events.clear()
-	bus.current_panel_slot_events.clear()
-	bus.current_planning_events.clear()
 
 func _leave(path: String) -> void:
 	if not _leaving:
@@ -112,7 +102,7 @@ func open_lesson(index: int, panel_number := 0) -> void:
 			board.reader.stop_sequence()
 		journal.reparent(display, false)
 		board.free()
-	_clear_bus()
+	bus.reset_session()
 	intro = null
 	lesson_index = index
 	step_index = 0

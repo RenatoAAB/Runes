@@ -41,6 +41,15 @@ func _notify_acquired(item_type: StringName, item_id: String) -> void:
 
 ## Add a relic to the inventory
 func add_relic(relic: RelicInstance) -> bool:
+	if not return_relic(relic):
+		return false
+	_notify_acquired(&"relic", relic.data.id)
+	return true
+
+
+func return_relic(relic: RelicInstance) -> bool:
+	if not relic or relic.is_attached():
+		return false
 	if relics.size() >= max_relics:
 		push_warning("Relic inventory full")
 		return false
@@ -51,7 +60,6 @@ func add_relic(relic: RelicInstance) -> bool:
 	relics.append(relic)
 	relic_added.emit(relic)
 	inventory_changed.emit()
-	_notify_acquired(&"relic", relic.data.id)
 	return true
 
 

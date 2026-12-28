@@ -695,7 +695,7 @@ func modifier_ui_regression() -> void:
 	var grid: GridManager = main.grid_manager
 	for slot in grid.grid:
 		slot.remove_rune()
-		slot.slot = SlotInstance.new()
+		slot.set_slot(SlotInstance.new())
 	var melt: RuneData = load("res://resources/runes/rare/rune_supernova.tres")
 	grid.grid[0].set_rune(RuneInstance.new(melt))
 	grid.grid[0].slot.apply_modifier(load("res://resources/slot_modifiers/slot_igniter.tres"))

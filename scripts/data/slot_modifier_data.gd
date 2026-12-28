@@ -96,7 +96,7 @@ func get_full_description() -> String:
 
 ## Check if this modifier can be applied to a slot
 func can_apply_to_slot(slot_instance) -> bool:  # SlotInstance
-	if slot_instance == null:
+	if slot_instance == null or slot_instance.is_void():
 		return false
 	
 	if slot_instance.has_meta("can_receive_modifiers") and slot_instance.get_meta("can_receive_modifiers") == false:

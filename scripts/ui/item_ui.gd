@@ -347,6 +347,8 @@ func _refresh_piece_drag_target(pointer_position: Vector2, buttons: int) -> void
 
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
+	if get_parent() is SlotUI and get_parent().slot_context == SlotUI.SlotContext.SHOP:
+		return null
 	# Check if interaction is allowed (not in Battle or Resolution phase)
 	var game_manager = get_tree().get_first_node_in_group("game_manager")
 	if game_manager:

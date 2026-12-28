@@ -36,7 +36,6 @@ func _init_grid() -> void:
 		for x in range(GRID_SIZE):
 			var cell := GridSlot.new(Vector2i(x, y))
 			cell.grid_manager = self
-			cell.slot.grid_cell = weakref(cell)
 			grid.append(cell)
 
 # --- Core Accessors ---
@@ -128,39 +127,21 @@ func get_column(x: int) -> Array[GridSlot]:
 # --- Manipulation ---
 
 func place_rune(rune_data: RuneData, coord: Vector2i) -> bool:
-	var slot = get_slot(coord)
-	if slot and slot.is_empty():
-		var instance = RuneInstance.new(rune_data)
-		slot.set_rune(instance)
-		slot_changed.emit(coord)
-		
-		# Emit planning event
-		_emit_planning_event(
-			PlanningEvent.ActionType.PLACE_RUNE,
-			_get_rune_id(instance),
-			"inventory",
-			coord
-		)
-		return true
-	return false
+	return rune_data != null and place_rune_instance(RuneInstance.new(rune_data), coord)
 
 
 ## Place an existing RuneInstance (used when moving from inventory)
 func place_rune_instance(rune: RuneInstance, coord: Vector2i) -> bool:
 	var slot = get_slot(coord)
-	if slot and slot.is_empty():
-		slot.set_rune(rune)
-		slot_changed.emit(coord)
-		
-		# Emit planning event
-		_emit_planning_event(
-			PlanningEvent.ActionType.PLACE_RUNE,
-			_get_rune_id(rune),
-			"inventory",
-			coord
-		)
-		return true
-	return false
+	if not rune or not slot or slot.is_void() or not slot.is_empty():
+		return false
+	for cell in grid:
+		if cell.rune == rune:
+			return false
+	slot.set_rune(rune)
+	slot_changed.emit(coord)
+	_emit_planning_event(PlanningEvent.ActionType.PLACE_RUNE, _get_rune_id(rune), "inventory", coord)
+	return true
 
 
 ## Remove a rune from grid (move to inventory)
@@ -185,7 +166,7 @@ func move_rune(from_coord: Vector2i, to_coord: Vector2i) -> bool:
 	var from_slot = get_slot(from_coord)
 	var to_slot = get_slot(to_coord)
 	
-	if not from_slot or not to_slot:
+	if not from_slot or not to_slot or from_slot.is_void() or to_slot.is_void():
 		return false
 	
 	# Check if source slot is petrified (cannot move rune out)
@@ -241,6 +222,8 @@ func rotate_runes(slots: Array[GridSlot], clockwise: bool) -> void:
 	
 	# Check if any slot is petrified - cannot rotate
 	for slot in slots:
+		if not slot or slot.is_void():
+			return
 		if slot.has_state("petrified") or (slot.slot and slot.slot.is_petrified()):
 			print("Cannot rotate: slot at %s is petrified" % str(slot.grid_position))
 			return
@@ -279,20 +262,42 @@ func rotate_runes(slots: Array[GridSlot], clockwise: bool) -> void:
 		event_bus.emit(event)
 
 
+## Keep spent charges visible until the next preparation. No new reading,
+## redraw, expiration or round-end hooks are triggered by cancellation.
+func cancel_round() -> void:
+	slot_processor.reset()
+	for slot in grid:
+		slot.slot.equipment.bonus.clear()
+		slot.reset_temp_effects()
+
+
+## Preparing a reading must never tick a residue or duration.
+func prepare_round() -> void:
+	slot_processor.reset()
+	for slot in grid:
+		slot.reset_temp_effects()
+		_reset_round_bonuses(slot)
+
+
 func process_round_end() -> void:
 	for slot in grid:
 		if residue_processor:
 			residue_processor.handle_round_end_for_slot(slot, self)
 		slot.process_states()
-		if slot.rune:
-			slot.rune.reset_state()
-			# Re-apply slot buffs because reset_state cleared them
-			slot.apply_buffs(slot.rune)
-		# Notify UI of potential state changes (buff expiration)
-		slot_changed.emit(slot.grid_position)
+		_reset_round_bonuses(slot)
+	slot_processor.reset()
+
+
+func _reset_round_bonuses(slot: GridSlot) -> void:
+	slot.slot.equipment.bonus.clear()
+	if slot.rune:
+		slot.rune.reset_state()
+		slot.apply_buffs(slot.rune)
+	slot_changed.emit(slot.grid_position)
 
 
 func clear_grid(reset_slot_types: bool = false) -> void:
+	slot_processor.reset()
 	for slot in grid:
 		slot.loose_souls = 0
 		if reset_slot_types:

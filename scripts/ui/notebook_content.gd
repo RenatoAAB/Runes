@@ -332,7 +332,7 @@ static func modifier(data: SlotModifierData, price: String = "", slot: SlotData 
 	if not marks.is_empty():
 		card.details += "\n\n" + marks
 	if slot_instance and slot_id == "slot_accumulator":
-		var stored := int(slot_instance.get_meta("accumulator_score_bonus", 0))
+		var stored := int(slot_instance.equipment.stored_score)
 		card.result = rich("{permanent}Bônus guardado · %+d pontos" % stored)
 	_append_price(card)
 	return card
