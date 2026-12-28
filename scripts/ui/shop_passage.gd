@@ -13,7 +13,7 @@ var _hover := 0.0
 var _cross := 1.0
 
 
-func attach(to_shop: Button, to_panel: Button) -> void:
+func attach(to_shop: Button, to_panel: Button = null) -> void:
 	_to_shop = to_shop
 	_to_panel = to_panel
 	name = "ShopPassage"
@@ -31,7 +31,8 @@ func attach(to_shop: Button, to_panel: Button) -> void:
 	_shade.fill_to = Vector2(1, 1)
 	_shade.gradient = ramp
 	_prepare(to_shop, "Ir à Loja")
-	_prepare(to_panel, "Voltar ao Painel")
+	if to_panel:
+		_prepare(to_panel, "Voltar ao Painel")
 	_sync_visibility()
 
 
@@ -50,7 +51,7 @@ func _prepare(button: Button, destination: String) -> void:
 
 
 func _sync_visibility() -> void:
-	visible = _to_shop.is_visible_in_tree() or _to_panel.is_visible_in_tree()
+	visible = _to_shop.is_visible_in_tree() or (_to_panel and _to_panel.is_visible_in_tree())
 	set_process(visible)
 	if not visible:
 		_hover = 0.0
@@ -60,14 +61,18 @@ func _sync_visibility() -> void:
 
 func _crossed(source: Button) -> void:
 	if visible and not source.is_visible_in_tree():
-		_cross = 0.0
-		_hover = 1.0
-		queue_redraw()
+		cross()
+
+
+func cross() -> void:
+	_cross = 0.0
+	_hover = 1.0
+	queue_redraw()
 
 
 func _process(delta: float) -> void:
 	var button := _to_shop if _to_shop.is_visible_in_tree() else _to_panel
-	var active := not button.disabled and (button.is_hovered() or button.has_focus())
+	var active := button != null and not button.disabled and (button.is_hovered() or button.has_focus())
 	var target := 1.0 if active else 0.0
 	if _hover == target and _cross >= 1.0:
 		return

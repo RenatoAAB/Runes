@@ -13,6 +13,8 @@ var current_activations: int = 0
 var temporary_buffs: Dictionary = {} 
 var permanent_buffs: Dictionary = {} # Persists across rounds
 var permanent_elements: Array[GameEnums.Element] = [] # Persists across rounds
+## Completed levels of this copy, in play order. Kept across moves and round resets.
+var history_by_level: Array[Dictionary] = []
 
 # Modifiers for the current round/activation
 var stat_modifiers: Dictionary = {
@@ -45,6 +47,14 @@ var last_simultaneous_batch_id: int = -1
 func _init(p_data: RuneData):
 	data = p_data
 	reset_state()
+
+func record_level_result(level: int, points: int, charges: int) -> void:
+	for entry in history_by_level:
+		if entry.level == level:
+			entry.points += points
+			entry.charges += charges
+			return
+	history_by_level.append({"level": level, "points": points, "charges": charges})
 
 ## Resets the rune state for a new round (activations, temp buffs).
 func reset_state() -> void:

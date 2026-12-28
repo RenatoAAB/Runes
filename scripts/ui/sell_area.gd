@@ -5,6 +5,8 @@ extends Control
 ## Accepts: RuneInstance, SlotPieceInstance, SlotModifierData, RelicInstance.
 ## Displays the sell price when an item is being dragged over.
 
+const PieceKit := preload("res://scripts/ui/shop_piece_kit.gd")
+
 signal offer_entered
 signal rune_sold(rune: RuneInstance, price: int)
 signal piece_sold(piece: SlotPieceInstance, price: int)
@@ -84,11 +86,11 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	# Rune instances
 	if data.has("rune_instance") and data["rune_instance"] is RuneInstance:
 		var rune = data["rune_instance"] as RuneInstance
-		if rune.alive:
+		if rune.alive or not rune.data:
 			_update_display_default()
 			return false
 		var price = ShopConfig.get_rune_sell_price(rune.data.rarity, rune.data.tier)
-		_update_display_sell(rune.data.rune_name, price)
+		_update_display_sell(NotebookContent.rune_title(rune.data.rune_name), price, NotebookContent._portrait(rune.data))
 		return true
 	
 	# Slot pieces (from SlotPieceUI)
@@ -96,7 +98,7 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 		var piece = data["piece"] as SlotPieceInstance
 		if piece and piece.data:
 			var price = ShopConfig.get_piece_sell_price(piece.data)
-			_update_display_sell(piece.data.display_name, price)
+			_update_display_sell(piece.data.display_name.trim_prefix("Defective "), price, PieceKit.texture_for(piece.get_current_shape()))
 			return true
 	
 	# Pieces from ItemUI
@@ -104,7 +106,9 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 		var piece_data = data["item_data"] as SlotPieceData
 		if piece_data:
 			var price = ShopConfig.get_piece_sell_price(piece_data)
-			_update_display_sell(piece_data.display_name, price)
+			var piece := data.get("item_instance") as SlotPieceInstance
+			var shape := piece.get_current_shape() if piece else piece_data.get_rotated_shape(0)
+			_update_display_sell(piece_data.display_name.trim_prefix("Defective "), price, PieceKit.texture_for(shape))
 			return true
 	
 	# Modifiers from ItemUI
@@ -112,7 +116,10 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 		var modifier_data = data["item_data"] as SlotModifierData
 		if modifier_data:
 			var price = ShopConfig.get_modifier_sell_price(modifier_data)
-			_update_display_sell(modifier_data.display_name, price)
+			var icon: Texture2D = modifier_data.icon
+			if not icon and modifier_data.slot_data_override:
+				icon = modifier_data.slot_data_override.texture
+			_update_display_sell(modifier_data.display_name, price, icon)
 			return true
 	
 	# Relics (from RelicSlotUI or ItemUI)
@@ -120,7 +127,7 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 		var relic = data["relic_instance"] as RelicInstance
 		if relic and relic.data:
 			var price = ShopConfig.get_relic_sell_price(relic.data)
-			_update_display_sell(relic.data.display_name, price)
+			_update_display_sell(relic.data.display_name, price, relic.data.icon)
 			return true
 	
 	_update_display_default()
@@ -344,7 +351,7 @@ func _emit_sell_event(price: int, source: String) -> void:
 		event_bus.emit(event)
 
 
-func _update_display_sell(item_name: String, price: int) -> void:
+func _update_display_sell(item_name: String, price: int, _icon: Texture2D) -> void:
 	if not label:
 		return
 	label.text = "Reciclar %s\n%d Mana" % [item_name, price]

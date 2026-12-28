@@ -209,6 +209,10 @@ func run() -> void:
 	FileAccess.open(OS.get_user_data_dir().path_join("mana-native-reader.json"),FileAccess.WRITE).store_string(JSON.stringify(native_pulses,"\t"))
 	# Empty slots still get their reader/residue visits. With no activation
 	# the next panel has no musical ending to discharge.
+	if main.victory_laser.playing:
+		await main.victory_laser.finished
+		await settle()
+	check(main.game_manager._result_screen != null, "The result is ready before continuing to another reading")
 	if main.game_manager._result_screen:
 		main.game_manager._result_screen.continue_pressed.emit()
 	await settle()

@@ -142,7 +142,7 @@ func _reveal() -> void:
 	var fresh := false
 	var offers: Array = shop.shop_manager.available_runes
 	for i in mini(offers.size(), shop.purchasable_runes_container.get_child_count()):
-		if offers[i].rarity < GameEnums.Rarity.RARE:
+		if not offers[i] or offers[i].rarity < GameEnums.Rarity.RARE:
 			continue
 		found.append(offers[i])
 		if offers[i] not in _rare:

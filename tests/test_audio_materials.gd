@@ -18,6 +18,32 @@ func run() -> void:
 		quit(1)
 		return
 	var audio := root.get_node("SoundManager")
+	# Two quick crossfades reuse channel A before its old fade has ended.
+	var ambient := AmbientPlayer.new()
+	ambient.ambient_config = AmbientConfig.new()
+	ambient.ambient_config.fade_in_duration = 0.02
+	ambient.ambient_config.fade_out_duration = 0.08
+	root.add_child(ambient)
+	var clip := AudioStreamWAV.new()
+	var silence := PackedByteArray()
+	silence.resize(44100)
+	clip.data = silence
+	clip.format = AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate = 22050
+	clip.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	clip.loop_end = 22050
+	ambient.play_track(clip)
+	ambient.crossfade_to(clip)
+	ambient.crossfade_to(clip)
+	await create_timer(0.16).timeout
+	check(ambient._get_active_player().playing and not ambient._get_inactive_player().playing,
+		"A previous fade cannot stop a reused channel")
+	ambient.attenuate(-40.0)
+	ambient.stop_track()
+	await create_timer(0.16).timeout
+	check(not ambient._get_active_player().playing and not ambient._attenuated,
+		"Leaving a board clears attenuation and completes the fade")
+	ambient.free()
 	var begin := Time.get_ticks_usec()
 	var pcm: PackedByteArray = audio.Foley.read_pcm()
 	var cursor := 0
@@ -30,6 +56,8 @@ func run() -> void:
 		cursor = bounds.y
 	check(cursor == pcm.size(), "The entire atlas is assigned to playable events")
 	print("PCM bank read and split in ", Time.get_ticks_usec() - begin, " us")
+	for removed in [&"turn_page", &"folio_shift", &"nib_touch", &"ledger_open", &"practice_open"]:
+		check(not audio.Foley.VOICES.has(removed), "Leaf cue removed from bank: " + removed)
 	var bank: ElementSoundBank = audio.element_bank
 	var streams := {}
 	for element in [GameEnums.Element.FIRE, GameEnums.Element.WATER, GameEnums.Element.EARTH,
@@ -52,8 +80,8 @@ func run() -> void:
 	audio._variation.clear()
 	var first: float = audio._touch_pitch(&"drop_success")
 	for i in audio.VARIATIONS.size() - 1:
-		audio._touch_pitch(&"turn_page")
-	check(not is_equal_approx(first, audio._touch_pitch(&"drop_success")), "Page turns cannot restart the stone sequence")
+		audio._touch_pitch(&"rotate")
+	check(not is_equal_approx(first, audio._touch_pitch(&"drop_success")), "Rotating pieces cannot restart the stone sequence")
 	for fixed in [&"battle_start", &"relic_activate", &"anomaly_take", &"seal"]:
 		check(audio._touch_pitch(fixed) == 1.0, "Tuned sounds keep a fixed reference: " + fixed)
 	check(bank.calculate_pitch(1) == 1.0 and bank.calculate_pitch(19) == 1.0, "Chains do not transpose the elemental melody")

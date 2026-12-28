@@ -10,6 +10,28 @@ var rune_instance: RuneInstance
 var disabled_material: ShaderMaterial
 
 ## Reader focus affects drawn vertices only, never the input rectangle.
+# Report review is independent of Reader playback. Move only the artwork.
+var review_hover := false
+var _review_time := 0.0
+var _review_shadow: Polygon2D
+
+func set_review_hover(active: bool) -> void:
+	if review_hover == active:
+		return
+	review_hover = active
+	if active and not _review_shadow:
+		_review_shadow = Polygon2D.new()
+		_review_shadow.name = "ReviewShadow"
+		_review_shadow.z_index = -1
+		_review_shadow.polygon = PackedVector2Array([Vector2(-11,0),Vector2(-8,-2),Vector2(8,-2),Vector2(11,0),Vector2(7,2),Vector2(-7,2)])
+		_review_shadow.color = Color("381d366e")
+		add_child(_review_shadow)
+	if _review_shadow:
+		_review_shadow.visible = active
+		_review_shadow.position = (size * 0.5).round() + Vector2(0, 12)
+	_review_time = 0.0
+	_update_read_material()
+
 var read_focus_active := false
 var read_focus_lift := false
 var read_focus_elapsed := 0.0
@@ -44,22 +66,24 @@ func set_read_focus(active: bool, source: Reader = null, lift: bool = false) -> 
 	_update_read_material()
 
 func _update_read_material() -> void:
-	var needs_pose := (_dragging or read_focus_active or loop_heat > 0.0
+	var needs_pose := (_dragging or review_hover or read_focus_active or loop_heat > 0.0
 		or soul_offset != Vector2.ZERO or _mineral_contact.x > 0.0)
 	if needs_pose and not _read_focus_material:
 		_read_focus_material = ShaderMaterial.new()
 		_read_focus_material.shader = preload("res://resources/shaders/rune_read_focus.gdshader")
 	if needs_pose:
 		_read_focus_material.set_shader_parameter("loop_heat", loop_heat)
-		_read_focus_material.set_shader_parameter("outline", read_focus_active)
-		_read_focus_material.set_shader_parameter("focus_time", read_focus_elapsed)
+		_read_focus_material.set_shader_parameter("outline", read_focus_active or review_hover)
+		_read_focus_material.set_shader_parameter("focus_time", _review_time * 0.4 if review_hover else read_focus_elapsed)
 		var lift := 2.0 if read_focus_active and read_focus_lift else 0.0
+		if review_hover:
+			lift = smoothstep(0.0, 0.15, _review_time) * (5.0 + sin(_review_time * 4.5))
 		if _dragging:
 			# The pose lives in the shader. The pointer keeps the same grab point.
 			lift = roundf(2.5 * smoothstep(0.0, 0.09, _drag_time) + 0.8 * sin(_drag_time * 6.5))
 		# The cold lip holds the rune in the pool even when the reader outlines it.
 		_read_focus_material.set_shader_parameter("mineral_contact", _mineral_contact)
-		_read_focus_material.set_shader_parameter("lift_pixels", roundf(lift * (1.0 - _mineral_contact.x)))
+		_read_focus_material.set_shader_parameter("lift_pixels", roundf(lift if review_hover else lift * (1.0 - _mineral_contact.x)))
 		_read_focus_material.set_shader_parameter("soul_offset", soul_offset)
 		_read_focus_material.set_shader_parameter("spent", not rune_instance.can_activate())
 		material = _read_focus_material
@@ -99,6 +123,8 @@ func _process(delta: float) -> void:
 	if rune_instance:
 		if _dragging:
 			_drag_time += delta
+		if review_hover:
+			_review_time += delta
 		if read_focus_active:
 			if not is_instance_valid(_read_focus_reader) or not _read_focus_reader.is_running or _read_focus_reader._sequence_generation != _read_focus_generation:
 				set_read_focus(false)

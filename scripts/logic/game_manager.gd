@@ -218,6 +218,7 @@ func start_battle() -> void:
 			push_error("No reader or panel manager available to start battle")
 
 ## Reference to current result screen (if any)
+var present_outcome: Callable
 var _result_screen: BattleResultScreen = null
 var _last_battle_score: int = 0
 var _result_pending: bool = false
@@ -237,6 +238,11 @@ func _on_battle_finished(total_score: int) -> void:
 	# Reaching the finish line takes precedence over the round's curve.
 	var is_victory = _run_victory_pending or total_score >= current_target_score
 	
+	# PanelManager completes only after the Reader's crystal presentation.
+	if present_outcome.is_valid():
+		await present_outcome.call(is_victory, _run_victory_pending)
+		if not _result_pending or current_phase != GamePhase.RESOLUTION:
+			return
 	# Show result screen with statistics
 	_show_result_screen(is_victory, total_score)
 

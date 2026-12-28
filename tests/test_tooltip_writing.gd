@@ -8,17 +8,18 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func collect(group: String, mode: String, card: Dictionary) -> void:
-	book.present(card, false, [], -1)
+	book.present(card)
 	var row := {"grupo":group, "modo":mode, "id":card.entity_id}
-	for field: String in ["header", "meta", "life", "label", "result"]:
+	for field: String in ["header", "meta", "label", "result"]:
 		var label := book.get(field) as RichTextLabel
 		row[field] = label.get_parsed_text() if label.visible else ""
-	row.footer = book.keycap.text + " " + book.hint.text
+	row.life = "" # The living state is part of meta.
+	row.footer = book._more.text if book._more.visible else ""
 	rows.append(row)
 
 func rune_view(instance: RuneInstance, ctx: EffectContext = null) -> Dictionary:
 	var pages := TooltipBuilder.build_rune_effect_pages(instance, ctx, ctx != null)
-	return NotebookContent.rune(instance, pages, TooltipBuilder.build_rune_stats_tooltip(instance), "", ctx)
+	return NotebookContent.rune(instance, pages, "", ctx)
 
 func run() -> void:
 	viewport = SubViewport.new()

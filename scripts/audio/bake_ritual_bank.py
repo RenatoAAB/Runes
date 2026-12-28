@@ -53,10 +53,8 @@ GROUPS = {
         'read_fire': (93, 201, 'fire'),
     },
     'paper': {
-        'turn_page': (166, 269, 'leaf'), 'practice_open': (144, 380, 'leaves'),
         'objective_ink': (187, 196, 'ink'), 'lesson_reset': (131, 280, 'rub'),
-        'ledger_open': (109, 392, 'leaves'), 'run_close': (94, 365, 'cover'),
-        'folio_shift': (192, 187, 'leaf'), 'nib_touch': (242, 104, 'nib'),
+        'run_close': (94, 365, 'cover'),
     },
     'aether': {
         'seal': (147, 612, 'fold'), 'purchase_relic': (146.83, 823, 'halo'),

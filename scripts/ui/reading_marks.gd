@@ -5,6 +5,7 @@ extends Node2D
 signal presented(kind: StringName, coord: Vector2i)
 
 const ResourceInk := preload("res://scripts/ui/rune_resource_ink.gd")
+const CopyPresentation := preload("res://scripts/ui/copy_presentation.gd")
 const ELEMENTS := [&"read_fire", &"read_water", &"read_earth", &"read_air", &"read_soul"]
 const MANA := 1
 const ANOMALY := 2
@@ -42,6 +43,8 @@ var _reader: Reader
 var _context: BattleContext
 var _cells: Dictionary[Vector2i, int] = {}
 var _strokes: Array[Dictionary] = []
+var _payment: GridSlot
+var _copy_target: GridSlot
 var flight := preload("res://scripts/ui/mana_flight.gd").new()
 var _visit := Vector2i(-1, -1)
 var _audio_frame := -1
@@ -87,6 +90,8 @@ func clear(finish_pickups := false) -> void:
 		_context.effect_resolved.disconnect(_resolved)
 		_context.heat_balance_changed.disconnect(_heat_changed)
 	_unpaid = NONE
+	_payment = null
+	_copy_target = null
 	if is_inside_tree() and _reader:
 		get_parent().light.show()
 	_context = null
@@ -147,6 +152,20 @@ func _resolved(kind: StringName, origin: GridSlot, target: GridSlot) -> void:
 	if kind == &"mana_deposit":
 		_packet += 1
 		_add(kind, start, 0.85, finish, _packet)
+	elif kind == &"transform_copy":
+		# The sacrifice identifies the soul. The following duplicate carries
+		# the actual model, which can itself be Vida.
+		_payment = origin
+		_copy_target = target
+		_add(kind, start, _resource_seconds(), finish)
+	elif kind == &"rune_duplicate":
+		var payment := _payment if _copy_target == target else null
+		_payment = null
+		_copy_target = null
+		var copy: CopyPresentation
+		if origin.rune and target.rune and not target.rune.data.textures.is_empty() and (payment or origin.rune.data.id == "vida"):
+			copy = CopyPresentation.new(origin, target, payment)
+		_add(kind, start, clampf(_reader.current_step_seconds, 0.21, 1.0), finish, 0, true, copy)
 	elif kind in [&"mana_collect", &"mana_debit"]:
 		var board := get_parent()
 		var bag: Control = board.main.money_label
@@ -154,8 +173,7 @@ func _resolved(kind: StringName, origin: GridSlot, target: GridSlot) -> void:
 			flight.launch(bag, board.center_at(start), kind == &"mana_debit")
 			presented.emit(kind, start)
 	elif start != finish and kind in [&"rune_swap", &"rune_shift", &"rune_rotate",
-			&"charge_transfer", &"rune_reappear", &"rune_duplicate", &"soul_offering",
-			&"transform_copy", &"mark_paid"]:
+			&"charge_transfer", &"rune_reappear", &"soul_offering", &"mark_paid"]:
 		_add(kind, start, clampf(_reader.current_step_seconds, 0.17, 0.32), finish)
 	else:
 		_add(kind, finish)
@@ -183,6 +201,12 @@ func depart(source: Vector2i, destination: Vector2i, seconds: float) -> void:
 func activate(cell: GridSlot, rune: RuneInstance, elements: Array[GameEnums.Element]) -> void:
 	if not _reader:
 		return
+	# A fast chain may read a newborn before its visual beat is over.
+	for stroke in _strokes:
+		var copy: CopyPresentation = stroke.get("copy")
+		if copy and (cell == copy.target or cell == copy.origin):
+			_finish_stroke(stroke)
+			stroke.age = stroke.duration
 	var coord := cell.grid_position
 	if rune.activation_depth > 0 and not rune.paid_current_charge:
 		_add(&"charge_free", coord)
@@ -243,7 +267,7 @@ func _changed(coord: Vector2i) -> void:
 		else:
 			_add(&"soul_take", coord, 0.35)
 
-func _add(kind: StringName, coord: Vector2i, seconds := 0.26, destination := Vector2i(-1,-1), layer := 0, play_sound := true) -> void:
+func _add(kind: StringName, coord: Vector2i, seconds := 0.26, destination := Vector2i(-1,-1), layer := 0, play_sound := true, copy: CopyPresentation = null) -> void:
 	var board := get_parent()
 	if not board.main.grid_ui_slots.has(coord) or not board.main.grid_container.is_visible_in_tree():
 		return
@@ -255,6 +279,18 @@ func _add(kind: StringName, coord: Vector2i, seconds := 0.26, destination := Vec
 		_finish_stroke(_strokes.pop_front())
 	_strokes.append({"kind":kind, "p":p, "end":end, "age":0.0, "duration":maxf(0.08, seconds), "layer":layer})
 	var stroke := _strokes.back() as Dictionary
+	if copy and copy.sync(board):
+		stroke["copy"] = copy
+	elif kind == &"transform_copy":
+		stroke["quiet"] = true
+	elif kind in [&"rune_form", &"soul_take"]:
+		# Creation and payment still emit their normal events and audio.
+		# Only the extra geometric overlay is replaced by the copy itself.
+		for other in _strokes:
+			var active: CopyPresentation = other.get("copy")
+			if active and ((kind == &"rune_form" and active.target.grid_position == coord) or (kind == &"soul_take" and active.soul and active.soul.grid_position == coord)):
+				stroke["quiet"] = true
+				active.sync(board)
 	if kind in [&"heat_gain", &"heat_spend", &"mana_deposit", &"soul_release"]:
 		board.light.hide()
 		for other in _strokes:
@@ -298,6 +334,10 @@ func _pose_soul(stroke: Dictionary, t: float) -> void:
 	sprite.offset = Vector2.ZERO
 
 func _finish_stroke(stroke: Dictionary) -> void:
+	if stroke.has("copy"):
+		stroke.copy.release()
+		stroke.erase("copy")
+		stroke["quiet"] = true
 	if not is_instance_valid(stroke.get("socket")):
 		return
 	var sprite := stroke.socket.get_node_or_null("LooseSoul") as Sprite2D
@@ -310,6 +350,8 @@ func _process(delta: float) -> void:
 	for i in range(_strokes.size()-1, -1, -1):
 		var stroke := _strokes[i]
 		stroke.age += delta
+		if stroke.has("copy") and not stroke.copy.sync(get_parent()):
+			stroke.age = stroke.duration
 		if stroke.has("stone"):
 			var cell: GridSlot = stroke.socket.current_slot_data if is_instance_valid(stroke.socket) else null
 			if not cell or cell.loose_souls == 0:
@@ -332,6 +374,9 @@ func _draw() -> void:
 			continue
 		var t: float = stroke.age / stroke.duration
 		var p: Vector2 = stroke.p
+		if stroke.has("copy"):
+			stroke.copy.paint(self, p, stroke.end, t)
+			continue
 		var side := -1.0 if int(stroke.layer) else 1.0
 		var d := sin(t * PI)
 		match stroke.kind:

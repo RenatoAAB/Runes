@@ -15,6 +15,7 @@ var _active_is_a: bool = true
 var _base_volume_db: float = 0.0
 ## Whether the volume is currently attenuated
 var _attenuated: bool = false
+var _fades: Dictionary[AudioStreamPlayer, Tween] = {}
 
 
 func _ready() -> void:
@@ -50,12 +51,10 @@ func play_track(stream: AudioStream) -> void:
 
 ## Stops the currently playing track with fade-out.
 func stop_track() -> void:
+	_attenuated = false
 	var player := _get_active_player()
 	if player.playing:
-		_fade(player, player.volume_db, -80.0, _get_fade_out_duration())
-		# Actually stop after fade
-		var dur := _get_fade_out_duration()
-		get_tree().create_timer(dur).timeout.connect(player.stop, CONNECT_ONE_SHOT)
+		_fade_out(player)
 
 
 ## Smoothly crossfade from the current track to a new one.
@@ -69,9 +68,7 @@ func crossfade_to(stream: AudioStream) -> void:
 
 	# Fade out old
 	if old_player.playing:
-		_fade(old_player, old_player.volume_db, -80.0, _get_fade_out_duration())
-		var dur := _get_fade_out_duration()
-		get_tree().create_timer(dur).timeout.connect(old_player.stop, CONNECT_ONE_SHOT)
+		_fade_out(old_player)
 
 	# Fade in new
 	new_player.stream = stream
@@ -101,9 +98,20 @@ func restore_volume() -> void:
 # Fade helpers
 # ---------------------------------------------------------------------------
 
-func _fade(player: AudioStreamPlayer, from_db: float, to_db: float, duration: float) -> void:
+func _fade(player: AudioStreamPlayer, from_db: float, to_db: float, duration: float) -> Tween:
+	# A reused channel must never inherit the previous track's stop callback.
+	var previous := _fades.get(player) as Tween
+	if previous and previous.is_valid():
+		previous.kill()
 	var tween := create_tween()
+	_fades[player] = tween
 	tween.tween_property(player, "volume_db", to_db, duration).from(from_db)
+	return tween
+
+
+func _fade_out(player: AudioStreamPlayer) -> void:
+	var tween := _fade(player, player.volume_db, -80.0, _get_fade_out_duration())
+	tween.tween_callback(player.stop)
 
 
 func _get_fade_in_duration() -> float:

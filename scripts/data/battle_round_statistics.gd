@@ -36,7 +36,7 @@ var mana_anomalies_created_count: int = 0
 
 # --- Data computed from GridManager at end of round ---
 
-## Number of empty slots (no rune) in the panel
+## Number of unlocked slots without a rune at the end of the read
 var empty_slots_count: int = 0
 
 ## Number of slots whose SlotInstance has at least one active residue state
@@ -144,7 +144,8 @@ static func _compute_grid_stats(stats: BattleRoundStatistics, grid: GridManager)
 	for slot in grid.grid:
 		# Empty slots
 		if slot.is_empty():
-			stats.empty_slots_count += 1
+			if not slot.is_void():
+				stats.empty_slots_count += 1
 		else:
 			# Remaining activations
 			var rune: RuneInstance = slot.rune

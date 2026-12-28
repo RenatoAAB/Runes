@@ -311,9 +311,16 @@ func run() -> void:
 	grid.get_slot(Vector2i.RIGHT).slot.petrify()
 	read_card(obsidian)
 	check(obsidian.rune.permanent_buffs.score_bonus == 150, "Obsidiana counts its own slot, Plasma and the prepared slot")
+	check(scored == 150 and battle.heat == 12, "Obsidiana scores its newly earned bonus without spending heat")
+	read_card(obsidian)
+	check(scored == 150 and obsidian.rune.permanent_buffs.score_bonus == 150, "An exhausted Obsidiana neither grows nor scores")
+	obsidian.rune.reset_state()
+	read_card(obsidian)
+	check(scored == 150 + 300 and obsidian.rune.permanent_buffs.score_bonus == 300, "Obsidiana scores the accumulated bonus once on each reading")
+	var before_nova := scored
 	var nova := card("supernova", Vector2i(4,4))
 	read_card(nova)
-	check(scored == 600 * 12 and nova.slot.is_petrified() and grid.get_slot(Vector2i(3,4)).slot.has_specific_residue("mana_anomaly"), "Supernova heats its own points then prepares the board")
+	check(scored - before_nova == 600 * 12 and nova.slot.is_petrified() and grid.get_slot(Vector2i(3,4)).slot.has_specific_residue("mana_anomaly"), "Supernova heats its own points then prepares the board")
 
 	board()
 	var bolt := card("raio", CENTER)

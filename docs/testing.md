@@ -28,13 +28,13 @@ A vizinhança de Fogo é demonstrada com Labareda e Queimadura. No painel seguin
 
 Na loja, a suíte vende Chuva e compra de um pedestal, inclusive na ordem inversa. A descrição do pedestal deixa as três ofertas visíveis. Na fornalha, o teste cobre uma expansão rejeitada, o reposicionamento de Queimadura sobre o Igniter, os pontos modificados e a posição dos destaques nas duas ofertas do overclock. Um clique de continuação sobre a oferta preserva saldo e estoque. No altar, a reserva é opcional e a leitura compara o subtotal real e o resultado com O Inferno.
 
-A prática livre começa sem The Machine no inventário e repete leituras sem pausas guiadas. Em 960 × 540 e 1280 × 720, a suíte consulta a ficha com P e Shift, interrompe um arrasto, reinicia e troca de lição durante a pausa automática. Ao sair, verifica o histórico, a liberação da pausa e a entrada em uma partida normal. Execute `python tools/run_tests.py --godot <executável> --suite practice --render` para inspecionar a ficha de Chuva, a Mana, a Anomalia, o Calor, o pedestal, a fornalha, o overclock, a relíquia e o índice na cena renderizada.
+A prática livre começa sem The Machine no inventário e repete leituras sem pausas guiadas. Em 960 × 540 e 1280 × 720, a suíte consulta a ficha durante a pausa, interrompe um arrasto, reinicia e troca de lição durante a pausa automática. Ao sair, verifica o histórico, a liberação da pausa e a entrada em uma partida normal. Execute `python tools/run_tests.py --godot <executável> --suite practice --render` para inspecionar a ficha de Chuva, a Mana, a Anomalia, o Calor, o pedestal, a fornalha, o overclock, a relíquia e o índice na cena renderizada.
 
 ## Regras do manuscrito e Anotações da rodada
 
-A suíte `notebook_rules` usa o leitor da partida para comparar a previsão com o efeito de Empatia, Gelo e Corrente. Cobre ativações gratuitas, a última carga, cópias sucessivas, um Refractor sem Resíduo e o início de outra rodada. Verifica também o Golem dentro e fora de uma formação, o Djinn sem destino, o saldo da Anomalia Mânica, as posições bloqueadas de O Nada e as variantes contadas por O Engenheiro.
+A suíte `notebook_rules` usa o leitor da partida para conferir os efeitos de Empatia, Gelo e Corrente. As fichas do painel mostram as regras sem antecipar o resultado. Os resultados da rodada ficam restritos à revisão. O painel preserva bônus permanentes e o saldo guardado nos slots. Cobre ativações gratuitas, a última carga, cópias sucessivas, um Refractor sem Resíduo e o início de outra rodada. Verifica também o Golem dentro e fora de uma formação, o Djinn sem destino, o saldo da Anomalia Mânica, as posições bloqueadas de O Nada e as variantes contadas por O Engenheiro.
 
-O mesmo teste percorre as fichas do catálogo, confere custos, unidades e exemplos de relíquia e diferencia os slots ao alcance das runas que de fato podem receber cada efeito. A suíte `notebook_ui` aponta para cinco runas na cena principal, segura Shift, percorre os efeitos com a roda e usa Page Down para rolar o texto. Ao passar o mouse sobre um slot ocupado ou vazio, verifica as marcas presentes, o efeito na leitura, a duração dos bônus e as Almas disponíveis. Verifica se as marcas consumidas somem da ficha, se um bônus aparece uma só vez e como Mudança e Purifier alteram a leitura da Anomalia. Abre o pedestal de Pedra e o Overclock com o mouse. Com `--suite notebook_ui --render`, as capturas de cada exemplo ficam na cópia de testes para revisão visual. As suítes `panel_inscription` e `round_ui` conferem a ordem de execução, os textos personalizados e os valores registrados nas Anotações.
+O mesmo teste percorre as fichas do catálogo, confere custos, unidades e exemplos de relíquia e diferencia os slots ao alcance das runas que de fato podem receber cada efeito. A suíte `notebook_ui` aponta para cinco runas na cena principal, confere que Shift e os atalhos de página são ignorados e vira folhas inteiras com a roda do mouse nos dois sentidos. Ao passar o mouse sobre um slot ocupado ou vazio, verifica as marcas presentes, o efeito na leitura, a duração dos bônus e as Almas disponíveis. Verifica se as marcas consumidas somem da ficha, se um bônus aparece uma só vez e como Mudança e Purifier alteram a leitura da Anomalia. Abre o pedestal de Pedra e o Overclock com o mouse. Com `--suite notebook_ui --render`, as capturas de cada exemplo ficam na cópia de testes para revisão visual. As suítes `panel_inscription` e `round_ui` conferem a ordem de execução, os textos personalizados e os valores registrados nas Anotações.
 
 ## Runas v5
 
@@ -85,37 +85,40 @@ Erros de script, timeout, retorno diferente de zero, assertion falha ou falta do
 
 A suíte `diegetic_numerals` abre a cena principal, dispara o ativador e acompanha
 os pontos das runas durante a leitura. O total da rodada continua
-gravado ao avançar de rodada, ao voltar da loja e até a próxima leitura pontuar.
+gravado durante o planejamento e na volta da loja. Ao iniciar a leitura seguinte,
+o painel mostra zero imediatamente, inclusive ao atravessar os slots vazios.
 Os casos cobrem rodadas sucessivas de 200 e 10 pontos no mesmo painel,
 uma rodada inteira sem pontos e o reinício da partida após uma derrota.
 
+### Compras, encaixes e histórico de relíquias
+
+- A suíte `panel_inscription` compra a oferta do meio, tenta comprar de novo no espaço vazio e compra a da direita. Confere posição, identidade das ofertas restantes, escolha grátis, preço e entrega.
+- `notebook_ui` testa o histórico da relíquia equipada em duas páginas, a recusa de destinos ocupados, a devolução ao espaço escolhido na bolsa e o encaixe da próxima relíquia. Também verifica que limpar as marcas do slot preserva a anotação de cargas permanentes. `slot_presentation` cobre o consumo do modificador, a substituição da borda e a preservação da runa.
+- `relic_activation` compara as ocorrências e o fator por cópia com a leitura real. Inclui fator neutro, cancelamento e preservação de resultados anteriores. `round_ui` abre o histórico da relíquia pela roda do mouse no resultado.
+- `notebook_rules` confere que O Nada ignora slots bloqueados e ocupados. Dois slots abertos sem runas, um deles com Mana, dão duas ocorrências e fator ×1,21.
+
 ### Inspeção no manuscrito
+
+A suíte `notebook_ui` percorre a descrição e três páginas de histórico de Areia pela roda do mouse. Verifica a última folha parcial, os limites de navegação, a volta ao efeito, os ganhos permanentes em laranja, a leitura do saldo e a inspeção de uma palavra com Alt. Testa também a venda e o cancelamento na fonte com o livro aberto. A suíte `round_data` verifica pontos e cargas por cópia e nível, inclusive em leituras gratuitas e rodadas interrompidas. Para inspecionar as gravuras, rode `tools/run_tests.py` com `--suite notebook_ui --render` e confira as imagens em `project/tests` na pasta de saída.
 
 A suíte *notebook_ui* verifica a formatação de todas as palavras do glossário e dos termos do painel. Cada termo recebe um efeito, mantém a grafia e aceita uma segunda passagem do formatador sem duplicar marcações. A conta, a expressão “pontos percentuais”, os ícones e as cores já definidas pelo conteúdo conservam a apresentação original.
 
-A suíte `notebook_ui` aponta para cinco runas na cena de produção, segura e solta Shift e inspeciona ofertas de modificador, relíquia e peça de slot por movimento real do mouse. Para peças, verifica o preço na loja, quantos slots abrem, o formato e a orientação com Shift e o fechamento da ficha durante o arraste. Ela verifica o consumo de todo o Calor em Óleo e Incêndio, a condição de vida da Ninfa, a alternância do diagrama e o preço da oferta. No resultado, confere a identidade da cópia inspecionada e o total registrado para aquela rodada. A opção `--render` grava as fichas nos dois modos para revisão visual.
+A suíte `notebook_ui` inspeciona ofertas e valida preço e conteúdo. Confere as regras de Óleo, Incêndio e Ninfa. Ao fechar a revisão de Incêndio e voltar à mesma cópia, a ficha comum omite o resultado e o histórico permanece intacto.
 
 ### Caderno de fim de rodada
 
 As suítes `round_data` e `round_ui` cobrem o resumo por cópia de runa e a tela
-de produção aprovada na revisão visual `round-result-screen-r04`.
-O caderno mostra os pontos totais de cada cópia de runa, somando todas as
-ativações. O histórico permanece no ledger para auditoria, sem linhas na
-interface. Ganhos permanentes ficam separados do placar.
-O saldo de mana considera transações efetivamente aplicadas durante o combate;
-recompensas concedidas ao continuar permanecem no fluxo de economia existente.
-A tela usa uma camada modal acima do tabuleiro, bloqueia cliques externos,
-permite scroll vertical e só avança pelo botão de continuar ou reiniciar.
-Casos sem ocorrências opcionais não criam linhas de buffs, resíduos ou criação.
+de fim de rodada. O livro mostra o resultado e a meta alinhada à direita.
+A seta do raio vai do total de cargas ao gasto efetivo. A ficha da cópia usa
+o mesmo gasto. Testar uma leitura gratuita e um lote que consome 20 cargas.
+O histórico interno conserva a contagem de execuções para auditoria.
+O saldo de mana incorpora o bônus de vitória e os juros quando já calculados.
 
-A composição atual `round-notes-arrows-r05` usa cards fluidos sem bordas, símbolos e
-badges sobrepostos, omitindo o texto de restantes. `round_ui` preserva Reader →
-ledger → Stats → UI, Diamante real, clique modal, rolagem até o fim e Continuar;
-a legenda abre/fecha com input real. Fixtures adicionais testam nomes longos,
-estados sem arte própria (com nome canônico), buffs agrupados, lote de 20 cargas
-em uma execução e omissão de efeitos ausentes. Fonte 28 com transform 0.5.
-
-
+Cada cópia de runa começa em uma página própria. A suíte confere seis Rochas em três duplas, a última runa sem par e o Calor na página de quem o gerou. A roda vira duplas inteiras no relatório e folhas individuais sobre uma ficha
+longa. No topo central, o livro abaixa e as cópias da dupla ficam suspensas.
+Selecionar uma runa abre o registro daquela instância. A suíte verifica o
+retorno à mesma cópia, o bloqueio de cliques externos, a consulta de
+modificadores e relíquias, a legenda e o encerramento da rodada.
 
 Buffs externos mostram símbolo com badge, quantidade/multiplicidade, seta para
 a esquerda e fonte menor. Ganhos permanentes próprios e buffs temporários da
@@ -127,7 +130,7 @@ renderizados. Fixtures cobrem duração, fonte ausente, nomes longos e fontes ig
 O padrão permanente é explicado na legenda; apenas temporários usam 'nesta rodada'.
 Divisórias e tipografia são revisadas visualmente, sem assertions estéticas. O fim termina nas relíquias
 ou últimas runas, com até 12px de respiro: todo bloco final redundante foi removido,
-mantendo total/meta no cabeçalho. Input real mantém legenda, rolagem e Continuar.
+mantendo total/meta no cabeçalho. Input real mantém legenda, virada de página e Continuar.
 
 Durante ajustes: `python tools/run_tests.py --godot <executável> --suite round_data --suite round_ui --render --timeout 240`.
 Executar todas as suítes antes de concluir. Capturas e casos concretos executados
@@ -141,7 +144,7 @@ ficam no relatório da integração; assertions não comprovam todo o catálogo.
 | `highlights` | Alvos ortogonais/diagonais, condições verdadeiras/falsas, múltiplos efeitos, condição e fonte de valor independentes, limpeza, preview sem mutação do jogo | Contratos do highlighter com componentes reais; não todas as runas do catálogo |
 | `conditions` | Condições de execução, composição AND/OR, refrator, resíduos, efeitos aninhados e contagem sem efeitos colaterais do preview | Reutiliza `tools/test_gameplay_conditions.gd`; não todas as condições existentes |
 | `pace` | Curva instalada (0.50s inicial, 0.20s ap�s 25 ativa��es), acelera��o monot�nica e limite de 0.05s; modos alternativos e fallback; Reader real com timers, reset por sequ�ncia/painel e contagem de slots vazios/desabilitados/esgotados, preserva��o de cargas e repeti��es | Execu��o headless com toler�ncia ao scheduler; n�o mede percep��o visual nem sincroniza��o musical |
-| `victory` | Resolução real, vitória/derrota, economia/histórico, reinício e leitura do painel rúnico | Reutiliza `tools/test_run_victory.gd`; não a campanha inteira |
+| `victory` | Resolução real, vitória/derrota, economia/histórico, reinício e leitura do painel rúnico. A paisagem inicial permanece até a vitória ou derrota, inclusive ao continuar (`diegetic_numerals`) e abrir um loop (`loop_screen`). A potência de Lensa avança a cada duas rodadas na vitória e na derrota. O 08 original toca nas rodadas 15–16 e o 09A a partir da 17. A derrota aguarda o término da animação antes de mostrar o resultado. Só a vitória da run ativa 10B.1, inclusive se for antecipada | Reutiliza `tools/test_run_victory.gd`; não a campanha inteira |
 
 A validação da oficina em `Runes[ART]/tools/godot-active-validation` continua sendo complementar. Sua quantidade de checks não comprova cobertura do tabuleiro ou de todas as mecânicas. Não é dependência do runner deste repositório.
 
@@ -262,7 +265,7 @@ Acumulador, seguido de Pressão, com Reader, efeitos reais, ledger, Stats e popu
 de produção. Verifica totais, atribuição à cópia correta, cópia inativa separada,
 duas anotações do Acumulador, histórico interno intacto e snapshot imutável.
 As capturas `round-result-accumulator-6` e `round-result-accumulator-20` cobrem a
-composição; os casos existentes mantêm modal, legenda, rolagem e Continuar com
+composição; os casos existentes mantêm modal, legenda, virada de página e Continuar com
 input real. A falha é reproduzida no código anterior, nos dois tamanhos.
 
 
@@ -370,30 +373,30 @@ O renderizador acompanha o fechamento do buraco e libera a tela antes da primeir
 casa da retomada. A prova em vídeo permite avaliar o instante comum do tremor, da
 inversão e da aparição do núcleo, e a volta às cores normais quando ele desaparece.
 
+A suíte `loop_veil` abre um loop natural e acompanha o fundo do salto: a tela puxada
+em funil e a página cilíndrica de frases. Verifica que há um único véu atrás da
+anomalia, que ele some no quadro em que o núcleo fecha, que a leitura recomeça sem ele,
+que o salto seguinte começa em outro lado da página e que cancelar a batalha o remove.
+Também confere as frases de `scripts/ui/juice/loop_phrases.gd`: sem repetição, sem linha
+vazia e com a contagem de runas por extenso. A aparência depende de captura e revisão humana.
+
 ### Inscrição de planejamento no painel
 
 A suíte `panel_inscription` abre `scenes/main.tscn`, lê o catálogo carregado por
 `GameManager` e passa o ponteiro sobre cada runa na loja, no inventário e no
-painel. Em cada local, gira a roda até passar por cada efeito, voltar ao geral
-e chegar ao último pela direção inversa. Confere o índice de origem, a página
-visual, o nome, os símbolos elementais e o preço. As três superfícies abrem
-a folha compacta no canto inferior esquerdo. Segurar Shift abre as anotações
-e o diagrama. A roda percorre os efeitos na ordem espacial e conserva os
-índices reais. A suíte verifica a volta à leitura compacta, a recuperação do
-foco e as duas ações locais seguidas da ação abaixo na Gota. Na loja, clica em uma oferta após
+painel. A consulta identifica a cópia pelo nome, elementos e preço. A roda vira folhas sem trocar o alvo da consulta. Na loja, clica em uma oferta após
 consultar o efeito e verifica o débito e a entrega de uma única instância.
 Uma runa com ID novo, uma composição com duas ações repetidas e uma descrição
 personalizada exercitam o mesmo caminho das runas do catálogo.
 
 Os casos de interação cobrem afinidade de Terra, condição dispensada pelo
 Refrator, arraste, troca sob o cursor parado e dois Readers. Uma runa de ensaio
-concede carga em duas direções. Girar a roda troca o retrato, a casa e o pulso
-entre os dois destinatários. A consulta preserva as cargas e o próximo sorteio
+concede carga em duas direções. A consulta preserva as cargas e o próximo sorteio
 dos seletores aleatórios, inclusive em seleções encadeadas e destinos de movimento.
 Na leitura real, a Gota se desfaz, deixa resíduo na origem e dá carga permanente
 à runa de baixo, inclusive com Fortalecedor. Para ver a cena, acrescente
 `--render` ao comando da suíte e abra `project/tests/panel-inscription-*.png`
-na pasta de resultados. As capturas incluem as duas páginas de Derretimento,
+na pasta de resultados. As capturas incluem a ficha de Derretimento,
 os dois destinatários da runa de ensaio e a Gota nas três superfícies. A captura opcional inclui a casa de Derretimento com e sem a marca de petrificação para inspeção visual.
 
 ### Como acrescentar uma runa à apresentação
@@ -450,8 +453,7 @@ de timbre ou volume percebido.
 A suíte `crystal_entity` usa a cena principal e movimentos de mouse reais. Cobre
 a espera no cristal, a troca entre duas cópias da mesma runa, a permanência
 na ficha e a alternância do olhar entre a ficha e o jogador, mesmo se a ficha
-estiver abaixo do olho. Ao expandir a ficha com Shift, verifica que o olho
-continua visível e acompanha o novo centro. Também cobre a saída pelo selo,
+estiver abaixo do olho. Também cobre a saída pelo selo,
 o cancelamento durante o tremor, a primeira casa vazia e a volta após a absorção. Com `--suite crystal_entity --render`,
 as capturas ficam em `project/tests/crystal-*.png` para inspeção visual.
 As suítes `ritual` e `read_focus` verificam pausa, clique repetido,
@@ -459,9 +461,9 @@ reinício, ordem das notas e liberação do leitor ao ocultar o tabuleiro.
 O sorriso e o crescimento espontâneos usam um gerador privado. A frequência
 e a aparência desses gestos são verificadas na revisão visual.
 
-A suíte `notebook_ui` também consulta um modificador e uma relíquia na loja por movimento real do ponteiro. Confere a desobstrução do alvo, a troca de conteúdo sem baixar o grimório, o retorno à primeira entrada, a espera ao sair e o cancelamento no arraste. A leitura expandida com Shift continua na ficha de detalhes. A suíte consulta a máquina de raridade na loja, compara as cinco chances com a distribuição da partida, confere os elementos com Shift e volta à máquina após comprar no pedestal. Na revisão visual, compare a leitura compacta com a fonte das dicas simples a 640×360, 1280×720 e 1920×1080. Confira a rolagem das fichas longas e a virada nos dois sentidos.
+A suíte `notebook_ui` também consulta um modificador e uma relíquia na loja por movimento real do ponteiro. Confere a desobstrução do alvo, a troca de conteúdo sem baixar o grimório, o retorno à primeira entrada, a espera ao sair e o cancelamento no arraste. A suíte também consulta a máquina de raridade na loja e confere as chances exibidas. Na revisão visual, compare a leitura compacta com a fonte das dicas simples a 640×360, 1280×720 e 1920×1080. Confira as folhas das fichas longas e a virada nos dois sentidos.
 
-O grimório compacto usa o padrão B para as runas. A suíte notebook_rules percorre o catálogo e verifica a redação das cargas, o consumo de Calor, a condição de Ninfa, o bônus permanente de Gelo e as cinco afinidades de Humano. Confira na loja se “Consuma todo o Calor” fica em uma linha, se Passiva acompanha o verde do símbolo e se o preço de Humano aparece por inteiro. Na bancada, use Shift e a roda para conferir cada efeito. A pontuação, o custo e o cálculo do multiplicador continuam sob responsabilidade das regras do jogo.
+O grimório compacto usa o Caderno de campo para as runas. A suíte notebook_rules percorre o catálogo e verifica a redação das cargas, o consumo de Calor, a condição de Ninfa, o bônus permanente de Gelo e as cinco afinidades de Humano. Confira na loja se “Consuma todo o Calor” fica em uma linha, se Passiva acompanha o verde do símbolo e se o preço de Humano aparece por inteiro. Na bancada, use a roda nas fichas de várias folhas. A pontuação, o custo e o cálculo do multiplicador continuam sob responsabilidade das regras do jogo.
 
 ### Labareda, Raio e consultas da loja
 
@@ -470,3 +472,11 @@ Em runes_v5, cada vizinha ortogonal de Fogo rende 100 pontos e 1 de Calor a Laba
 Em notebook_ui, a máquina apresenta só as raridades e a fonte só os elementos. A suíte confere as chances depois de um pedestal, o cancelamento e a venda por arraste com retorno à consulta.
 
 O grimório apresenta os seis pedestais, o Overclock e o selo da relíquia. Os testes exercitam a troca de página, a compra sem mover o ponteiro, a falta de Mana, o altar vazio e a prioridade da instrução de prática. Em runes_v5, dois Raios com Conector ou Ressonador verificam, por origem, os pontos dos dois disparos, a carga de Eletricidade e a contagem de instâncias para relíquias.
+
+### Vínculos e previsão no painel
+
+Em `panel_inscription`, o mouse percorre Vida e Luz antes e depois de uma possível absorção. O teste verifica o destino da silhueta, a exigência de carga e a conservação da Alma, dos espaços e dos pontos. Para Transformação, verifica o sacrifício de uma vizinha e o bloqueio pela ocupação do destino. O teste também separa uma Formação Rochosa ao retirar sua ligação, verifica a leitura reversível da Anomalia ao posicionar Mudança e preserva o segredo de Humano. A roda isola os destinatários e a saída do painel libera as poses temporárias. Revise opacidade e movimento na cena renderizada.
+
+### Estante dos grimórios
+
+Na estante, o clique esquerdo seleciona a partida e o direito consulta uma capa. A suíte `practice` abre as sete capas, consulta as runas e verifica que ler outro grimório não altera a escolha nem permite iniciar a partida errada. A roda folheia os verbetes e volta à abertura. A suíte confere os limites do livro, a folha vazia após a última runa ímpar, a saída durante a virada e a conservação da escolha, da paisagem e do estado da partida. O canto inferior esquerdo confirma a seleção.

@@ -2,7 +2,7 @@ class_name RelicCalcPerEmptySlot
 extends RelicMultiplierCalculator
 
 ## O Nada
-## ×1.05 por cada slot vazio no painel.
+## Cada slot aberto sem runa contribui uma vez.
 
 @export var per_empty_multiplier: float = 1.05
 
@@ -15,7 +15,7 @@ func calculate_multiplier(stats: BattleRoundStatistics) -> float:
 
 
 func get_description() -> String:
-	return "×%.2f por cada slot vazio no painel." % per_empty_multiplier
+	return "×%.2f por slot aberto e vazio." % per_empty_multiplier
 
 
 func get_activation_count(stats: BattleRoundStatistics) -> int:

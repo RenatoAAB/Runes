@@ -86,14 +86,14 @@ const RELIC_UNITS := {
 	"per_formation_multiplier": ["Formação Rochosa no painel", "Conte cada conjunto de pelo menos duas runas de Pedra ligadas pelos lados.", "Duas Formações Rochosas"],
 	"per_condition_multiplier": ["execução de efeito com condição satisfeita", "Cada execução conta uma vez, mesmo com vários alvos. Condições dispensadas pelo Refractor ficam fora da contagem.", "Duas execuções com condição satisfeita"],
 	"per_anomaly_multiplier": ["Anomalia criada na rodada", "Conte cada criação de Anomalia registrada nesta rodada.", "Duas Anomalias criadas"],
-	"per_residue_multiplier": ["slot com estado ativo ao fim da rodada", "Conte uma vez cada slot com estado ativo, incluindo marcas e petrificação. Vários estados no mesmo slot contam uma vez.", "Dois slots com estado ativo"],
-	"per_rare_plus_multiplier": ["runa rara, épica ou lendária no painel", "Conte as runas presentes ao fim da leitura. A raridade vem de cada runa.", "Duas runas de raridade rara ou superior"],
+	"per_residue_multiplier": ["slot com estado ativo", "Conte uma vez cada slot com estado ativo, incluindo marcas e petrificação. Vários estados no mesmo slot contam uma vez.", "Dois slots com estado ativo"],
+	"per_rare_plus_multiplier": ["runa rara, épica ou lendária no painel", "Conte cada runa rara, épica ou lendária presente no painel.", "Duas runas de raridade rara ou superior"],
 	"per_simultaneous_multiplier": ["cópia de runa que ativou em grupo na rodada", "Conte cada cópia uma vez na rodada, mesmo que ela participe de vários grupos.", "Duas cópias que ativaram em grupo"],
 	"per_created_multiplier": ["runa criada na rodada", "Conte os eventos de criação registrados nesta rodada, inclusive cópias criadas por outras runas.", "Duas runas criadas"],
 	"per_destroyed_multiplier": ["runa destruída na rodada", "Conte os eventos de destruição registrados nesta rodada.", "Duas runas destruídas"],
 	"per_type_multiplier": ["tipo diferente de modificador aplicado no painel", "Conte cada tipo instalado uma vez. O modificador comum e a versão anômala contam separadamente.", "Dois tipos de modificador"],
 	"per_loop_multiplier": ["loop infinito confirmado na rodada", "Conte os loops infinitos confirmados pelo leitor durante a rodada.", "Dois loops confirmados"],
-	"per_empty_multiplier": ["slot sem runa, inclusive os bloqueados", "Conte todas as posições sem runa quando o leitor terminar, mesmo que estejam bloqueadas.", "Dois slots sem runa"],
+	"per_empty_multiplier": ["slot aberto e vazio", "Ao fim da leitura, conte os slots abertos sem runa. Ignore os bloqueados.", "Dois slots abertos e vazios"],
 	"per_unique_multiplier": ["tipo diferente de runa ativada na rodada", "Duas cópias do mesmo tipo contam uma vez.", "Dois tipos de runa ativados"],
 	"per_unmoved_multiplier": ["runa que não foi movida na preparação", "Use a contagem de runas que permaneceram em seu lugar durante a preparação.", "Duas runas que ficaram no lugar"]
 }
@@ -101,11 +101,12 @@ const RELIC_UNITS := {
 static func rune_title(stored: String) -> String:
 	return str(ACCENTS.get(stored, stored))
 
-static func rune(instance: RuneInstance, pages: Array[Dictionary], stats: String = "", price: String = "", ctx: EffectContext = null) -> Dictionary:
+static func rune(instance: RuneInstance, pages: Array[Dictionary], price: String = "", ctx: EffectContext = null) -> Dictionary:
 	if not instance or not instance.data:
 		return {}
 	var data := instance.data
-	var entry := RuneEntries.text_for(data)
+	var score_gain := int(instance.permanent_buffs.get("score_bonus", 0))
+	var entry := RuneEntries.text_for(data, score_gain != 0)
 	var catalog_rules := not entry.is_empty()
 	if not catalog_rules:
 		entry = _fallback_rune(data, pages)
@@ -119,11 +120,23 @@ static func rune(instance: RuneInstance, pages: Array[Dictionary], stats: String
 		sigils.append(ElementIcons.get_bbcode(element, 10 if affinities.size() == 5 else 11))
 	card.elements_text = "  ".join(elements) if not elements.is_empty() else "Sem elemento"
 	var maximum := instance.get_max_activations()
+	card.charge_base = data.base_max_activations
+	card.charge_gain = int(instance.permanent_buffs.get("activation_bonus", 0))
+	card.charge_extra = int(instance.stat_modifiers.get("activation_bonus", 0))
+	# A hard limit (Descarregado) replaces the entire counter temporarily.
+	if card.charge_base + card.charge_gain + card.charge_extra != maximum:
+		card.charge_base = maximum
+		card.charge_gain = 0
+		card.charge_extra = 0
+	card.history = instance.history_by_level
+	var slot_marks: Array[String] = []
+	card.marks = slot_marks
 	card.uses_text = rich("{activation}%d %s" % [maximum, "carga" if maximum == 1 else "cargas"])
 	if data.anomaly_aura:
 		card.uses_text = rich("{passive}Passiva")
 	elif data.free_reads:
 		card.uses_text = rich("{activation}Leituras grátis")
+	card.sigils = "".join(sigils) if not sigils.is_empty() else "—"
 	card.affinities = card.elements_text
 	# The price column starts after 55 px on the narrowest header.
 	if sigils.size() > 1:
@@ -132,7 +145,7 @@ static func rune(instance: RuneInstance, pages: Array[Dictionary], stats: String
 	if affinities.size() == 1 and affinities[0] == GameEnums.Element.SPIRIT and not (data.anomaly_aura or data.free_reads):
 		card.affinities = sigils[0]
 	card.charges = rich("{activation}%d" % maximum)
-	card.show_uses = data.anomaly_aura or data.free_reads or data.id == "derretimento"
+	card.show_uses = data.anomaly_aura or data.free_reads
 	card.tier_text = "Grau %d" % data.tier
 	var board := ctx and ctx.can_evaluate and ctx.battle and ctx.battle.grid and ctx.source_slot and ctx.source_slot.rune == instance
 	card.meta = "%s\n%s · %s · %s" % [card.elements_text, card.uses_text, card.rarity_text, card.tier_text]
@@ -144,12 +157,13 @@ static func rune(instance: RuneInstance, pages: Array[Dictionary], stats: String
 			card.life_text = "Vivo" if data.id in ["golem", "djinn", "humano"] else "Viva"
 		elif board:
 			soul_status = "Alma neste slot" if ctx.source_slot.loose_souls > 0 else "Sem Alma neste slot"
-			if ctx.source_slot.loose_souls > 0:
-				card.life_text = "Alma no slot"
 		card.meta += "\n" + rich("{soul}" + soul_status)
 	_append_price(card)
 	card.compact = rich(entry[0])
-	card.focus_texts = _focus_texts(data, pages, entry[0], catalog_rules)
+	if catalog_rules and score_gain != 0:
+		var signed_gain := ("+" if score_gain > 0 else "") + _number(score_gain)
+		# Insert after rich() strips the previous formatter's colors.
+		card.compact = card.compact.replace("{gain}", " [color=#c04a04]%s[/color]" % signed_gain)
 	var notes := PackedStringArray([rich(entry[1])])
 	var marks := _mark_notes(entry[0], entry[1], data.id)
 	if not marks.is_empty():
@@ -160,25 +174,33 @@ static func rune(instance: RuneInstance, pages: Array[Dictionary], stats: String
 	if not buffs.is_empty():
 		notes.append(buffs)
 	if board:
-		var state := slot_status(ctx.source_slot)
-		var mod := ctx.source_slot.slot.get_applied_modifier_data()
+		var cell := ctx.source_slot
+		var state := slot_status(cell)
+		var mod := cell.slot.get_applied_modifier_data()
 		if mod:
-			var installed := modifier(mod, "", ctx.source_slot.slot.data, ctx.source_slot.slot)
+			slot_marks.append("permanent")
+			var installed := modifier(mod, "", cell.slot.data, cell.slot)
+			card.installed_modifier = installed
 			var mod_title := "[b]" + str(installed.title) + "[/b]"
+			if not installed.tag.is_empty():
+				mod_title += " · " + installed.tag
 			if not installed.result.is_empty():
 				mod_title += "\n" + installed.result
 			state = mod_title if state.is_empty() else mod_title + "\n" + state
-		var sections := PackedStringArray()
+		if cell.slot.mana_residue_count() > 0:
+			slot_marks.append("residue")
+		if cell.slot.has_specific_residue("mana_anomaly"):
+			slot_marks.append("anomaly")
+		if cell.loose_souls > 0:
+			slot_marks.append("soul")
+		if cell.slot.is_petrified():
+			slot_marks.append("stone")
+			if card.life_text.is_empty():
+				card.life_text = "Petrificado"
 		if not state.is_empty():
-			sections.append("[b]Neste slot[/b]\n" + state)
-		if not buffs.is_empty():
-			sections.append(buffs)
-		if not sections.is_empty():
-			sections.append("[b]Efeito[/b]\n" + card.compact)
-			card.compact = "\n\n".join(sections)
+			notes.append("[b]Neste slot[/b]\n" + state)
 	if catalog_rules:
 		card.overview = _overview(data, ctx if board else null)
-	var preview := _preview(instance, pages, ctx, card.overview) if board else ""
 	if not card.overview.is_empty():
 		for page in pages:
 			var status := str(page.get("condition_status", ""))
@@ -187,10 +209,6 @@ static func rune(instance: RuneInstance, pages: Array[Dictionary], stats: String
 	card.details = "\n\n".join(notes)
 	if entry.size() >= 3:
 		card.diagram_text = rich(entry[2])
-	card.result = rich("[b]Prévia no painel[/b]\n" + preview) if not preview.is_empty() else ""
-	if not stats.is_empty():
-		var past := ink(stats).strip_edges()
-		card.result = past if card.result.is_empty() else card.result + "\n" + past
 	return card
 
 const STATE_NAMES := {
@@ -302,15 +320,15 @@ static func modifier(data: SlotModifierData, price: String = "", slot: SlotData 
 		entry = _generic_modifier(data)
 	var card := _card(data.id, data.display_name, "Modificador", data.rarity, data.icon, price)
 	var anomalous := data.is_anomalous or (slot_instance and slot_instance.has_anomalous_flag())
-	if anomalous and not card.title.begins_with("Anômalo "):
-		card.title = "Anômalo " + card.title
+	if anomalous:
+		card.title = card.title.trim_prefix("Anômalo ")
+		card.tag = "Anômalo"
 	card.compact = rich(entry[0])
 	card.details = rich(entry[1])
 	card.diagram_text = rich(entry[2])
 	if anomalous:
-		card.compact += rich("\n\nCada leitura deposita {anomaly}Anomalia aqui, mesmo com o slot vazio.")
-		card.details += rich("\n\n[b]Anômalo[/b]\nO leitor recolhe as marcas presentes antes de depositar a nova Anomalia.")
-	var marks := _mark_notes(card.compact, card.details, slot_id)
+		card.details += rich("\n\n[b]Anômalo[/b]\nCada leitura deposita {anomaly}Anomalia aqui, mesmo com o slot vazio. O leitor recolhe as marcas presentes antes de depositar a nova Anomalia.")
+	var marks := _mark_notes(card.compact + (" Anomalia" if anomalous else ""), card.details, slot_id)
 	if not marks.is_empty():
 		card.details += "\n\n" + marks
 	if slot_instance and slot_id == "slot_accumulator":
@@ -327,12 +345,11 @@ static func piece(data: SlotPieceData, instance: SlotPieceInstance = null, price
 	var cells := instance.get_current_shape() if instance else data.get_rotated_shape(0)
 	var card := _card(data.id, title, "Peça de slot", data.rarity, PieceKit.texture_for(cells), price)
 	var count_text := "%d %s" % [cells.size(), "slot" if cells.size() == 1 else "slots"]
-	card.compact = "Abra %s." % count_text
+	card.compact = "Abra %s.\n\nDurante o arraste, clique com o botão direito para girar 90°." % count_text
 	card.details = "Posicione a peça sobre slots bloqueados. Pelo menos um deles deve tocar um slot aberto por um lado.\n\nDurante o arraste, clique com o botão direito para girar 90°."
 	if defective:
-		card.meta += " · Defeituosa"
+		card.tag = "Danificada"
 		var restriction := "Este slot recusa modificadores." if cells.size() == 1 else "Estes slots recusam modificadores."
-		card.compact += "\n\n" + restriction
 		card.details += "\n\n" + restriction
 	if not cells.is_empty():
 		var side := 1
@@ -347,17 +364,14 @@ static func relic(data: RelicData, instance: RelicInstance = null, price: String
 		return {}
 	var card := _card(data.id, data.display_name, "Relíquia", data.rarity, data.icon, price)
 	var calc := data.calculator
-	if calc:
-		card.meta += "\nAo fim da leitura"
 	var rules := _relic_rules(calc, data.description)
 	card.compact = rich(rules[0])
 	card.details = rich(rules[1])
 	card.diagram_text = rich("painel → {multiplier}multiplicador")
 	if instance:
+		card.history = instance.history_by_level
 		if not instance.is_active:
 			card.meta += " · Inativa"
-		if instance.triggered_this_battle or not is_equal_approx(instance.last_calculated_multiplier, 1.0):
-			card.result = rich("{multiplier}Último multiplicador · ×" + _number(instance.last_calculated_multiplier))
 	_append_price(card)
 	return card
 
@@ -380,8 +394,8 @@ static func _relic_rules(calc: RelicMultiplierCalculator, fallback: String) -> P
 				return _relic_power(float(calc.get(key)), unit[0], unit[1], unit[2])
 		var description := calc.get_description()
 		if not description.is_empty():
-			return [description, fallback if not fallback.is_empty() else "Aplique o multiplicador ao terminar a leitura do painel."]
-	return [fallback, "Aplique a regra depois da leitura do painel."]
+			return [description, fallback if not fallback.is_empty() else description]
+	return [fallback, fallback]
 
 static func _relic_power(factor: float, unit: String, note: String, example_subject: String) -> PackedStringArray:
 	var value := _number(factor)
@@ -419,9 +433,9 @@ static func _card(id: String, title: String, kind: String, rarity: GameEnums.Rar
 	if kind == "Modificador":
 		rarity_name = {"Rara":"Raro", "Épica":"Épico", "Lendária":"Lendário"}.get(rarity_name, rarity_name)
 	return {
-		"entity_id": id, "title": title, "icon": icon, "kind_text": kind, "rarity_text": rarity_name,
+		"entity_id": id, "title": title, "icon": icon, "kind_text": kind, "rarity_text": rarity_name, "tag":"",
 		"elements_text":"", "tier_text":"", "uses_text":"", "life_text":"", "price_text":ink(price),
-		"meta":kind + " · " + rarity_name, "compact":"", "details":"", "result":"", "diagram_text":"", "overview":{}, "focus_texts":{}
+		"meta":kind + " · " + rarity_name, "compact":"", "details":"", "result":"", "diagram_text":"", "overview":{}
 	}
 
 static func _append_price(card: Dictionary) -> void:
@@ -468,18 +482,6 @@ static func _fallback_rune(data: RuneData, pages: Array[Dictionary]) -> PackedSt
 		lines.append(data.description)
 	var detail := "Os efeitos são resolvidos na ordem em que aparecem."
 	return ["\n\n".join(lines), detail]
-
-static func _focus_texts(data: RuneData, pages: Array[Dictionary], compact: String, catalog_rules: bool) -> Dictionary:
-	var result := {}
-	for page in pages:
-		var index := int(page.get("index", -1))
-		var original := str(page.get("text", ""))
-		result[index] = ink(original)
-		if catalog_rules:
-			var localized := RuneEntries.focused_rule(data, compact, index)
-			if not localized.is_empty():
-				result[index] = rich(localized)
-	return result
 
 static func _instance_notes(instance: RuneInstance, slot: SlotInstance = null) -> String:
 	var values := PackedStringArray()
@@ -563,85 +565,6 @@ static func _overview(data: RuneData, ctx: EffectContext) -> Dictionary:
 				cells.append(slot.grid_position)
 	return {"caption":caption, "scope":scope, "side":side, "source":source, "cells":cells, "known":ctx != null, "kind":data.id}
 
-static func _preview(instance: RuneInstance, pages: Array[Dictionary], ctx: EffectContext, overview: Dictionary) -> String:
-	var data := instance.data
-	var cell := ctx.source_slot
-	var battle := ctx.battle
-	if instance.is_disabled:
-		return "Desativada nesta rodada."
-	var count: int = overview.get("cells", []).size()
-	if overview.get("kind", "") == "mudanca":
-		return "{anomaly}%d %s na área." % [count, "Anomalia" if count == 1 else "Anomalias"]
-	if not instance.can_activate():
-		return "Sem cargas restantes."
-	match overview.get("kind", ""):
-		"oleo":
-			return "{multiplier}Próxima pontuação · ×%d" % (maxi(1, battle.heat) * battle.next_heat_multiplier)
-		"incendio":
-			for effect in data.effects:
-				var action := effect.action
-				if action and "basis" in action and "points" in action:
-					var amount := count * instance.get_modified_score(int(action.get("points"))) * maxi(1, battle.heat)
-					return _score_preview(ctx, amount, "%d %s" % [count, "vizinha" if count == 1 else "vizinhas"])
-		"derretimento":
-			for effect in data.effects:
-				var action := effect.action
-				if action and "scale" in action and "amount" in action:
-					return "{heat}+%d de Calor · %d %s." % [count * int(action.get("amount")), count, "slot" if count == 1 else "slots"]
-		"ninfa":
-			var gain := 0
-			var amount := 0
-			for effect in data.effects:
-				if effect.action and "reward" in effect.action and count > 0:
-					var buff := effect.action.get("reward") as EffectAction
-					if buff and "value" in buff:
-						var value := buff.get("value") as ValueResolver
-						var enhanced := cell.slot.data and cell.slot.data.id == "slot_enhancer"
-						if value:
-							gain = int(value.base * value.final_multiplier) * (2 if enhanced else 1)
-				elif effect.requires_soul and effect.action and (instance.alive or cell.loose_souls > 0):
-					amount = int(effect.action.get_preview_amount(ctx, [cell]))
-			var gain_text := "{permanent}+%d %s" % [gain, "carga permanente" if gain == 1 else "cargas permanentes"] if gain else "Sem ganho permanente"
-			return gain_text + "\n" + _score_preview(ctx, amount, "")
-	var parts := PackedStringArray()
-	for page in pages:
-		if not page.get("known", false) or not page.get("enabled", true) or page.get("possible", false):
-			continue
-		var amount := str(page.get("amount", ""))
-		if amount.is_empty() or page.get("shape_cells", []).is_empty():
-			continue
-		var caption := str(page.get("caption", ""))
-		var value := ""
-		match caption:
-			"pontos":
-				value = "Pontue " + amount.trim_prefix("+") + " agora"
-			"por runa ativada":
-				value = amount + " por runa ativada"
-			"pontos permanentes":
-				if amount not in ["0", "+0"]:
-					value = amount + " pontos permanentes"
-			"passos de recuo":
-				value = amount + (" passo de recuo" if amount == "1" else " passos de recuo")
-			"carga", "calor":
-				value = amount + " " + caption
-		if not value.is_empty() and not parts.has(value):
-			parts.append(value)
-	return " · ".join(parts)
-
-static func _score_preview(ctx: EffectContext, amount: int, count: String) -> String:
-	# Slot payloads may alter the rune just before it reads. Keep the displayed
-	# value explicitly scoped to the rune when that future change is unknown.
-	var slot := ctx.source_slot
-	var id := slot.slot.data.id if slot.slot and slot.slot.data else ""
-	var provisional := id in ["slot_accumulator", "slot_igniter", "slot_purifier", "slot_resonator", "slot_stabilizer", "slot_catalyzer", "slot_pressurizer"]
-	var score := amount if provisional else int(amount * slot.get_multiplier())
-	if not provisional and score > 0:
-		score *= ctx.battle.next_heat_multiplier
-	var line := "{score}Pontue %s" % _number(score)
-	if provisional and amount != 0:
-		line += " antes do modificador"
-	return line + (" · " + count if not count.is_empty() else "")
-
 static func _element(element: int) -> String:
 	if element < 0 or element >= ELEMENT_NAMES.size():
 		return ""
@@ -675,7 +598,7 @@ static func pedestal(element: String) -> Dictionary:
 		return shop_action("Pedestal neutro", "Custo: 1 mana",
 			"Renove as 3 ofertas de runas sem alterar as chances dos elementos.")
 	return shop_action("Pedestal de " + element, "Custo: 1 mana",
-		"Renove as 3 ofertas de runas.\nAté +20 pontos percentuais em %s.\nMenos ofertas de alta raridade." % element,
+		"Renove as 3 ofertas de runas.\nAté +20 pontos percentuais em %s.\nMenos ofertas de alta raridade.\nA 100%%, só as ofertas mudam." % element,
 		"Renove as 3 ofertas de runas. A chance de runas de %s sobe até 20 pontos percentuais.\n\nQuanto maior a concentração, menos ofertas de alta raridade. A 100%%, só as ofertas mudam." % element)
 
 

@@ -1,6 +1,6 @@
 # Guia de escrita das tooltips de Runes
 
-Na primeira leitura, o jogador precisa prever o que vai acontecer e decidir onde colocar o item. Escreva primeiro o efeito que distingue o item. Se uma condição muda essa decisão, mantenha a condição junto ao efeito. Use Shift para explicar o termo, mostrar a área e dar exemplos.
+Na primeira leitura, o jogador precisa prever o que vai acontecer e decidir onde colocar o item. Escreva primeiro o efeito que distingue o item. Se uma condição muda essa decisão, mantenha a condição junto ao efeito. Alt fixa a folha. Passe o ponteiro em uma palavra ou símbolo para consultar apenas a definição desse componente na página ao lado. Alt ou Esc encerra a investigação. Não inclua sinergias, exemplos de outras runas ou um segundo verbete.
 
 ## Referências em português
 
@@ -45,7 +45,7 @@ Essas metas orientam o catálogo. Uma regra longa pode ser a melhor escolha para
 | Indicar alcance | **nos 4 lados** ou **nos 8 slots ao redor** | Só encurte para “vizinhas” se a geometria estiver definida e visível. |
 | Indicar duração | **nesta rodada** ou **permanente** | Mantenha o momento do ganho e a duração quando ambos importarem. |
 
-Antes de criar uma palavra-chave, procure a mesma operação em vários itens. Escreva uma definição que funcione em todos, com o mesmo custo, momento e alcance. Ensine a palavra na primeira ocorrência e disponibilize a definição em Shift. Compare a previsão de iniciantes antes e depois da mudança.
+Antes de criar uma palavra-chave, procure a mesma operação em vários itens. Escreva uma definição que funcione em todos, com o mesmo custo, momento e alcance. Ensine a palavra na primeira ocorrência e disponibilize a definição com Alt. Compare a previsão de iniciantes antes e depois da mudança.
 
 Uma construção que vale testar nas relíquias é dar a “Ao fim da leitura” um lugar fixo no cabeçalho e dedicar a linha seguinte ao fator e à condição. Em O Criador, a parte variável pode caber em **“×1,2 por runa criada nesta rodada”**. O texto completo precisa continuar comunicando que o fator é aplicado uma vez por runa. No painel, coloque a marca perto da consequência e mostre duração e valor uma única vez.
 
@@ -56,7 +56,7 @@ Nas fichas, **Mana** e **Anomalia** nomeiam as marcas do slot. Escreva o saldo d
 A suíte `tooltip_writing` roda no conjunto normal de testes. Para uma revisão só de texto, execute `python tools/run_tests.py --suite tooltip_writing --godot <executável>`. O runner informa a pasta de resultados. Cada execução conserva seu relatório nessa pasta.
 
 - Abra `tooltip_review.md` para ver a situação das metas, a fila de revisão, as mudanças de vocabulário e quanto texto o painel acrescenta.
-- `tooltip_catalog.json` contém o texto que o caderno apresenta sem Shift. Há uma leitura base por item e cenários separados para painel, painel com marcas e Overclock.
+- `tooltip_catalog.json` contém o texto que o caderno apresenta antes de investigar. Há uma leitura base por item e cenários separados para painel, painel com marcas e Overclock.
 - `tooltip_metrics.json` contém as distribuições, palavras e frequências por família, metas atingidas, ganhos e perdas desde a referência, fila acima de 20 palavras e custo adicional de cada cenário. As faixas, na ordem, são 0–5, 6–10, 11–15, 16–20 e 21+. O campo `short_share` é uma fração entre 0 e 1.
 - `docs/tooltip_baseline.json` conserva a medição inicial. Compare a mesma família e o mesmo cenário. Recalibre essa referência apenas em uma revisão editorial deliberada e preserve a versão anterior no histórico.
 
@@ -69,4 +69,4 @@ A suíte sinaliza falhas de coleta. Metas editoriais geram indicadores para revi
 1. **Primeira leitura.** A configuração inicial entrega Vento (5 palavras na regra), Rocha (10), Derretimento (13) e Gota (15). Começar o teste por Vento e pedir que o jogador aponte onde o leitor vai parar. Com Gota, verificar se ele prevê quem ganha a ativação, onde fica a Mana e qual runa é destruída. Usar esses erros para decidir o que ensinar no tutorial.
 2. **Famílias repetidas.** Começar pelas 17 relíquias com a mesma abertura e pelas runas de Calor. Testar um modelo por família antes de aplicá-lo às demais.
 3. **Descrições longas e estados.** Revisar a fila acima de 20. Conferir cada ficha no inventário, no painel limpo e com marcas. Preservar a consequência que muda a jogada.
-4. **Verificação com jogadores.** Mostrar a ficha pela primeira vez durante uma escolha real. Registrar primeira resposta correta, tempo até a resposta, uso de Shift e termos que exigiram explicação. Perguntar “o que acontece, em qual alvo e quando?”. Como primeiro critério de playtest, buscar 4 acertos independentes entre 5 iniciantes por ficha do tutorial. Registrar tempo e erros antes de definir uma meta de velocidade. Repetir com pessoas novas após a revisão.
+4. **Verificação com jogadores.** Mostrar a ficha pela primeira vez durante uma escolha real. Registrar primeira resposta correta, tempo até a resposta, uso de Alt e termos que exigiram explicação. Perguntar “o que acontece, em qual alvo e quando?”. Como primeiro critério de playtest, buscar 4 acertos independentes entre 5 iniciantes por ficha do tutorial. Registrar tempo e erros antes de definir uma meta de velocidade. Repetir com pessoas novas após a revisão.

@@ -21,8 +21,8 @@ var _drag_kind := ""
 const VARIATIONS := [1.0, 0.988, 1.007, 0.995, 1.014, 0.985, 1.004, 0.991, 1.011]
 const TOUCHES := [
 	&"mana_gain", &"mana_spent",
-	&"drag_start", &"drop_success", &"drop_fail", &"turn_page", &"rotate",
-	&"objective_ink", &"nib_touch", &"reroll", &"purchase_success", &"socket_ready",
+	&"drag_start", &"drop_success", &"drop_fail", &"rotate",
+	&"objective_ink", &"reroll", &"purchase_success", &"socket_ready",
 	&"socket_open", &"modifier_fit", &"water_ring", &"blood_drip", &"lift_gear",
 	&"set_gear", &"socket_crack", &"stone_resist", &"purchase_piece", &"purchase_modifier",
 	&"rune_swap", &"rune_shift", &"petrify_set", &"petrify_break", &"sell_item",
@@ -96,6 +96,7 @@ func _ready() -> void:
 	for id: StringName in Foley.VOICES:
 		var authored := sfx_bank.get_sfx(id) if sfx_bank else null
 		_sounds[id] = authored if authored else Foley.render(id, pcm)
+	element_bank = preload("res://scripts/audio/local_audio_lab.gd").apply(_sounds, element_bank)
 	_create_child_players()
 	_load_volume_settings()
 	# The entrance has no managers. Bind each playable board when it is ready,
@@ -207,7 +208,6 @@ func _release_board() -> void:
 	_bind_reader(null)
 	runic_symphony.stop_current_sound()
 	ambient_player.stop_track()
-	ambient_player.restore_volume()
 	_game_manager = null
 	_panel_manager = null
 	_shop_manager = null
@@ -392,6 +392,8 @@ func _on_battle_ended(total_score: int, target_score: int, victory: bool) -> voi
 	# Stop battle track if playing
 	if battle_audio_mode == BattleAudioMode.BATTLE_TRACK and ambient_player:
 		ambient_player.stop_track()
+	elif ambient_player:
+		ambient_player.restore_volume()
 
 	# Play victory/defeat sting
 	if sfx_enabled and not (_game_manager and _game_manager.is_in_group("practice_game")):
@@ -399,10 +401,6 @@ func _on_battle_ended(total_score: int, target_score: int, victory: bool) -> voi
 			_play_sfx(ambient_config.victory_sting)
 		elif not victory and ambient_config and ambient_config.defeat_sting:
 			_play_sfx(ambient_config.defeat_sting)
-
-	# Restore ambient volume
-	if ambient_player:
-		ambient_player.restore_volume()
 
 
 func _on_rune_destroyed(_slot, _rune) -> void:
@@ -414,7 +412,8 @@ func _on_rune_created(_slot, _rune) -> void:
 
 
 func _on_relic_activated(_event) -> void:
-	play_cue(&"relic_activate")
+	if not _event or not _event.get_meta("has_unit_presentation", false):
+		play_cue(&"relic_activate")
 
 
 func _on_infinite_loop(_event) -> void:
@@ -561,7 +560,7 @@ func play_detail(id: StringName) -> void:
 		return
 	var now := Time.get_ticks_msec()
 	var soft := id in SOFT_DETAILS or id.begins_with("read_") or id.begins_with("residue_") or id.begins_with("heat_")
-	var repeat_ms := 135 if soft or id in [&"nib_touch", &"socket_ready", &"water_ring", &"rare_offer"] else 0
+	var repeat_ms := 135 if soft or id in [&"socket_ready", &"water_ring", &"rare_offer"] else 0
 	if repeat_ms > 0 and now - int(_detail_at.get(id, -1000)) < repeat_ms:
 		return
 	var frame := Engine.get_process_frames()

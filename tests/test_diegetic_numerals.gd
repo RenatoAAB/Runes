@@ -50,6 +50,7 @@ func run() -> void:
 		main.grid_manager.remove_rune(coord)
 	var fire: RuneData = load("res://resources/runes/common/rune_labareda.tres")
 	await check_scoreless_round(stone, fire)
+	var selected: int = main.victory_laser.scene_index
 	main.grid_manager.place_rune(fire, Vector2i(1, 0))
 	main.grid_manager.place_rune(fire, Vector2i(2, 0))
 	var panels: PanelManager = main._panel_manager
@@ -92,6 +93,18 @@ func run() -> void:
 		else:
 			await process_frame
 		frame += 1
+	check(main.victory_laser.playing and main.victory_laser.won and not gm._result_screen and selected >= 0 and selected == main.victory_laser.scene_index, "Victory shows the round landscape before the notebook")
+	await create_timer(3.6).timeout
+	await snap("victory-laser")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	viewport.push_input(enter)
+	enter.pressed = false
+	viewport.push_input(enter)
+	check(main.victory_laser.playing and gm.current_level == 1, "Input cannot advance during the shot")
+	await wait_for_resolution(gm)
+	check(not main.victory_laser.visible and gm._result_screen != null, "Panel and result return after the shot")
 	check("100" in seen and "200" in seen, "Both Labareda activations reach the engraved digits from their adjacent Fire rune")
 	check(gm.current_phase == GameEnums.GamePhase.RESOLUTION, "Scoring sequence reaches resolution")
 	check(panels.get_active_panel().current_score == 200 and stone.digits == "200",
@@ -100,6 +113,7 @@ func run() -> void:
 	check(gm.current_level == 2 and gm.current_phase == GameEnums.GamePhase.PLANNING
 		and stone.is_visible_in_tree() and stone.digits == "200",
 		"Continuing leaves the final score engraved while planning the next round")
+	check(selected == main.victory_laser.scene_index, "Continue preserves the starting landscape")
 	check(crystal.digits == str(gm.current_target_score), "Second planning phase uses the new crystal target")
 	main.reader.score_updated.emit(-1)
 	main._on_enter_shop_pressed()
@@ -121,17 +135,27 @@ func run() -> void:
 	main.grid_manager.remove_rune(Vector2i(2, 0))
 	main.grid_manager.place_rune(rock, Vector2i(2, 2))
 	gm.start_battle()
-	check(main.reader.total_score == 0 and stone.digits == "200",
-		"The new read starts at zero internally while the previous inscription stays on the stone")
+	check(main.reader.total_score == 0 and stone.digits == "0",
+		"The new read clears the final score immediately, before any rune scores")
+	await snap("numerals-second-start")
 	var saw_live_ten := false
-	var held_until_scoring := true
+	var zero_until_scoring := true
 	var deadline := Time.get_ticks_msec() + 18000
 	while gm.current_phase == GameEnums.GamePhase.BATTLE and Time.get_ticks_msec() < deadline:
 		if not saw_live_ten and main.reader.total_score == 0:
-			held_until_scoring = held_until_scoring and stone.digits == "200"
+			zero_until_scoring = zero_until_scoring and stone.digits == "0"
 		saw_live_ten = saw_live_ten or (main.reader.total_score == 10 and stone.digits == "10")
 		await process_frame
-	check(held_until_scoring, "The board preserves its inscription through the empty cells until the first score")
+	check(main.victory_laser.playing and not main.victory_laser.won and not gm._result_screen, "Defeat plays the failed shot before the result")
+	check(main.victory_laser.scene_index == selected, "Defeat keeps the selected landscape")
+	if capture:
+		await create_timer(3.65).timeout
+		await snap("failed-shot")
+		await create_timer(1.85).timeout
+		await snap("shadow-takes-over")
+	await wait_for_resolution(gm)
+	check(not main.victory_laser.visible and gm._result_screen != null, "Defeat releases the panel and the result")
+	check(zero_until_scoring, "Empty cells leave the new inscription at zero until the first score")
 	check(saw_live_ten and gm.current_phase == GameEnums.GamePhase.RESOLUTION
 		and panels.get_active_panel().current_score == 10 and stone.digits == "10",
 		"The second round engraves live points and resolves using the board's score")
@@ -169,8 +193,8 @@ func check_scoreless_round(stone: DiegeticNumerals, fire: RuneData) -> void:
 	await continue_from_result(gm)
 	main.grid_manager.remove_rune(Vector2i(2, 0))
 	gm.start_battle()
-	check(gm.current_phase == GameEnums.GamePhase.BATTLE and stone.digits == "200",
-		"The prior score stays visible before a lone Labareda is read")
+	check(gm.current_phase == GameEnums.GamePhase.BATTLE and stone.digits == "0",
+		"Even a round that never scores clears the prior result immediately")
 	await wait_for_resolution(gm)
 	check(gm.current_phase == GameEnums.GamePhase.RESOLUTION and stone.digits == "0"
 		and root.get_node("Stats").get_round_summary().get("total_score") == 0,
@@ -192,8 +216,8 @@ func continue_from_result(gm: GameManager) -> void:
 
 
 func wait_for_resolution(gm: GameManager) -> void:
-	var deadline := Time.get_ticks_msec() + 18000
-	while gm.current_phase == GameEnums.GamePhase.BATTLE and Time.get_ticks_msec() < deadline:
+	var deadline := Time.get_ticks_msec() + 30000
+	while (gm.current_phase == GameEnums.GamePhase.BATTLE or main.victory_laser.playing) and Time.get_ticks_msec() < deadline:
 		await process_frame
 
 

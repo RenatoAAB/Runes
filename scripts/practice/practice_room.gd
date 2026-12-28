@@ -93,8 +93,6 @@ func _clear_bus() -> void:
 func _leave(path: String) -> void:
 	if not _leaving:
 		_leaving = true
-		if path == "res://scenes/main.tscn":
-			get_node("/root/SoundManager").play_detail(&"run_open")
 		get_tree().change_scene_to_file.call_deferred(path)
 
 func _repeat() -> void:
@@ -186,14 +184,10 @@ func open_lesson(index: int, panel_number := 0) -> void:
 	_refresh()
 	Motion.turn(journal.page)
 	var audio := get_node("/root/SoundManager")
-	if entering:
-		audio.play_detail(&"practice_open")
-	elif resetting:
+	if resetting:
 		audio.play_detail(&"lesson_reset")
 	elif goal() == "free":
 		audio.play_detail(&"practice_free")
-	else:
-		audio.play_cue(&"turn_page")
 	match goal():
 		"sell": journal.tell("A fonte devolve Mana em troca de runas. Arraste Chuva da bolsa até a água.", 0.0)
 		"buy_mod": journal.tell("Na fornalha se forjam modificadores. Compre o Igniter na prateleira de cima. Ele triplica os pontos das runas de Fogo na casa gravada.", 0.0)
@@ -371,7 +365,6 @@ func _show_hint() -> void:
 func _hint_pressed() -> void:
 	if goal() not in Lessons.TIPS or not _cue.is_empty():
 		return
-	get_node("/root/SoundManager").play_cue(&"turn_page")
 	if not journal.details_open and board.reader.is_running:
 		pause_tab.pause_for_reading()
 	journal.show_details(lesson.rule, Lessons.TIPS[goal()])
@@ -589,7 +582,6 @@ func _index_backdrop_input(event: InputEvent) -> void:
 		_toggle_index()
 
 func _toggle_index() -> void:
-	get_node("/root/SoundManager").play_cue(&"turn_page")
 	index_open = not index_open
 	if index_open and board.reader.is_running:
 		pause_tab.pause_for_reading()

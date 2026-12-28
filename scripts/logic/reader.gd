@@ -21,6 +21,8 @@ signal sequence_started(context: BattleContext)
 var release_light: Callable
 ## The visible panel may return a cancellable Tween for its crystal discharge.
 var present_crystal: Callable
+var present_relic: Callable
+var relic_preview_score := 0
 var _draining_silent_tail := false
 var _crystal_tween: Tween
 var _after_crystal: Callable
@@ -576,15 +578,25 @@ func _finish_sequence() -> void:
 		if not _is_current_sequence(generation, sequence_context, sequence_ledger):return
 
 	loop_heat_changed.emit([], 0)
-	# Launch the orb and its bass together only after the last visible effects.
+	var raw_score := total_score
+
+	# Process relics after the grid has finished — one-by-one with visual delay
+	var relic_multiplier := 1.0
+	if panel_instance and panel_instance.attached_relics.size() > 0:
+		var stats := BattleRoundStatistics.build_from(battle_context, grid_manager)
+		relic_multiplier = await _process_relics_sequentially(panel_instance.attached_relics, stats)
+		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
+			return
+
+	# The light visits the relics before returning to the crystal.
 	if present_crystal.is_valid():
 		_crystal_tween = present_crystal.call()
 	if not _is_current_sequence(generation, sequence_context, sequence_ledger):
 		return
-	# Complete the visible crystal before relics or a panel/round transition.
-	if _wait_for_crystal(_resolve_panel.bind(generation, sequence_context, sequence_ledger)):
+	# Complete the visible crystal before a panel/round transition.
+	if _wait_for_crystal(_resolve_panel.bind(generation, sequence_context, sequence_ledger, raw_score, relic_multiplier)):
 		return
-	await _resolve_panel(generation, sequence_context, sequence_ledger)
+	_resolve_panel(generation, sequence_context, sequence_ledger, raw_score, relic_multiplier)
 
 
 func _resume_first_contact(generation: int, context: BattleContext, ledger: RoundResultLedger) -> void:
@@ -612,19 +624,9 @@ func _process(_delta: float) -> void:
 		resolve.call()
 
 
-func _resolve_panel(generation: int, sequence_context: BattleContext, sequence_ledger: RoundResultLedger) -> void:
+func _resolve_panel(generation: int, sequence_context: BattleContext, sequence_ledger: RoundResultLedger, raw_score: int, relic_multiplier: float) -> void:
 	if not _is_current_sequence(generation, sequence_context, sequence_ledger):
 		return
-	var raw_score := total_score
-
-	# Process relics after the grid has finished — one-by-one with visual delay
-	var relic_multiplier := 1.0
-	if panel_instance and panel_instance.attached_relics.size() > 0:
-		var stats := BattleRoundStatistics.build_from(battle_context, grid_manager)
-		relic_multiplier = await _process_relics_sequentially(panel_instance.attached_relics, stats)
-		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
-			return
-
 	# Store relic multiplier on panel (calculate_final_score applies it once)
 	if panel_instance:
 		panel_instance.relic_multiplier = relic_multiplier
@@ -706,8 +708,10 @@ func _process_relics_sequentially(relics: Array, stats: BattleRoundStatistics) -
 		var mult := relic.calculate_multiplier(stats)
 		if not _is_current_sequence(generation, sequence_context, sequence_ledger):
 			return combined
+		var prior := combined
 		combined *= mult
 
+		var units := maxi(0, relic.data.calculator.get_activation_count(stats))
 		# Emit EventBus event for stats / item_ui flash
 		if event_bus and event_bus.has_method("emit"):
 			var relic_event = _RelicActivatedEvent.new()
@@ -715,6 +719,8 @@ func _process_relics_sequentially(relics: Array, stats: BattleRoundStatistics) -
 			relic_event.panel_index = panel_instance.panel_index if panel_instance else 0
 			relic_event.relic_id = StringName(relic.data.id)
 			relic_event.set_meta("relic_data", relic.data)
+			relic_event.set_meta("relic_instance", relic)
+			relic_event.set_meta("activation_units", units)
 			relic_event.set_meta("has_unit_presentation", true)
 			relic_event.multiplier_value = mult
 			relic_event.relic_order_index = i
@@ -724,19 +730,38 @@ func _process_relics_sequentially(relics: Array, stats: BattleRoundStatistics) -
 
 		# Separate visual signals: never recalculate/reapply the multiplier or
 		# duplicate gameplay/telemetry events for the accumulated units.
-		var units := maxi(0, relic.data.calculator.get_activation_count(stats))
 		if units == 0:
 			# Keep a cancellation boundary even for neutral relics, without a pulse.
 			await _reading_wait.until(get_tree().create_timer(get_relic_pulse_duration(1,0), false).timeout)
 			if not _is_current_sequence(generation, sequence_context, sequence_ledger):return combined
+		var travel: Tween
+		if units > 0 and present_relic.is_valid():
+			travel = present_relic.call(i, relic, true)
+			while travel and travel.is_valid():
+				await _next_reading_frame()
+				if not _is_current_sequence(generation, sequence_context, sequence_ledger):return combined
+		var base := 1.0
+		if panel_instance and panel_instance.data:
+			base = panel_instance.data.base_panel_multiplier + panel_instance.upgrade_level * 0.1
 		for unit_index in units:
 			var duration := get_relic_pulse_duration(units, unit_index)
+			if travel:
+				var frames := 17 if units >= 5 and unit_index == units - 1 else maxi(5, roundi(11.0 / (1.0 + 0.11 * unit_index)))
+				duration = frames / 40.0
+			# Interpolate the multiplicative units without rounding the running total.
+			var partial := combined if unit_index + 1 == units else prior * pow(mult, float(unit_index + 1) / units)
+			relic_preview_score = int(total_score * (base * partial))
 			relic_activation_pulse.emit(i, relic, unit_index, units, duration)
 			if not _is_current_sequence(generation, sequence_context, sequence_ledger):return combined
 			await _reading_wait.until(get_tree().create_timer(duration, false).timeout)
 			if not _is_current_sequence(generation, sequence_context, sequence_ledger):
 				return combined
 
+		if travel and present_relic.is_valid():
+			travel = present_relic.call(i, relic, false)
+			while travel and travel.is_valid():
+				await _next_reading_frame()
+				if not _is_current_sequence(generation, sequence_context, sequence_ledger):return combined
 		# Signal: clear highlight
 		relic_step_completed.emit(i, relic, mult)
 

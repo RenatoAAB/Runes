@@ -4,18 +4,30 @@ extends Control
 
 signal continue_pressed
 
-const INK := Color("2e222f")
-const SECONDARY := Color("45293f")
-const TEAL := Color("0b5e65")
-const GREEN := Color("165a4c")
+const INK := Color("492716")
+const SECONDARY := Color("71361f")
+const TEAL := Color("763322")
+const GREEN := Color("643121")
 const RED := Color("b33831")
-const RULE := Color("ab947a")
+const RULE := Color("96502d99")
 const PAPER := Color("fdcbb0")
 const BODY_SIZE := 28
-const TITLE_SIZE := 21
+const TITLE_SIZE := 15
 const TEXT_SCALE := 0.5
 const LINE_HEIGHT := 16
-const CONTENT_WIDTH := 364.0
+const CONTENT_WIDTH := 176.0
+const COLUMN_STEP := 210
+const PAGE_HEIGHT := 155
+const BOOK_SCALE := 1.32
+const COVER := preload("res://sprites/ui/notebook/grimoire/cover.png")
+var spread := 0
+var spread_count := 1
+var row_spreads: Array[int] = []
+var _folio: Label
+var _leaf := preload("res://scripts/ui/grimoire_leaf.gd").new()
+var _turn: Tween
+var _faces: Array[SubViewport] = []
+var _heading := Control.new()
 const ResidueFX = preload("res://scripts/ui/tooltip_fx_mana_residue.gd")
 const AnomalyFX = preload("res://scripts/ui/tooltip_fx_mana_anomaly.gd")
 const Ink := preload("res://scripts/ui/keyword_ink.gd")
@@ -39,7 +51,6 @@ var _title_font: Font = preload("res://text/fonts/title.tres")
 var modal_layer: CanvasLayer
 var modal: Control
 var page: Control
-var scroll: ScrollContainer
 var content: Control
 var status_label: Label
 var target_label: Label
@@ -56,17 +67,119 @@ var relic_top := 0.0
 var mana_label: Label
 var score_icon: TextureRect
 var badge_records: Array[Dictionary] = []
-var card_records: Array[Dictionary] = []
-var separator_records: Array[Rect2] = []
-var notebook := RuneNotebookPage.new()
+const Inscription := preload("res://scripts/ui/grimoire_layout.gd")
+var notebook := Inscription.new()
 var _inspect_regions: Array[Dictionary] = []
 var _inspect_index := -1
-var _inspect_shift := false
-var _inspect_focus := -1
+var _note_grace := 0.0
 var _inspect_data: Dictionary = {}
 var _inspect_pages: Array[Dictionary] = []
-var _selection: ReferenceRect
+var _selection: Control
 var _pointer := Vector2(-1, -1)
+const BOOK_REST := Vector2(91, 8)
+const PALM := preload("res://sprites/ui/notebook/grimoire/palm.png")
+const THUMB := preload("res://sprites/ui/notebook/grimoire/thumb.png")
+var reviewing_panel := false
+var _panel_rect := Rect2()
+var _review_faces: Dictionary = {}
+var _book_move: Tween
+var _return_lock := false
+var _peek_delay := 0.0
+var _bookmark := -1
+
+func _prepare_review() -> void:
+	_reset_review()
+	var board := get_parent()
+	while board and not board is MainController:
+		board = board.get_parent()
+	if not board:
+		return
+	for slot: SlotUI in board.grid_ui_slots.values():
+		if not slot.is_visible_in_tree():
+			continue
+		var box := slot.get_global_rect()
+		_panel_rect = _panel_rect.merge(box) if _panel_rect.has_area() else box
+		if slot.rune_ui and slot.rune_ui.rune_instance:
+			_review_faces[slot.rune_ui.rune_instance.get_instance_id()] = slot.rune_ui
+
+func _reset_review() -> void:
+	if _book_move: _book_move.kill()
+	for face in _review_faces.values():
+		if is_instance_valid(face): face.set_review_hover(false)
+	_review_faces.clear()
+	_panel_rect = Rect2()
+	reviewing_panel = false
+	_return_lock = false
+	_peek_delay = 0.0
+	_bookmark = -1
+	if is_instance_valid(page): page.position = BOOK_REST
+
+func _sync_review() -> void:
+	var visible_ids := {}
+	if reviewing_panel:
+		for region in _inspect_regions:
+			if region.kind == "rune" and region.spread == spread:
+				visible_ids[region.row.get("instance_id",0)] = true
+	for id in _review_faces:
+		var face: RuneUI = _review_faces[id]
+		if is_instance_valid(face):
+			face.set_review_hover(visible_ids.has(id))
+
+func _move_book(down: bool) -> void:
+	if down == reviewing_panel: return
+	reviewing_panel = down
+	_peek_delay = 0.0
+	_clear_inspection()
+	_sync_review()
+	if _book_move: _book_move.kill()
+	_book_move = create_tween()
+	var end_y := maxf(285.0, _panel_rect.end.y + 12.0) if down else BOOK_REST.y
+	_book_move.tween_property(page, "position:y", end_y, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func _panel_motion(delta: float) -> bool:
+	if not _panel_rect.has_area() or legend_panel.visible: return false
+	var inside := _pointer.x >= _panel_rect.position.x - 4 and _pointer.x < _panel_rect.end.x + 4 and _pointer.y >= 0 and _pointer.y <= _panel_rect.end.y + 7
+	if not inside:
+		_return_lock = false
+		_peek_delay = 0.0
+		if reviewing_panel: _move_book(false)
+	elif not _return_lock and not reviewing_panel and not _leaf.visible:
+		# The exposed upper edge and spine let the reader reach the board.
+		# An actual entry takes priority over the panel under its ink.
+		var local := content.get_global_transform().affine_inverse() * _pointer
+		var in_ink := false
+		for region in _inspect_regions:
+			if region.spread == spread and region.box.has_point(local):
+				in_ink = true
+				break
+		if _pointer.y < 45 or (not in_ink and not notebook.visible and _pointer.y < BOOK_REST.y + 236):
+			_peek_delay += delta
+			if _peek_delay >= 0.16: _move_book(true)
+		else:
+			_peek_delay = 0.0
+	return reviewing_panel or (_book_move != null and _book_move.is_running())
+
+func _select_panel_rune(at: Vector2) -> void:
+	for id in _review_faces:
+		var face: RuneUI = _review_faces[id]
+		if not is_instance_valid(face) or not face.rune_instance or face.rune_instance.get_instance_id() != id:
+			continue
+		var cell := face.get_parent() as SlotUI
+		if not cell or not cell.get_global_rect().has_point(at): continue
+		for index in row_spreads.size():
+			if summary.runes[index].get("instance_id",-1) != id: continue
+			_return_lock = true
+			_move_book(false)
+			set_spread(row_spreads[index], true)
+			_pointer = at
+			_bookmark = index
+			_selection.position = row_bounds[index].position
+			_selection.size = row_bounds[index].size
+			_selection.queue_redraw()
+			_selection.show()
+			return
+		return
+
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -78,10 +191,12 @@ func _sync_visibility() -> void:
 	if modal_layer:
 		modal_layer.visible = is_visible_in_tree()
 	if not is_visible_in_tree():
+		_reset_review()
 		_clear_inspection()
 		_restore_input()
 
 func _exit_tree() -> void:
+	_reset_review()
 	_restore_input()
 
 func _suspend_input(node: Node) -> void:
@@ -104,33 +219,61 @@ func _restore_input() -> void:
 			node.set_process_unhandled_key_input(state.key)
 	_suspended_input.clear()
 
+func _lock_note(active: bool) -> void:
+	notebook.investigate(active)
+	var facing := 1 if notebook.position.x < COLUMN_STEP else -1
+	notebook.definition.position = Vector2(COLUMN_STEP * facing, 0)
+	content.visible = not active
+	heat_bar.visible = not active and summary.has("heat_generated") and summary.has("heat_consumed")
+
+
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	if notebook.visible and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ALT or (event.keycode == KEY_ESCAPE and notebook.definition.visible):
+			_lock_note(not notebook.definition.visible)
+			get_viewport().set_input_as_handled()
+			return
+	if notebook.definition.visible:
+		if event is InputEventMouseMotion:
+			_pointer = event.position
+			notebook.inspect_at(_pointer)
+		else:
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenTouch and event.pressed and _panel_rect.has_area() and not legend_panel.visible:
+		_pointer = event.position
+		if reviewing_panel:
+			if _panel_rect.has_point(_pointer): _select_panel_rune(_pointer)
+			else: _move_book(false)
+			get_viewport().set_input_as_handled()
+			return
+		if _pointer.y < _panel_rect.position.y and absf(_pointer.x - _panel_rect.get_center().x) < _panel_rect.size.x * 0.5:
+			_return_lock = false
+			_move_book(true)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouse:
 		_pointer = event.position
-	if _inspect_shift and notebook.visible and event is InputEventMouseButton and event.pressed:
-		if event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP] and scroll.get_global_rect().has_point(event.position):
-			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
-			if _inspect_pages.size() > 1:
-				_inspect_focus = wrapi(_inspect_focus + direction, -1, _inspect_pages.size())
-				notebook.present(_inspect_data, true, _inspect_pages, _inspect_focus)
-				get_viewport().set_input_as_handled()
-				return
-			if notebook.scroll_by(direction * 48):
-				get_viewport().set_input_as_handled()
-				return
-	if event is InputEventKey and not event.echo:
-		if event.keycode == KEY_SHIFT or event.physical_keycode == KEY_SHIFT:
-			_inspect_shift = event.pressed
-			_inspect_focus = -1
-			if not _inspect_data.is_empty(): notebook.present(_inspect_data, _inspect_shift, _inspect_pages)
-			get_viewport().set_input_as_handled()
-			return
-		if event.pressed and notebook.visible and event.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
-			notebook.scroll_by(90 if event.keycode == KEY_PAGEDOWN else -90)
-			get_viewport().set_input_as_handled()
-			return
+		if event is InputEventMouseMotion and _return_lock and (_pointer.y < _panel_rect.position.y or not _panel_rect.has_point(_pointer)):
+			_return_lock = false
+		if event is InputEventMouseMotion and _bookmark >= 0 and not _return_lock:
+			_bookmark = -1
+			_selection.hide()
+			_selection.queue_redraw()
+	if reviewing_panel and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed: _select_panel_rune(event.position)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+		var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+		if notebook.visible and notebook.page_count > 1 and notebook.get_global_rect().has_point(event.position):
+			_turn_note(direction)
+		elif (reviewing_panel or page.get_global_rect().has_point(event.position)) and not legend_panel.visible:
+			set_spread(spread + direction, true)
+		get_viewport().set_input_as_handled()
+		return
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.get_keycode_with_modifiers() == KEY_TAB:
 		get_viewport().set_input_as_handled()
 		get_tree().call_group("rune_console", "toggle")
@@ -142,40 +285,83 @@ func _input(event: InputEvent) -> void:
 			return
 		get_viewport().set_input_as_handled()
 
+func _turn_note(direction: int) -> void:
+	var previous := notebook.page_index
+	if not notebook.turn_page(direction): return
+	if _turn: _turn.kill()
+	# Carry the inscription across the fold; the ledger beneath stays on its spread.
+	var reverse := direction < 0
+	var front := (notebook.position.x < COLUMN_STEP) == reverse
+	var face := _faces[0]
+	for child in face.get_children(): child.free()
+	var copy := Inscription.new()
+	face.add_child(copy)
+	copy.present(_inspect_data)
+	copy.page_index = previous if front else notebook.page_index
+	copy._show_page()
+	copy.position = Vector2(21,36)
+	face.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var ink := face.get_texture()
+	_leaf.show()
+	_turn = create_tween()
+	_turn.tween_method(func(t: float): _leaf.show_fold(t,reverse,ink if front else null,null if front else ink),0.0,1.0,0.28)
+	_turn.tween_callback(_leaf.hide)
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		accept_event()
 
 func _clear_inspection() -> void:
+	if is_instance_valid(notebook) and notebook.is_node_ready() and notebook.definition.visible:
+		_lock_note(false)
 	_inspect_index = -1
-	_inspect_focus = -1
 	_inspect_data = {}
 	_inspect_pages = []
-	if is_instance_valid(_selection): _selection.hide()
-	if is_instance_valid(notebook): notebook.hide()
+	_bookmark = -1
+	if is_instance_valid(_selection):
+		_selection.hide()
+		_selection.queue_redraw()
+	if content: _show_columns()
+	if is_instance_valid(notebook):
+		notebook.hide()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_inspect_shift = false
 		_pointer = Vector2(-1, -1)
-		if is_node_ready(): _clear_inspection()
+		if is_node_ready():
+			_move_book(false)
+			_clear_inspection()
 
 func _process(_delta: float) -> void:
 	if not is_visible_in_tree() or not is_instance_valid(_selection):
 		return
+	if notebook.definition.visible: return
+	if _panel_motion(_delta) or (_bookmark >= 0 and _return_lock): return
 	var selected := -1
-	if not legend_panel.visible and scroll.get_global_rect().has_point(_pointer):
+	var over_note := notebook.visible and notebook.get_global_rect().has_point(_pointer)
+	# Let the pointer cross the spine without dropping a long inscription.
+	if over_note or (_leaf.visible and notebook.visible):
+		_note_grace = 0.3
+		return
+	if not legend_panel.visible and not _leaf.visible and content.get_global_rect().has_point(_pointer):
 		var local := content.get_global_transform().affine_inverse() * _pointer
 		# Modifier and relic rows take precedence over their enclosing rune.
 		for i in range(_inspect_regions.size() - 1, -1, -1):
-			if _inspect_regions[i].box.has_point(local):
+			if _inspect_regions[i].spread == spread and _inspect_regions[i].box.has_point(local):
 				selected = i
 				break
 	if selected == _inspect_index:
+		_note_grace = 0.3
 		return
-	_clear_inspection()
 	if selected < 0:
+		if notebook.visible and notebook.page_count > 1 and content.get_global_rect().has_point(_pointer) and _note_grace > 0.0:
+			_note_grace -= _delta
+			return
+		_clear_inspection()
 		return
+	# Keep the book raised between rows, but never reuse another row's snapshot.
+	_inspect_data = {}
+	_inspect_pages = []
 	_inspect_index = selected
 	var region := _inspect_regions[selected]
 	var row: Dictionary = region.row
@@ -192,6 +378,10 @@ func _process(_delta: float) -> void:
 			if data is RuneData:
 				var snapshot := RuneInstance.new(data)
 				snapshot.alive = row.get("notebook_alive", false)
+				snapshot.history_by_level.assign(row.get("notebook_history_by_level", []))
+				snapshot.permanent_buffs.score_bonus = row.get("notebook_score_gain", 0)
+				snapshot.permanent_buffs.activation_bonus = row.get("notebook_charge_gain", 0)
+				snapshot.stat_modifiers.activation_bonus = row.get("notebook_charge_extra", 0)
 				if row.has("notebook_elements"):
 					var elements: Array[GameEnums.Element] = []
 					elements.assign(row.notebook_elements)
@@ -200,15 +390,17 @@ func _process(_delta: float) -> void:
 				_inspect_pages = TooltipBuilder.build_rune_effect_pages(snapshot, null, false)
 				_inspect_data = NotebookContent.rune(snapshot, _inspect_pages)
 			var points := int(row.get("points", 0))
-			var uses := int(row.get("activations", 0))
-			outcome = "%s %s · %d %s" % [_number(points), _plural(points, "ponto", "pontos"), uses, _plural(uses, "carga", "cargas")]
+			var spent := int(row.get("charges_consumed", 0))
+			outcome = "%s %s · %d %s" % [_number(points), _plural(points, "ponto", "pontos"), spent, _plural(spent, "carga", "cargas")]
 			for note in _heat_notes(row):
 				outcome += "\n" + NotebookContent.rich("{heat}" + note)
 		"relic":
 			if data == null:
 				var path := "res://resources/relics/%s.tres" % row.get("relic_id", "")
 				if ResourceLoader.exists(path): data = load(path)
-			if data is RelicData: _inspect_data = NotebookContent.relic(data)
+			if data is RelicData:
+				_inspect_data = NotebookContent.relic(data)
+				_inspect_data.history = row.get("notebook_history_by_level", [])
 			outcome = "×%s nos pontos do painel" % _decimal(row.get("multiplier", 1.0))
 		"modifier":
 			if data == null:
@@ -219,10 +411,14 @@ func _process(_delta: float) -> void:
 	if _inspect_data.is_empty():
 		_inspect_data = {"title":_rune_name(row) if region.kind == "rune" else row.get("name", "Anotação"), "icon":row.get("icon"), "meta":"", "compact":"", "details":""}
 	_inspect_data.result = "[b]Nesta rodada[/b]\n" + outcome.strip_edges()
-	_selection.position = region.box.position
-	_selection.size = region.box.size
-	_selection.show()
-	notebook.present(_inspect_data, _inspect_shift, _inspect_pages)
+	# Only a panel jump leaves a mark in the margin. Hover opens the facing leaf.
+	_selection.hide()
+	notebook.present(_inspect_data)
+	_note_grace = 0.3
+	# Use the facing leaf for inspection. The selected line never moves.
+	var facing := 1 if region.box.position.x < COLUMN_STEP else 0
+	_show_columns(facing)
+	notebook.position = content.position + Vector2(COLUMN_STEP * facing + 21, -24)
 
 func _modifier_from_catalog(row: Dictionary) -> SlotModifierData:
 	# Earlier reports stored the variant's ID and name while the shop created
@@ -260,78 +456,94 @@ func _build() -> void:
 	page = Control.new()
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	modal.add_child(page)
-	page.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-	page.offset_left = -435
-	page.offset_right = -5
-	page.offset_top = -164
-	page.offset_bottom = 164
-	var cover := Panel.new()
-	cover.add_theme_stylebox_override("panel", Ink.surface())
-	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page.size = Vector2(458, 352)
+	page.position = BOOK_REST
+	var hand := Sprite2D.new()
+	hand.name = "Palm"
+	hand.centered = false
+	hand.texture = PALM
+	hand.scale = Vector2.ONE * BOOK_SCALE
+	page.add_child(hand)
+	var cover := Sprite2D.new()
+	cover.centered = false
+	cover.texture = COVER
+	cover.scale = Vector2.ONE * BOOK_SCALE
 	page.add_child(cover)
-	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	title_label = _text(page, "Anotações da rodada", Vector2(25,8), 263, TITLE_SIZE,INK,true,1.0)
-	status_label = _text(page, "", Vector2(25,44), 191, BODY_SIZE, TEAL)
-	_symbol(page,"mana",Vector2(218,44))
-	mana_label = _text(page,"",Vector2(237,44),62,BODY_SIZE,TEAL)
-	score_icon = _symbol(page,"laser",Vector2(283,13))
-	target_label = _text(page, "", Vector2(301,44), 102, BODY_SIZE, SECONDARY)
+	page.add_child(_heading)
+	_heading.position = Vector2(40,23)
+	_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_label = _text(_heading, "Anotações da rodada", Vector2(0,0), 176, TITLE_SIZE,INK,false,1.0)
+	status_label = _text(_heading, "", Vector2(0,22), 176, BODY_SIZE, TEAL)
+	_symbol(_heading,"mana",Vector2(310,0))
+	mana_label = _text(_heading,"",Vector2(327,0),59,BODY_SIZE,TEAL)
+	score_icon = _symbol(_heading,"laser",Vector2(210,0))
+	target_label = _text(_heading, "", Vector2(COLUMN_STEP,20), CONTENT_WIDTH, BODY_SIZE, SECONDARY)
 	target_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	score_label = RichTextLabel.new()
-	score_label.position = Vector2(290,8)
-	score_label.size = Vector2(113,32)
+	score_label.position = Vector2(228,0)
+	score_label.size = Vector2(79,20)
 	score_label.bbcode_enabled = true
 	score_label.scroll_active = false
 	score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	score_label.add_theme_font_override("normal_font", _title_font)
 	score_label.add_theme_font_size_override("normal_font_size",TITLE_SIZE)
 	score_label.add_theme_color_override("default_color", TEAL)
-	page.add_child(score_label)
+	_heading.add_child(score_label)
 	heat_bar = Control.new()
-	heat_bar.position = Vector2(25,68)
-	heat_bar.size = Vector2(380,19)
-	heat_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	page.add_child(heat_bar)
+	heat_bar.position = Vector2(0,41)
+	heat_bar.mouse_filter = MOUSE_FILTER_IGNORE
+	_heading.add_child(heat_bar)
 	_symbol(heat_bar,"heat",Vector2.ZERO)
-	heat_generated_label = _text(heat_bar,"",Vector2(20,0),159)
-	_symbol(heat_bar,"heat",Vector2(184,0))
-	heat_consumed_label = _text(heat_bar,"",Vector2(204,0),164)
-	scroll = ScrollContainer.new()
-	scroll.position = Vector2(25,69)
-	scroll.size = Vector2(380,210)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
-	scroll.mouse_force_pass_scroll_events = false
-	page.add_child(scroll)
-	var bar := scroll.get_v_scroll_bar()
-	bar.custom_minimum_size.x = 7
-	bar.add_theme_stylebox_override("scroll", _flat(RULE))
-	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		bar.add_theme_stylebox_override(state, _flat(TEAL))
-	for state in ["increment", "increment_highlight", "increment_pressed", "decrement", "decrement_highlight", "decrement_pressed"]:
-		bar.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	heat_generated_label = _text(heat_bar,"",Vector2(18,0),158)
+	_symbol(heat_bar,"heat",Vector2(210,0))
+	heat_consumed_label = _text(heat_bar,"",Vector2(228,0),158)
 	content = Control.new()
-	content.mouse_filter = Control.MOUSE_FILTER_PASS
-	scroll.add_child(content)
+	content.position = Vector2(40,85)
+	content.size = Vector2(COLUMN_STEP+CONTENT_WIDTH,PAGE_HEIGHT)
+	content.mouse_filter = MOUSE_FILTER_IGNORE
+	page.add_child(content)
+	_folio = _text(page,"",Vector2(116,245),100,BODY_SIZE,SECONDARY)
+	_folio.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	continue_button = Button.new()
-	continue_button.position = Vector2(264,288)
-	continue_button.size = Vector2(138,23)/TEXT_SCALE
+	continue_button.position = Vector2(260,244)
+	continue_button.size = Vector2(164,18)/TEXT_SCALE
 	continue_button.scale = Vector2.ONE*TEXT_SCALE
 	continue_button.add_theme_font_override("font", _font)
 	continue_button.add_theme_font_size_override("font_size",BODY_SIZE)
 	for state in ["normal", "hover", "pressed", "focus"]:
-		continue_button.add_theme_stylebox_override(state, _flat(TEAL))
+		continue_button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		continue_button.add_theme_color_override(state, PAPER)
+		continue_button.add_theme_color_override(state, TEAL)
 	continue_button.pressed.connect(_on_continue_pressed)
 	page.add_child(continue_button)
 	_build_legend()
-	modal.add_child(notebook)
+	_leaf.paper = COVER
+	_leaf.scale = Vector2.ONE * BOOK_SCALE
+	_leaf.hide()
+	page.add_child(_leaf)
+	for i in 2:
+		var face := SubViewport.new()
+		face.size = Vector2i(177,243)
+		face.disable_3d = true
+		face.transparent_bg = true
+		face.gui_disable_input = true
+		face.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_faces.append(face)
+		page.add_child(face)
+	notebook.size = Vector2(134,184)
+	page.add_child(notebook)
+	page.move_child(_leaf,-1)
+	var thumb := Sprite2D.new()
+	thumb.name = "Thumb"
+	thumb.position.y = -5
+	thumb.texture = THUMB
+	thumb.centered = false
+	thumb.scale = Vector2.ONE * BOOK_SCALE
+	page.add_child(thumb)
 
 func show_result(is_victory: bool, final_score: int, target_score: int, run_completed: bool = false) -> void:
 	var opening := not visible or _is_victory != is_victory or _is_run_complete != run_completed
 	_pointer = Vector2(-1, -1)
-	_inspect_shift = Input.is_key_pressed(KEY_SHIFT)
 	_is_victory = is_victory
 	_is_run_complete = run_completed
 	_continue_emitted = false
@@ -345,10 +557,11 @@ func show_result(is_victory: bool, final_score: int, target_score: int, run_comp
 	mana_label.text = "("+signed_number(summary.get("mana_round_net",summary.get("mana_net",0)))+")"
 	var displayed_score := _compact_number(final_score,score_label.size.x,TITLE_SIZE,1.0)
 	score_label.text = "[right]" + displayed_score + "[/right]"
-	score_icon.position.x = 403-_width(displayed_score,TITLE_SIZE,1.0)-20
+	score_icon.position.x = 307-_width(displayed_score,TITLE_SIZE,1.0)-18
 	target_label.text = "meta " + _compact_number(target_score,84,BODY_SIZE)
+	_prepare_review()
 	_populate(final_score,target_score)
-	scroll.scroll_vertical = 0
+	set_spread(0)
 	if _suspended_input.is_empty(): _suspend_input(get_viewport())
 	show()
 	continue_button.grab_focus()
@@ -361,7 +574,6 @@ func _present_outcome() -> void:
 		_reveal.kill()
 	var cue: StringName = &"run_won" if _is_run_complete else (&"level_clear" if _is_victory else &"level_loss")
 	var audio := get_node("/root/SoundManager")
-	audio.play_detail(&"ledger_open")
 	audio.play_detail(cue)
 	Motion.turn(page)
 	_atmosphere.color = Color.TRANSPARENT
@@ -378,141 +590,58 @@ func _populate(_final_score: int, _target_score: int) -> void:
 	for child in content.get_children(): child.free()
 	flow_records.clear()
 	badge_records.clear()
-	card_records.clear()
-	separator_records.clear()
 	row_bounds.clear()
 	legend_panel.hide()
-	legend_button.text = "Como ler os símbolos"
+	_heading.show()
+	content.show()
+	legend_button.text = "Símbolos"
 	var y := 0.0
 	heat_bar.visible = summary.has("heat_generated") and summary.has("heat_consumed")
-	scroll.position.y = 91 if heat_bar.visible else 69
-	scroll.size.y = 279 - scroll.position.y
 	if heat_bar.visible:
 		heat_generated_label.text = "Calor gerado " + _compact_number(summary.heat_generated,159-_width("Calor gerado "),BODY_SIZE)
 		heat_consumed_label.text = "Calor consumido " + _compact_number(summary.heat_consumed,164-_width("Calor consumido "),BODY_SIZE)
-		var sources: Array = []
-		for row: Dictionary in summary.get("runes",[]):
-			var amount := int(row.get("heat_generated",0))
-			if amount > 0:
-				sources.append({"type":"rune", "inspect":row, "parts":[{"icon":row.get("icon")}, {"text":"%s +%s" % [_rune_name(row),_number(amount)]}]})
-		if not sources.is_empty():
-			sources.push_front({"text":"Gerado por"})
-			y = _flow(sources,y)
-			_dashed_rule(Rect2(0,y+2,CONTENT_WIDTH,1))
-			y += 8
-	var shelf_x := 0.0
-	var shelf_height := 0.0
-	var shelves: Array[Array] = []
-	var shelf: Array[Rect2] = []
+	row_spreads.clear()
 	for rune in summary.get("runes",[]):
-		var card_width := _card_width(rune)
-		if shelf_x>0 and shelf_x+card_width>CONTENT_WIDTH:
-			shelves.append(shelf)
-			shelf = []
-			y += shelf_height+8
-			shelf_x=0
-			shelf_height=0
 		var first_child := content.get_child_count()
 		var first_flow := flow_records.size()
 		var first_badge := badge_records.size()
-		var card_height := _rune_entry(rune,7,card_width-14)+3
+		var card_height := _rune_entry(rune,2)
 		for index in range(first_child,content.get_child_count()):
-			content.get_child(index).position += Vector2(shelf_x+7,y)
+			content.get_child(index).position.y += y
 			content.get_child(index).set_meta("card_index",row_bounds.size())
 		for index in range(first_flow,flow_records.size()):
-			flow_records[index].x += shelf_x+7
 			flow_records[index].y += y
 			flow_records[index].card_index=row_bounds.size()
 		for index in range(first_badge,badge_records.size()):
 			badge_records[index].card_index=row_bounds.size()
-		var bounds := Rect2(shelf_x,y,card_width,card_height)
-		row_bounds.append(bounds)
-		_inspect_regions.append({"box":bounds, "kind":"rune", "row":rune})
-		shelf.append(bounds)
-		card_records.append({"name":_rune_name(rune),"x":shelf_x,"y":y,"width":card_width,"height":card_height})
-		shelf_x+=card_width+8
-		shelf_height=maxf(shelf_height,card_height)
-	if not shelf.is_empty(): shelves.append(shelf)
-	# A shared rule belongs to the gap, never to either card's outer edge.
-	for shelf_index in shelves.size():
-		var cards: Array = shelves[shelf_index]
-		var bottom := 0.0
-		for card in cards: bottom=maxf(bottom,card.end.y)
-		for index in range(1,cards.size()):
-			_dashed_rule(Rect2(cards[index-1].end.x+4,cards[0].position.y+4,1,bottom-cards[0].position.y-8))
-		if shelf_index<shelves.size()-1:
-			_dashed_rule(Rect2(0,bottom+4,CONTENT_WIDTH,1))
-	y += shelf_height
+		row_bounds.append(Rect2(0,y,CONTENT_WIDTH,card_height))
+		y += card_height + 5
 	for event in _aggregate_modifiers(summary.get("modifier_events",[])):
 		y = _flow([_modifier_atom(event)],y+8)
 	relic_top = y
 	var relics: Array = summary.get("relics",[])
 	if not relics.is_empty():
-		if not shelves.is_empty():
-			_dashed_rule(Rect2(0,y+4,CONTENT_WIDTH,1))
-			y += 12
 		y = _line("Relíquias",y,TEAL)+4
+		content.get_child(-1).set_meta("keep_with_next", true)
 		for relic in relics:
 			y = _flow([{"parts":[{"icon":relic.get("icon"),"size":32.0},{"text":"×"+_decimal(relic.get("multiplier",1.0)),"color":TEAL},{"text":str(relic.get("name",""))}],"type":"relic","inspect":relic}],y)
-	# Trim only the final shelf's bookkeeping padding, preserving all actual data.
-	var last_bottom := 0.0
-	for node in content.get_children():
-		if node is Label or node is TextureRect:
-			last_bottom=maxf(last_bottom,node.position.y+node.size.y*node.scale.y)
-			if node.has_meta("report_inspection"):
-				var target: Dictionary = node.get_meta("report_inspection")
-				var box := Rect2(node.position, node.size * node.scale)
-				# Join adjacent symbols and text on the same line. A wrapped
-				# group keeps only the lines it actually occupies as hit regions.
-				if not _inspect_regions.is_empty():
-					var previous: Dictionary = _inspect_regions.back()
-					var last: Rect2 = previous.box
-					if previous.kind == target.kind and previous.row == target.row and is_equal_approx(last.position.y, box.position.y) and absf(box.position.x - last.end.x) <= 4:
-						previous.box = last.merge(box)
-						continue
-				_inspect_regions.append({"box":box, "kind":target.kind, "row":target.row})
-	content.custom_minimum_size = Vector2(CONTENT_WIDTH,last_bottom+8)
-	_selection = ReferenceRect.new()
-	_selection.editor_only = false
+	_paginate()
+	_selection = Control.new()
+	_selection.draw.connect(_draw_bookmark)
 	_selection.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_selection.border_color = RULE
 	content.add_child(_selection)
 	_selection.hide()
 
-func _dashed_rule(bounds: Rect2) -> void:
-	separator_records.append(bounds)
-	var horizontal := bounds.size.y==1
-	var length := bounds.size.x if horizontal else bounds.size.y
-	for offset in range(0,int(length),7):
-		var dash := ColorRect.new()
-		dash.color = RULE
-		dash.position = bounds.position+(Vector2(offset,0) if horizontal else Vector2(0,offset))
-		var run := minf(3,length-offset)
-		dash.size = Vector2(run,1) if horizontal else Vector2(1,run)
-		dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		dash.set_meta("shared_separator",true)
-		content.add_child(dash)
+func _draw_bookmark() -> void:
+	if _bookmark < 0: return
+	var h := _selection.size.y
+	var ink := Color("8a2d22")
+	for offset in range(-4,5):
+		var width := 5 - absi(offset)
+		_selection.draw_rect(Rect2(-5-width, floorf(h/2)+offset, width, 1), ink)
 
 func _rune_name(row: Dictionary) -> String:
 	return NotebookContent.rune_title(str(row.get("name", "Anotação")))
-
-# Intrinsic group widths guide shelf packing; dense content may grow to full width.
-func _card_width(rune: Dictionary) -> float:
-	var total := int(rune.get("charges_consumed",0))+int(rune.get("charges_remaining",0))
-	var needed := ceilf(_width(_rune_name(rune)))+ceilf(_width(_number(rune.get("points",0))))+ceilf(_width(str(total)))+ceilf(_width(str(rune.get("activations",0))))+140
-	if not rune.get("buffs_received",[]).is_empty(): needed=maxf(needed,224)
-	for buff in rune.get("buffs_received",[]):
-		var group := _gain_atom(str(buff.get("attribute","")),float(buff.get("amount",0)),int(buff.get("count",1)),buff,int(rune.get("instance_id",-1)))
-		var group_width := -3.0
-		for part in group.parts: group_width += _part_width(part)+3
-		needed=maxf(needed,group_width+14)
-	if int(rune.get("charges_consumed",0))!=int(rune.get("activations",0)):
-		needed=maxf(needed,ceilf(_width(_spent_label(int(rune.get("charges_consumed",0)))))+14)
-	for affected in rune.get("destroyed",[]):
-		needed=maxf(needed,32+3+ceilf(_width(_rune_name(affected)+" (própria)"))+14)
-	for affected in rune.get("created",[]):
-		needed=maxf(needed,36+3+ceilf(_width(_rune_name(affected)))+14)
-	return minf(CONTENT_WIDTH,ceilf(maxf(174,needed)/2)*2)
 
 func _heat_notes(rune: Dictionary) -> PackedStringArray:
 	var notes := PackedStringArray()
@@ -531,25 +660,20 @@ func _heat_notes(rune: Dictionary) -> PackedStringArray:
 					break
 	return notes
 
-func _rune_entry(rune: Dictionary, y: float, available_width := CONTENT_WIDTH) -> float:
+func _rune_entry(rune: Dictionary, y: float) -> float:
 	var start := y
 	_icon(content,rune.get("icon"),Vector2(0,y)).material = _engraving
-	var total := int(rune.get("charges_consumed",0))+int(rune.get("charges_remaining",0))
+	var spent := int(rune.get("charges_consumed",0))
+	var total := spent + int(rune.get("charges_remaining",0))
 	var head: Array = [{"text":_rune_name(rune)},
 		{"symbol":"laser","text":_number(rune.get("points",0)),"color":TEAL},
-		{"parts":[{"symbol":"lightning"},{"text":str(total)},{"symbol":"arrow"},{"text":str(rune.get("activations",0)),"color":GREEN}],"type":"lightning"}]
-	var spent := int(rune.get("charges_consumed",0))
+		{"parts":[{"symbol":"lightning"},{"text":str(total)},{"symbol":"arrow"},{"text":_number(spent),"color":GREEN}],"type":"lightning"}]
 	var effects: Array = []
-	# A batch may spend 20 charges in one execution: never infer remaining from executions.
-	if spent != int(rune.get("activations",0)):
-		effects.append({"text":_spent_label(spent),"type":"batch"})
-
 	for attribute in rune.get("permanent_gains",{}):
 		var amount: float = rune.permanent_gains[attribute]
 		if not is_zero_approx(amount):
-			if spent==int(rune.get("activations",0)): head.append(_gain_atom(attribute,amount,1,{"own_gain":true},int(rune.get("instance_id",-1))))
-			else: effects.append(_gain_atom(attribute,amount,1,{"own_gain":true},int(rune.get("instance_id",-1))))
-	y = maxf(start+32,_flow(head,y,42,available_width-42))
+			head.append(_gain_atom(attribute,amount,1,{"own_gain":true},int(rune.get("instance_id",-1))))
+	y = maxf(start+32,_flow(head,y,42,CONTENT_WIDTH-42))
 	for note in _heat_notes(rune):
 		effects.append({"parts":[{"symbol":"heat"}, {"text":note}], "type":"heat"})
 	if int(rune.get("passive_points",0))!=0: effects.append({"symbol":"laser","text":signed_number(rune.passive_points)+" extra"})
@@ -573,7 +697,7 @@ func _rune_entry(rune: Dictionary, y: float, available_width := CONTENT_WIDTH) -
 	for event in [["created","created_plus"],["destroyed","destroyed_x"]]:
 		for affected in rune.get(event[0],[]):
 			effects.append({"parts":[{"icon":affected.get("icon"),"overlay":event[1],"size":32.0},{"text":_rune_name(affected)+(" (própria)" if event[0]=="destroyed" and affected.get("instance_id",-1)==rune.get("instance_id",-2) else "")}],"type":event[0]})
-	if not effects.is_empty(): y = _flow(effects,y,0,available_width)
+	if not effects.is_empty(): y = _flow(effects,y)
 	return y+4
 
 ## Presentation-only totals: the ledger retains all observations for auditing.
@@ -717,6 +841,7 @@ func _flow(atoms: Array, y: float, x := 0.0, width := CONTENT_WIDTH) -> float:
 				drawn.set_meta("report_inspection", {"kind":"modifier", "row":part.modifier})
 			elif atom.has("inspect"):
 				drawn.set_meta("report_inspection", {"kind":atom.type, "row":atom.inspect})
+			line_height = maxf(line_height, _part_height(part))
 			part_x+=part_width+3
 		line_height=maxf(line_height,atom_height)
 		flow_records.append({"text":str(atom.get("text","")),"x":cursor,"y":y,"width":measured,"type":atom.get("type",""),"kind":atom.get("kind",""),"height":atom_height,"own":atom.get("own",false),"source_instance_id":atom.get("source_instance_id",-1),"recipient_instance_id":atom.get("recipient_instance_id",-1),"parts":parts.duplicate(true),"inspect":atom.get("inspect",{})})
@@ -746,9 +871,9 @@ func _symbol(parent: Node, symbol: String, pos: Vector2, dimensions := Vector2(1
 
 func _build_legend() -> void:
 	legend_button = Button.new()
-	legend_button.text = "Como ler os símbolos"
-	legend_button.position = Vector2(25,288)
-	legend_button.size = Vector2(220,23)/TEXT_SCALE
+	legend_button.text = "Símbolos"
+	legend_button.position = Vector2(40,244)
+	legend_button.size = Vector2(75,18)/TEXT_SCALE
 	legend_button.scale = Vector2.ONE*TEXT_SCALE
 	legend_button.add_theme_font_override("font",_font)
 	legend_button.add_theme_font_size_override("font_size",BODY_SIZE)
@@ -757,36 +882,145 @@ func _build_legend() -> void:
 	legend_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	page.add_child(legend_button)
 	legend_panel = Control.new()
-	legend_panel.position = Vector2(30,69)
-	legend_panel.size = Vector2(380,210)
-	legend_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	legend_panel.position = Vector2(40,28)
+	legend_panel.size = Vector2(386,220)
+	legend_panel.mouse_filter = MOUSE_FILTER_IGNORE
 	page.add_child(legend_panel)
-	var background := ColorRect.new()
-	background.color = PAPER
-	background.size = legend_panel.size
-	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	legend_panel.add_child(background)
-	var items := [["laser","Pontos da runa · × multiplica, + soma"],
-		["lightning","Cargas da rodada · gastas + restantes"],
-		["arrow_left","Ganho + ← fonte; permanente por padrão"],
-		["arrow_self","Curva: a própria runa gerou o ganho"],
-		["arrow","À direita da seta, quantas vezes a runa ativou"],
+	var items := [["laser","Pontos · + soma e × multiplica"],
+		["lightning","Total de cargas"],
+		["arrow_left","← Fonte do ganho, permanente por padrão"],
+		["arrow_self","Ganho da própria runa"],
+		["arrow","Cargas gastas à direita"],
 		["plus","+ na runa: criada; X: destruída"],
 		["petrified","Slot petrificado"],
 		["mana_residue",TooltipTexts.MANA_RESIDUE],
 		["mana_anomaly",TooltipTexts.MANA_ANOMALY],
 		["heat","Calor gerado ou consumido pela runa"]]
 	for i in items.size():
-		_symbol(legend_panel,items[i][0],Vector2(0,i*17))
+		var pos := Vector2(COLUMN_STEP if i>=5 else 0, (i%5)*36)
+		_symbol(legend_panel,items[i][0],pos)
 		if items[i][0] in ["mana_residue","mana_anomaly"]:
-			_mana_term(legend_panel,items[i][0],Vector2(24,i*17),CONTENT_WIDTH-24)
-		else: _text(legend_panel,items[i][1],Vector2(24,i*17),CONTENT_WIDTH-24)
-	_text(legend_panel,"Cargas gastas por este grupo de runas.",Vector2(0,174),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
-	_text(legend_panel,"Passe o mouse nos itens e segure Shift para ver as notas.",Vector2(0,192),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
+			_mana_term(legend_panel,items[i][0],pos+Vector2(20,0),CONTENT_WIDTH-20)
+		else:
+			_text(legend_panel,items[i][1],pos+Vector2(20,0),CONTENT_WIDTH-20)
+	_text(legend_panel,"Passe o mouse no topo\npara ver o painel.",Vector2(0,181),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
+	_text(legend_panel,"Roda · virar página\nRuna · ir ao registro",Vector2(COLUMN_STEP,181),CONTENT_WIDTH,BODY_SIZE,SECONDARY)
 	legend_panel.hide()
 	legend_button.pressed.connect(func():
+		_clear_inspection()
 		legend_panel.visible = not legend_panel.visible
-		legend_button.text = "Fechar legenda" if legend_panel.visible else "Como ler os símbolos")
+		_heading.visible = not legend_panel.visible
+		content.visible = not legend_panel.visible
+		legend_button.text = "Voltar" if legend_panel.visible else "Símbolos")
+
+# Start each copy on a new leaf. Long records can continue between lines,
+# but a continuation never shares its leaf with the following rune.
+func _paginate() -> void:
+	for child in content.get_children():
+		if not child is Label or _visual_height(child) <= PAGE_HEIGHT:
+			continue
+		# A long player-authored name can exceed a leaf by itself.
+		var lines: PackedStringArray = child.text.split("\n")
+		var step: float = child.size.y * child.scale.y / lines.size()
+		child.text = lines[0]
+		child.size.y = step / child.scale.y
+		for i in range(1, lines.size()):
+			var segment := child.duplicate() as Label
+			segment.text = lines[i]
+			segment.position.y += i * step
+			content.add_child(segment)
+	var nodes := content.get_children()
+	nodes.sort_custom(func(a,b): return a.position.y < b.position.y)
+	var column := 0
+	var origin := 0.0
+	var cards := {}
+	var cursor := 0
+	var targets: Array[Dictionary] = []
+	_inspect_regions.clear()
+	while cursor < nodes.size():
+		var first := cursor
+		var top: float = nodes[first].position.y
+		var bottom := top + 1
+		while cursor < nodes.size() and nodes[cursor].position.y < bottom:
+			var item: Control = nodes[cursor]
+			bottom = maxf(bottom,item.position.y + _visual_height(item))
+			cursor += 1
+		var row := int(nodes[first].get_meta("card_index",-1))
+		var next := bottom
+		# Reserve the first relic line with its title when changing leaves.
+		if nodes[first].has_meta("keep_with_next") and cursor < nodes.size():
+			next = maxf(next, nodes[cursor].position.y + 32.0)
+		if row >= row_spreads.size():
+			if row > 0:
+				column += 1
+			origin = row_bounds[row].position.y
+			row_spreads.append(column >> 1)
+		elif top > origin and next - origin > PAGE_HEIGHT:
+			column += 1
+			origin = top
+		var offset := Vector2((column%2)*COLUMN_STEP,-origin)
+		for i in range(first,cursor):
+			var node: Control = nodes[i]
+			node.position += offset
+			node.set_meta("page",column)
+			var box := Rect2(node.position,node.size*node.scale)
+			var index := int(node.get_meta("card_index",-1))
+			if index >= 0:
+				var key := Vector2i(index,column)
+				if not cards.has(key):
+					cards[key] = Rect2(offset.x,box.position.y,CONTENT_WIDTH,box.size.y)
+				cards[key] = cards[key].merge(box)
+			if node.has_meta("report_inspection"):
+				var target: Dictionary = node.get_meta("report_inspection")
+				targets.append({"box":box,"kind":target.kind,"row":target.row,"spread":column>>1})
+	spread_count = (column>>1)+1
+	row_bounds.fill(Rect2())
+	for key: Vector2i in cards:
+		var box: Rect2 = cards[key]
+		if row_spreads[key.x] == key.y>>1 and not row_bounds[key.x].has_area():
+			row_bounds[key.x] = box
+		_inspect_regions.append({"box":box,"kind":"rune","row":summary.runes[key.x],"spread":key.y>>1})
+	_inspect_regions.append_array(targets)
+
+func _show_columns(exclude := -1) -> void:
+	for item in heat_bar.get_children():
+		item.visible = exclude != (1 if item.position.x >= COLUMN_STEP else 0)
+	for node in content.get_children():
+		if not node.has_meta("page"): continue
+		var column := int(node.get_meta("page"))
+		node.visible = column>>1 == spread and column%2 != exclude
+
+func _copy_ink(face: SubViewport, column: int) -> void:
+	for old in face.get_children(): old.free()
+	for node in content.get_children():
+		if node.get_meta("page",-1) != column: continue
+		var copy := node.duplicate() as Control
+		copy.position += Vector2(-(column%2)*COLUMN_STEP,60)
+		copy.show()
+		face.add_child(copy)
+	face.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func set_spread(index: int, animate := false) -> void:
+	var target := clampi(index,0,spread_count-1)
+	if target == spread and animate: return
+	if _turn: _turn.kill()
+	_leaf.hide()
+	_clear_inspection()
+	_bookmark = -1
+	if not reviewing_panel: _pointer = Vector2(-1,-1)
+	var reverse := target < spread
+	if animate:
+		_copy_ink(_faces[0],spread*2+(0 if reverse else 1))
+		_copy_ink(_faces[1],target*2+(1 if reverse else 0))
+	spread = target
+	_sync_review()
+	_folio.text = "‹  %d / %d  ›" % [spread+1,spread_count] if spread_count>1 else ""
+	_show_columns()
+	if animate and not reviewing_panel:
+		_leaf.show()
+		_turn = create_tween()
+		_turn.tween_method(func(t: float): _leaf.show_fold(t,reverse,_faces[0].get_texture(),_faces[1].get_texture()),0.0,1.0,0.32)
+		_turn.tween_callback(_leaf.hide)
 
 func _mana_term(parent: Node, kind: String, pos: Vector2, width: float) -> RichTextLabel:
 	var anomaly := kind=="mana_anomaly"

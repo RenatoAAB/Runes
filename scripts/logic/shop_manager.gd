@@ -14,6 +14,7 @@ signal free_pick_available(count: int)  # Emitted when free picks are available
 signal shop_stocked(offers: Array[Dictionary])  # [{"type": "rune", "id": "..."}]
 
 # --- Shop Inventory ---
+## Offer indices match the shelf. Sold positions stay null until restock.
 var available_runes: Array[RuneData] = []
 var available_pieces: Array[SlotPieceData] = []
 var _available_piece_rotations: Array[int] = []  # Rotação de exibição para cada peça na vitrine
@@ -186,7 +187,8 @@ func _emit_shop_stocked(runes: bool, pieces: bool, mods: bool, relics: bool) -> 
 	var offers: Array[Dictionary] = []
 	if runes:
 		for rune_data in available_runes:
-			offers.append({"type": "rune", "id": str(rune_data.id)})
+			if rune_data:
+				offers.append({"type": "rune", "id": str(rune_data.id)})
 	if pieces:
 		for piece_data in available_pieces:
 			offers.append({"type": "slot_piece", "id": str(piece_data.id)})
@@ -764,7 +766,7 @@ func _pick_weighted_rune() -> RuneData:
 
 ## Buy a rune from the shop (or take for free if free picks available)
 func buy_rune(index: int) -> RuneInstance:
-	if index < 0 or index >= available_runes.size():
+	if index < 0 or index >= available_runes.size() or not available_runes[index]:
 		transaction_completed.emit(false, "Invalid rune index")
 		return null
 	
@@ -784,8 +786,10 @@ func buy_rune(index: int) -> RuneInstance:
 	else:
 		_spend_money(cost, "shop_rune_%s" % rune_data.id)
 	
-	# Remove from shop
-	available_runes.remove_at(index)
+	# Leave the other offers in place, including identical copies.
+	available_runes[index] = null
+	if not available_runes.any(func(offer): return offer != null):
+		available_runes.clear()
 	
 	# Create instance
 	var rune_instance = RuneInstance.new(rune_data)

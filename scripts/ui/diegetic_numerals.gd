@@ -29,6 +29,7 @@ enum Alignment { CENTER, RIGHT }
 
 var _dissolve: Tween
 var digits := ""
+var inscription_rate := 1.0
 var _ages := PackedFloat32Array()
 
 
@@ -114,7 +115,7 @@ func _process(delta: float) -> void:
 	var end_time := _end_time()
 	var still_cutting := false
 	for i in _ages.size():
-		_ages[i] = minf(_ages[i] + delta, end_time)
+		_ages[i] = minf(_ages[i] + delta * inscription_rate, end_time)
 		still_cutting = still_cutting or _ages[i] < end_time - 0.00001
 	set_process(still_cutting)
 	queue_redraw()

@@ -8,6 +8,10 @@ var grid: GridManager
 var battle: BattleContext
 var reader: Reader
 
+class HistoryGame extends GameManager:
+	func _ready() -> void:
+		add_to_group("game_manager")
+
 class FixedSelector extends EffectSelector:
 	var slots: Array[GridSlot] = []
 	func select(_ctx: EffectContext) -> Array[GridSlot]:
@@ -262,9 +266,11 @@ func run() -> void:
 	start()
 	activate(0)
 	var first_id := rock.get_instance_id()
+	var first_copy := rock
 	var ledger: RoundResultLedger = battle.round_ledger
 	ledger.finish_panel()
 	grid.process_round_end()
+	check(first_copy.history_by_level.is_empty(), "Panel cleanup cannot commit partial history")
 	check(ledger.summary.runes[0].charges_remaining == 6, "Remaining charges frozen before cleanup")
 	cleanup()
 	setup(1, false)
@@ -276,6 +282,8 @@ func run() -> void:
 	check(ledger.summary.runes[0].points == 11 and row(rock).points == 9 and row(rock).panel_index == 1, "Each panel keeps independent raw contributions")
 	bus.end_battle(50, 99, 0, false)
 	var frozen: Dictionary = stats.get_round_summary()
+	check(first_copy.history_by_level == [{"level": frozen.round_number, "points": 11, "charges": 1}], "First panel keeps its level score and spent charges after cleanup")
+	check(rock.history_by_level == [{"level": frozen.round_number, "points": 9, "charges": 1}], "Same rune on another panel has independent history")
 	check(frozen.complete and frozen.total_score == 99 and frozen.victory, "Combined score supplied by battle lifecycle")
 	frozen.runes[0].points = 999999
 	check(stats.get_round_summary().runes[0].points == 11, "Getter returns deep defensive snapshot")
@@ -367,6 +375,7 @@ func run() -> void:
 	check(cancelled_ledger.summary.relics.size() == 1, "Cancellation fixture is suspended inside real relic timer")
 	reader.stop_sequence()
 	cancelled_ledger.finish(10, 1, true)
+	check(rock.history_by_level.is_empty(), "Cancelled battle cannot append a level")
 	check(not cancelled_ledger.summary.complete and stats.get_round_summary().is_empty(), "Inactive ledger refuses finalization and publication")
 	bus.begin_battle(1)
 	reader.relic_step_delay = 0.001
@@ -417,8 +426,48 @@ func run() -> void:
 	modifier_regression()
 	residue_ownership_regression()
 	heat_ownership_regression()
+	level_history_regression()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+func level_history_regression() -> void:
+	var game := HistoryGame.new()
+	root.add_child(game)
+	game.current_level = 7
+	setup()
+	var rock := put(0)
+	var other := RuneInstance.new(rock.data)
+	grid.grid[1].set_rune(other)
+	rock.data.effects.assign([action_effect(score_action(11), [grid.grid[0]])])
+	battle.round_ledger.summary.round_number = 42
+	start()
+	activate(0)
+	rock.next_activation_free = true
+	activate(0)
+	activate(1)
+	game.current_level = 8
+	bus.end_battle(1, 33, 0, false)
+	battle.round_ledger.finish(33, 1, true)
+	var first_result := row(rock)
+	check(rock.history_by_level == [{"level": 7, "points": 22, "charges": 1}], "One commit at the actual starting level counts paid charges, not free reads")
+	check(other.history_by_level == [{"level": 7, "points": 11, "charges": 1}], "Copies sharing RuneData keep distinct level records")
+	cleanup()
+
+	# A retry, then enough levels to require several pages in the book.
+	for level in range(7, 23):
+		game.current_level = level
+		setup()
+		rock.reset_state()
+		grid.grid[3].set_rune(rock)
+		rock.data.effects.assign([action_effect(score_action(level), [grid.grid[3]])])
+		start()
+		activate(3)
+		bus.end_battle(1, level, 0, false)
+		cleanup()
+	check(rock.history_by_level.size() == 16 and rock.history_by_level.front() == {"level": 7, "points": 29, "charges": 2}, "Repeat level merges on the same moved copy after reset")
+	check(rock.history_by_level.map(func(entry): return entry.level) == range(7, 23), "All completed levels remain available in play order")
+	check(first_result.notebook_history_by_level == [{"level": 7, "points": 22, "charges": 1}], "Earlier notebook rows stay frozen when the live book grows")
+	game.free()
 
 func heat_ownership_regression() -> void:
 	setup()

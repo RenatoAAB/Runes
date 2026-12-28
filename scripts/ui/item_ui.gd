@@ -382,6 +382,8 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 		ItemType.RELIC:
 			drag_data["relic_data"] = item_data
 			drag_data["relic_instance"] = item_instance
+			if item_instance is RelicInstance and item_instance.is_attached():
+				drag_data["source_type"] = "relic_slot"
 	
 	return drag_data
 

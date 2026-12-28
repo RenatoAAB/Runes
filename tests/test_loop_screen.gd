@@ -26,6 +26,9 @@ func check(ok: bool, label: String) -> void:
 func visible_pass_ids() -> Array:
 	var ids := []
 	for copy in root.find_children("*", "BackBufferCopy", true, false):
+		# The veil samples the bench for the backdrop. It is not a screen pass.
+		if copy.get_parent().name.begins_with("LoopVeil"):
+			continue
 		var layer := copy.get_canvas_layer_node() as CanvasLayer
 		if not layer or not layer.visible or not copy.is_visible_in_tree():
 			continue
@@ -50,8 +53,10 @@ func run() -> void:
 	var reader := panel.reader
 	reader.reading_pace = null
 	reader.step_delay = 0.035
+	var landscape: int = main.victory_laser.scene_index
 	reader.loop_heat_changed.connect(func(_cells, laps):
 		if laps == 10 and warning_ids.is_empty():
+			check(main.victory_laser.scene_index == landscape, "Warning preserves the landscape")
 			warning_ids = visible_pass_ids()
 	)
 	root.get_node("EventBus").infinite_loop_detected.connect(func(_event):
@@ -67,6 +72,7 @@ func run() -> void:
 	var deadline := Time.get_ticks_msec() + 15000
 	while not confirmed and Time.get_ticks_msec() < deadline:
 		await process_frame
+	check(main.victory_laser.scene_index == landscape, "An actual opening preserves the starting landscape")
 	check(confirmed, "The natural three-slot cycle reaches the opening")
 	check(warning_ids.size() == 1, "A single screen pass presents the warning polygon")
 	check(opening_ids.size() == 1 and opening_ids == warning_ids, "Opening reuses the warning capture, rectangle and material")

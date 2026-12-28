@@ -38,6 +38,61 @@ func finish_battle(manager: GameManager, score: int, target: int) -> void:
 	panels.is_battle_running = true
 	panels._finish_battle(score)
 
+func _check_lensa() -> void:
+	var shot = preload("res://scripts/ui/victory_laser.gd").new()
+	root.add_child(shot)
+	var completed: Array = []
+	shot.finished.connect(func(): completed.append(shot.won))
+	shot.play_outcome(true)
+	check(not shot.playing, "No shot before the first round")
+	var powers := [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 9, 9]
+	for level in range(1, powers.size() + 1):
+		shot.begin_round(level, 100)
+		var landscape: int = shot.scene_index
+		shot.play_outcome(true)
+		var expected := "valley" if powers[level - 1] == 8 else "power/%02d/valley" % powers[level - 1]
+		var prefix: String = shot.FOLDER + expected
+		check(shot.playing and shot.won, "Victory starts at round %d" % level)
+		if shot.playing:
+			check(shot._sound.stream != null and shot._sound.stream.resource_path == prefix + ".wav", "Victory audio follows the round")
+			shot.play_outcome(false)
+			check(shot.won and shot.scene_index == landscape, "Reentry cannot replace the active shot")
+			shot._process(1.0)
+			check(shot._picture.texture.resource_path == "%s_%d_0.png" % [prefix, landscape], "First page matches round and landscape")
+			shot._process(4.0)
+			check(shot._picture.texture.resource_path == "%s_%d_1.png" % [prefix, landscape], "Second page keeps the same shot")
+		shot.begin_round(level + 1, 101)
+		check(not shot.playing and not shot.visible and not shot._sound.playing and shot._pages.is_empty(), "Changing round cancels the presentation")
+		check(completed.size() == level, "Cancellation finishes exactly once")
+	shot.begin_round(99, 100)
+	shot.play_outcome(true)
+	check(shot._sound.stream != null and shot._sound.stream.resource_path.ends_with("/power/09/valley.wav"), "A late round alone cannot trigger the final shot")
+	# Defeat shares the round progression, even beyond round 18. It never uses 10.
+	for level in range(1, powers.size() + 1):
+		shot.begin_round(level, 100)
+		var landscape: int = shot.scene_index
+		var expected := "fall" if powers[level - 1] == 8 else "power/%02d/fall" % powers[level - 1]
+		var prefix: String = shot.FOLDER + expected
+		var count := completed.size()
+		shot.play_outcome(false, level == powers.size())
+		check(shot.playing and not shot.won, "Defeat starts at round %d" % level)
+		if shot.playing:
+			check(shot._sound.stream != null and shot._sound.stream.resource_path == prefix + ".wav", "Defeat audio at round %d" % level)
+			shot.play_outcome(true, true)
+			check(not shot.won and shot.scene_index == landscape, "Reentry cannot replace defeat")
+			shot._process(1.0)
+			check(shot._picture.texture.resource_path == "%s_%d_0.png" % [prefix, landscape], "Defeat starts on the chosen landscape")
+			shot._process(4.0)
+			check(shot._picture.texture.resource_path == "%s_%d_1.png" % [prefix, landscape], "Defeat keeps power through the second page")
+			shot._process(5.0)
+			check(not shot.playing and not shot.visible and shot._sound.stream == null and shot._pages.is_empty(), "Defeat releases the presentation")
+			check(completed.size() == count + 1 and not completed.back(), "Defeat finishes once")
+	shot.begin_round(1, 100)
+	shot.play_outcome(true)
+	check(shot._sound.stream != null and shot._sound.stream.resource_path.ends_with("/power/01/valley.wav"), "A new run resets power")
+	shot.begin_round(1, 100)
+	shot.free()
+
 func _run() -> void:
 	# Run with APPDATA pointing to a temporary runes-victory-tests directory.
 	# The suite exercises real history writes, never the player's profile.
@@ -46,6 +101,7 @@ func _run() -> void:
 		quit(1)
 		return
 	EffectLogger.enabled = false
+	_check_lensa()
 	var stats = root.get_node("Stats")
 	var bus = root.get_node("EventBus")
 	var telemetry = root.get_node("Telemetry")
@@ -73,7 +129,16 @@ func _run() -> void:
 	var initial_won: int = stats.history["runs_won"]
 	check(manager.run_victory_score == 1_000_000, "Default finish line is one million")
 
+	# Drive the same callback as MainController, including the wait before the popup.
+	var shot = preload("res://scripts/ui/victory_laser.gd").new()
+	root.add_child(shot)
+	manager.level_started.connect(shot.begin_round)
+	manager.present_outcome = shot.play_outcome
+	shot.begin_round(manager.current_level, manager.current_target_score)
+	var starting_landscape: int = shot.scene_index
 	finish_battle(manager, 999_999, 100)
+	check(shot.playing and shot._sound.stream.resource_path.ends_with("/power/01/valley.wav"), "A high score below the goal keeps round power")
+	shot._process(10.0)
 	check(not manager._run_victory_pending, "One point below goal is not run victory")
 	check(manager._result_screen.title_label.text == "Anotações da rodada", "Round victory is distinct")
 	check(manager._result_screen.continue_button.text == "Continuar >", "Normal round continues")
@@ -84,10 +149,17 @@ func _run() -> void:
 
 	# Round scores sum above one million here; only this battle's score matters.
 	finish_battle(manager, 100, 100)
+	check(shot.playing and shot._sound.stream.resource_path.ends_with("/power/01/valley.wav"), "Second round keeps the opening shot")
+	shot._process(10.0)
 	check(not manager._run_victory_pending, "Cumulative run score does not trigger finish")
 	manager._result_screen.continue_button.pressed.emit()
 	check(manager.current_level == 3, "Meeting curve exactly still advances")
 	finish_battle(manager, 1_000_000, 500)
+	check(shot.playing and manager._result_screen == null, "Run victory waits for the final shot")
+	check(shot._sound.stream.resource_path.ends_with("/power/10/valley.wav"), "Winning early plays the final audio")
+	shot._process(5.0)
+	check(shot._picture.texture.resource_path.ends_with("/power/10/valley_%d_1.png" % starting_landscape), "Run victory uses the starting landscape at final power")
+	shot._process(5.0)
 	check(manager._run_victory_pending, "Exact finish line wins")
 	check(manager._result_screen.title_label.text == "Vitória!", "Run victory title")
 	check(manager._result_screen.continue_button.text == "Nova partida >", "Run victory offers restart")
@@ -106,16 +178,24 @@ func _run() -> void:
 	check(endings.size() == 1 and endings[0] == [true, 3], "Run ending carries victory and final level")
 	check(stats.history["runs_won"] == initial_won + 1, "History records win")
 	check(stats.history["runs_completed"] == initial_completed + 1, "Restart does not double finalize")
+	check(shot.scene_index != starting_landscape, "A new standalone run chooses a fresh landscape")
 	check(manager.current_level == 1 and manager.current_phase == GameEnums.GamePhase.PLANNING, "New run starts at level one")
 	check(not manager._run_victory_pending and not manager._result_pending, "New run clears terminal state")
 	check(stats.get_money() == 0, "Test restart does not receive normal round victory reward")
 
 	finish_battle(manager, 1_000_001, 2_000_000)
+	check(shot.playing and shot._sound.stream.resource_path.ends_with("/power/10/valley.wav"), "Exceeding the goal takes priority over a higher target")
+	shot._process(10.0)
 	check(manager._run_victory_pending and manager._result_screen._is_victory, "Finish line takes precedence over curve")
 	check(battle_results[-1] == [1_000_001, 2_000_000, true], "Battle event agrees with run victory")
 	manager._result_screen.continue_button.pressed.emit()
 	check(wins == 2 and losses == 0, "Overshooting goal also wins")
 	finish_battle(manager, 99, 100)
+	check(shot.playing and not shot.won and manager._result_screen == null, "The loss popup waits for the shot")
+	check(shot._sound.stream != null and shot._sound.stream.resource_path.ends_with("/power/01/fall.wav"), "Restart resets defeat power")
+	shot._process(10.0)
+	manager.present_outcome = Callable()
+	shot.free()
 	check(manager._result_screen.title_label.text == "Fim da jornada", "Curve still defeats player below goal")
 	manager._result_screen.continue_button.pressed.emit()
 	check(losses == 1 and endings[-1] == [false, 1], "Loss event remains intact")

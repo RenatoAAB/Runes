@@ -7,6 +7,10 @@ extends Node2D
 const INK_SIZE := Vector2i(134, 184)
 const LEFT := -146.0
 const RIGHT := 439.0
+# Above the embroidered balance (x=133), cover row 242 meets pouch row 300.
+const LEFT_TOP := 57.0
+const LEFT_GRIP := deg_to_rad(24.0)
+const POUCH_EDGE := 193.0
 const HINGE := Vector2(173, 236)
 const WAIT := 0.370
 const TURN := 0.350
@@ -16,6 +20,7 @@ const DOWN := 0.250
 
 var _leaf := preload("res://scripts/ui/grimoire_leaf.gd").new()
 var _buffers: Array[SubViewport] = []
+var _palm: Sprite2D
 var _thumb: Sprite2D
 var _text := Sprite2D.new()
 var _current := 0
@@ -33,6 +38,23 @@ var _lift := 0.0
 var _start_height := 0.0
 var _height := 0.0
 var _raising := false
+var investigating := false
+var recycling := false
+
+
+func spread(active: bool) -> void:
+	investigating = active
+	if active:
+		if not _forward:
+			_current = 1 - _current
+			_right = _from_right
+			_point = _from_point
+		_forward = true
+		_turn = 1.0
+		_height = 1.0
+		_lift = 1.0
+		_wait = -1.0
+	_pose()
 
 
 func _ready() -> void:
@@ -51,7 +73,7 @@ func _ready() -> void:
 		_buffers.append(buffer)
 	get_viewport().size_changed.connect(_resize_ink)
 	_resize_ink()
-	_sprite(_palm_texture)
+	_palm = _sprite(_palm_texture)
 	_sprite(_cover)
 	_text.centered = false
 	add_child(_text)
@@ -79,6 +101,8 @@ func _sprite(image: Texture2D) -> Sprite2D:
 
 
 func cancel() -> void:
+	investigating = false
+	recycling = false
 	_key = ""
 	_from_key = ""
 	_turn = 1.0
@@ -98,9 +122,9 @@ func release_entry() -> void:
 		set_process(true)
 
 
-func inspect(key: String, point: Vector2, from_details: bool) -> SubViewport:
+func inspect(key: String, point: Vector2, direction := 0) -> SubViewport:
 	# Keep the 40 px slot around the pointer free on either side.
-	var side := point.x < 221 or (point.x <= 419 and visible and _right)
+	var side := point.x <= RIGHT - 20
 	_wait = -1.0
 	if not visible:
 		_right = side
@@ -108,8 +132,6 @@ func inspect(key: String, point: Vector2, from_details: bool) -> SubViewport:
 		_forward = true
 		_point = point
 		_turn = 1.0
-		if from_details:
-			_height = 1.0
 		show()
 	elif key != _key:
 		if key == _from_key and _turn < 1.0:
@@ -120,6 +142,8 @@ func inspect(key: String, point: Vector2, from_details: bool) -> SubViewport:
 			_from_right = _right
 			_current = 1 - _current
 			_start_left = _right if side != _right else (point.x < _point.x or (is_equal_approx(point.x, _point.x) and point.y < _point.y))
+			if direction != 0:
+				_start_left = direction < 0
 			_point = point
 			_right = side
 			_forward = true
@@ -138,7 +162,7 @@ func inspect(key: String, point: Vector2, from_details: bool) -> SubViewport:
 
 
 func _process(delta: float) -> void:
-	if get_viewport().gui_is_dragging() or not is_visible_in_tree():
+	if (get_viewport().gui_is_dragging() and not recycling) or not is_visible_in_tree():
 		cancel()
 		return
 	if _wait >= 0.0:
@@ -178,7 +202,7 @@ func _origin(right: bool) -> Vector2:
 func reading_bounds() -> Rect2:
 	var side := _right if _forward else _from_right
 	var area := get_viewport_rect()
-	var book := Rect2(Vector2(RIGHT if side else LEFT, 84), _palm_texture.get_size())
+	var book := Rect2(Vector2(RIGHT, 84) if side else Vector2(LEFT, LEFT_TOP), _cover.get_size())
 	return area.intersection(book)
 
 
@@ -189,11 +213,29 @@ func _pose() -> void:
 	var y := 368.0 - 284.0 * _height - absf(slide) * 13.0
 	if _raising:
 		y -= sin(PI * _lift) * _lift * 10.0 * (1.0 - _start_height)
-	rotation = sway * 0.04 - slide * 0.043
+	var clearance := smoothstep(POUCH_EDGE, RIGHT, x)
+	if not _right and _turn >= 0.999:
+		x -= 210.0 * (1.0 - _height)
+	y = lerpf(LEFT_TOP - absf(slide) * 7.0, y, clearance)
+	# Pivot both halves of the hand around the grip, keeping the original
+	# palm / cover / thumb draw order and the scene's inherited Z layer.
+	var angle := 0.0 if investigating else LEFT_GRIP * (1.0 - clearance)
+	_palm.rotation = angle
+	_thumb.rotation = angle
+	_palm.position = (HINGE - HINGE.rotated(angle)).round()
+	sway *= clearance
+	rotation = sway * 0.04 - slide * 0.043 * clearance
 	position = Vector2(x + sway * 6.0, y).round() + HINGE - HINGE.rotated(rotation)
-	_thumb.position.y = roundf(2.0 * sin(PI * _turn))
+	_thumb.position = _palm.position + Vector2.DOWN * roundf(2.0 * sin(PI * _turn))
 	var before := _buffers[1 - _current].get_texture()
 	var after := _buffers[_current].get_texture()
+	if investigating:
+		rotation = 0
+		position = Vector2(200, 84)
+		_leaf.hide()
+		_text.texture = after
+		_text.position = _origin(true)
+		return
 	if _turn >= 0.999 or _turn <= 0.001:
 		_leaf.hide()
 		_text.texture = after if _turn > 0.5 else before

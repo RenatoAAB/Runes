@@ -1,5 +1,5 @@
 extends "res://tests/test_rune_interactions.gd"
-## Exercise both readings through production pointer and keyboard input.
+## Exercise one manuscript through production pointer and keyboard input.
 
 const FIVE := {"oleo":"uncommon", "incendio":"uncommon", "derretimento":"common", "mudanca":"uncommon", "ninfa":"rare"}
 var paper_tops := {}
@@ -10,6 +10,7 @@ func capture_sheet(id: String, book: RuneNotebookPage) -> void:
 	var origin := book.get_global_transform() * Vector2.ZERO
 	paper_tops[id] = {"top": maxi(0, floori(top_right.y) - 2), "height": book.size.y,
 		"origin_x": origin.x, "origin_y": origin.y, "angle": book.get_global_transform().get_rotation()}
+	await create_timer(0.5).timeout
 	await snap("caderno-" + id)
 
 func shift(held: bool) -> void:
@@ -53,6 +54,7 @@ func run() -> void:
 	viewport.size = Vector2i(640, 360)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
+	viewport.notify_mouse_entered()
 	main = load("res://scenes/main.tscn").instantiate()
 	viewport.add_child(main)
 	current_scene = viewport
@@ -61,6 +63,7 @@ func run() -> void:
 	await settle()
 	var manager: TooltipManager = get_first_node_in_group("tooltip_manager")
 	await inspect_mana(manager)
+	await inspect_relic_history(manager)
 	var coords := [Vector2i(1,2), Vector2i(2,2), Vector2i(1,1), Vector2i(3,1), Vector2i(3,3)]
 	var runes: Array[RuneInstance] = []
 	for i in FIVE.size():
@@ -77,80 +80,168 @@ func run() -> void:
 		var id: String = rune.data.id
 		await move_mouse(center(main.grid_ui_slots[coords[i]].rune_ui))
 		check(manager.notebook.visible and manager.header.get_parsed_text() == rune.data.rune_name, "Real board hover identifies " + id)
-		check(not manager.diagram.visible and not manager.label.get_parsed_text().is_empty(), "Compact rule without diagram for " + id)
+		check(not manager.label.get_parsed_text().is_empty(), "Compact rule without diagram for " + id)
 		if id in ["oleo", "incendio"]:
 			check(manager.label.get_parsed_text().replace(" "," ").contains("Consuma todo o Calor"), "Compact rule explicitly consumes all heat for " + id)
 		if id == "ninfa":
 			check(manager.label.get_parsed_text().replace(" "," ").contains("Se viva") and manager.label.get_parsed_text().contains("1.000"), "Ninfa has a separate living score")
 		await capture_sheet(id, manager.notebook)
-		await shift(true)
-		check(manager.is_reading_details() and manager.diagram.visible and not manager.label.text.is_empty(), "Shift opens the actual effect data for " + id)
-		await capture_sheet(id + "-shift", manager.notebook)
-		await shift(false)
-		check(not manager.diagram.visible, "Releasing Shift closes the diagram for " + id)
+		var original := manager.label.get_parsed_text()
+		var key := manager.inspection_key()
+		for pressed in [true, false]:
+			await shift(pressed)
+			check(manager.inspection_key() == key and manager.label.get_parsed_text() == original and manager.notebook.motion.visible, "Shift leaves the same manuscript open for " + id)
+
 	await move_mouse(Vector2(630, 60))
 	check(not manager.notebook.visible, "Leaving the board closes the notebook")
-	await inspect_live_slot(manager, coords[0])
+	await inspect_live_slot(manager, coords[1])
+	await inspect_pages(manager, coords[1])
 	await inspect_editorial_rules(manager, coords, runes)
 	await inspect_families(manager)
 	var store: Node = get_root().get_node("Stats")
+	runes[1].permanent_buffs.score_bonus = 24
+	runes[1].permanent_buffs.activation_bonus = 2
 	var ledger := RoundResultLedger.new()
 	ledger.register_grid(main.grid_manager, 0)
 	ledger.begin_activation(runes[1], main.grid_manager.get_slot(coords[1]), -1)
 	ledger.end_activation()
 	ledger.finish(0, 0, true)
 	store._round_summary = ledger.snapshot()
+	# Earlier ledgers have no heat row. Inspection must not create one.
+	store._round_summary.erase("heat_generated")
+	store._round_summary.erase("heat_consumed")
+	runes[1].permanent_buffs.clear()
 	var popup := BattleResultScreen.create_popup(main, true, 0, 0)
 	await settle()
 	var row_index := -1
 	for i in popup.summary.runes.size():
 		if popup.summary.runes[i].rune_id == "incendio": row_index = i
 	if row_index >= 0:
-		var rect := popup.row_bounds[row_index]
-		popup.scroll.scroll_vertical = maxi(0, int(rect.position.y) - 5)
+		popup.set_spread(popup.row_spreads[row_index])
 		await settle()
-		await move_mouse(popup.content.get_global_transform() * (rect.position + Vector2(12, 12)))
+		await move_mouse(popup.content.get_global_transform() * popup.row_bounds[row_index].get_center())
+
 		check(popup.notebook.visible and popup.notebook.header.get_parsed_text() == "Incêndio", "Pointing at a result row opens its recorded rune")
 		check(popup.notebook.result.get_parsed_text().contains("Nesta rodada"), "Result inspection reports the completed round")
+		check(popup.notebook.label.get_parsed_text().contains("+24") and popup.notebook.meta.get_parsed_text().contains("+2"), "Round inspection freezes both permanent gains")
+		check(popup.notebook.page_count == popup.notebook.effect_pages + 1, "The completed result includes its history")
 		await snap("caderno-pos-vitoria")
+		await press_key(KEY_ALT)
+		await move_mouse(popup.notebook.global_position + Vector2(87,41))
+		check(popup.notebook.definition.visible and popup.notebook.definition.term == "carga" and not popup.content.visible, "Alt inspects the frozen counter inside the report")
+		await snap("caderno-investigar-rodada")
+		await press_key(KEY_ESCAPE)
+		check(popup.content.visible and not popup.notebook.definition.visible, "Escape restores the report")
+		check(not popup.heat_bar.visible, "Leaving Alt preserves the absence of a heat row in older records")
+		await move_mouse(center(popup.notebook))
+		for n in popup.notebook.effect_pages:
+			await wheel(true)
+		check(popup.notebook.engraving.rows == runes[1].history_by_level, "Turn from report to this copy's recorded levels")
+		await create_timer(0.34).timeout
+		await snap("caderno-historico-rodada")
 		await shift(true)
-		check(popup.notebook.diagram.visible, "The result modal receives Shift")
+		check(popup.notebook.visible and popup.notebook.result.get_parsed_text().contains("Nesta rodada"), "Shift retains the original report")
 		await shift(false)
 	else:
 		check(false, "Round ledger retained the selected physical rune")
 	if capture:
 		FileAccess.open("res://tests/caderno-recortes.json", FileAccess.WRITE).store_string(JSON.stringify(paper_tops))
 	popup.queue_free()
+	await settle()
+	await move_mouse(Vector2(630,60))
+	await move_mouse(center(main.grid_ui_slots[coords[1]].rune_ui))
+	check(manager.notebook.visible and manager.header.get_parsed_text() == "Incêndio" and not manager.notebook.result.visible and manager.notebook.result.get_parsed_text().is_empty(), "After review the same rune shows only its live rules")
+	check(not store.get_round_summary().is_empty(), "Closing the review does not erase the ledger")
+	await snap("caderno-apos-revisao")
 	main.queue_free()
 	await settle()
 	print("NOTEBOOK UI: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
+func drag_relic(from: SlotUI, to: SlotUI) -> void:
+	await move_mouse(center(from.item_ui))
+	await button(true)
+	await move_mouse(pointer + Vector2(18, 0), true)
+	check(viewport.gui_is_dragging(), "Actual pointer drags the relic icon")
+	await move_mouse(center(to), true)
+	await button(false)
+
+func inspect_relic_history(manager: TooltipManager) -> void:
+	var relic := RelicInstance.new(load("res://resources/relics/relic_void.tres"))
+	var other := RelicInstance.new(load("res://resources/relics/relic_squire.tres"))
+	for level in range(1, 6):
+		var ledger := RoundResultLedger.new()
+		ledger.summary.round_number = level
+		var event := RelicActivatedEvent.new()
+		event.relic_id = StringName(relic.data.id)
+		event.set_meta("relic_data", relic.data)
+		event.set_meta("relic_instance", relic)
+		event.set_meta("activation_units", level)
+		event.multiplier_value = pow(1.1, level)
+		ledger.record_relic(event)
+		ledger.finish(100, 50, true)
+	main._extra_inventory.add_relic(relic)
+	main._extra_inventory.add_relic(other)
+	await settle()
+	var target: SlotUI = main._relic_slot_uis[0]
+	await drag_relic(relic_inventory_slot(relic), target)
+	await move_mouse(Vector2(630, 60))
+	await move_mouse(center(target))
+	var book = manager.notebook
+	check(book.visible and book.header.get_parsed_text() == "O Nada" and book.page_count == book.effect_pages + 2, "Equipped relic tooltip has two history pages for five completed levels")
+	for page in book.effect_pages: await wheel(true)
+	check(book.header.get_parsed_text() == "Histórico" and book.engraving.rows.size() == 4 and book.engraving.rows[0].units == 1 and is_equal_approx(book.engraving.rows[0].multiplier, 1.1), "First four relic rows use unit counts and multipliers")
+	await capture_sheet("historico-reliquia", book)
+	await wheel(true)
+	check(book.engraving.rows.size() == 1 and book.engraving.rows[0].level == 5, "Last page contains only the fifth level")
+	await drag_relic(relic_inventory_slot(other), target)
+	check(target._relic_instance == relic and relic_inventory_slot(other) != null, "Dropping on an equipped relic preserves both copies")
+	var pocket: SlotUI = main.inventory_ui_slots[7]
+	await drag_relic(target, relic_inventory_slot(other))
+	check(target._relic_instance == relic and relic_inventory_slot(other) != null, "An occupied pocket cannot take a relic off the panel")
+	await drag_relic(target, pocket)
+	check(pocket.item_ui != null and pocket.item_ui.item_instance == relic and target.item_ui == null and not relic.is_attached(), "Dragging an equipped icon back to an empty pocket frees its socket")
+	if relic_inventory_slot(relic):
+		await move_mouse(Vector2(630, 60))
+		await move_mouse(center(pocket))
+		check(book.header.get_parsed_text() == "O Nada" and book.page_count == book.effect_pages + 2, "The same history follows the relic into the inventory")
+		await drag_relic(relic_inventory_slot(other), target)
+		check(target._relic_instance == other and relic_inventory_slot(other) == null, "The next relic can be equipped in the freed socket")
+	if target._relic_instance: main._on_relic_clicked(target._relic_instance)
+	main._extra_inventory.remove_relic(relic)
+	main._extra_inventory.remove_relic(other)
+	await move_mouse(Vector2(630, 60))
+
 func inspect_live_slot(manager: TooltipManager, coord: Vector2i) -> void:
 	var cell: GridSlot = main.grid_manager.get_slot(coord)
 	var ui: SlotUI = main.grid_ui_slots[coord]
 	var original_stats := cell.rune.stat_modifiers.duplicate()
+	var original_buffs := cell.rune.permanent_buffs.duplicate()
+	cell.rune.permanent_buffs.activation_bonus = 3
 	cell.slot.apply_residue("mana_residue")
 	cell.slot.apply_residue("mana_anomaly")
 	cell.add_state("burning", 2, 7)
 	ui.update_slot_info(cell)
 	await move_mouse(center(ui.rune_ui))
 	var compact := manager.label.get_parsed_text().replace(" ", " ")
-	check(compact.contains("Neste slot") and compact.contains("Mana\n+1 de mana ao ler.") and compact.contains("+1 de mana"), "Occupied slot shows its physical residue and payoff on hover")
-	check(compact.contains("Anomalia\n−2 de mana") and compact.contains("2 de mana"), "A second mark keeps its own mana condition")
-	check(compact.contains("2 rodadas") and compact.contains("+7 pontos"), "Active state includes remaining duration and bonus")
-	check(compact.count("+7 pontos") == 1, "The slot bonus is not repeated as a second rune bonus")
+	var info: Dictionary = manager.notebook._last_data
+	check("residue" in info.marks and "anomaly" in info.marks, "Occupied slot has a glyph for each physical mark")
+	check(not compact.contains("Neste slot") and not compact.contains("+7 pontos"), "Slot details do not replace the rune rule")
+	check(info.details.contains("2 rodadas") and info.details.count("+7 pontos") == 1, "The separate record preserves state duration and bonus once")
+	check(manager.notebook.meta.get_parsed_text().contains("+3"), "Permanent charges remain visible alongside slot marks")
 	await capture_sheet("marcas", manager.notebook)
 	await shift(true)
-	check(manager.label.get_parsed_text().contains("Neste slot"), "Shift retains the inspected slot")
+	check(manager.notebook._last_data.marks == info.marks, "Shift retains the inspected slot")
 	await shift(false)
 	await move_mouse(Vector2(630, 60))
 	cell.clear_states()
 	cell.rune.stat_modifiers = original_stats
 	ui.update_slot_info(cell)
 	await move_mouse(center(ui.rune_ui))
-	check(not manager.label.get_parsed_text().contains("Neste slot"), "Consumed marks disappear on the next inspection")
+	check(manager.notebook._last_data.marks.is_empty(), "Consumed marks disappear on the next inspection")
 	await move_mouse(Vector2(630, 60))
+	check(manager.notebook.meta.get_parsed_text().contains("+3"), "Clearing the slot does not remove the permanent annotation")
+	cell.rune.permanent_buffs = original_buffs
 	var empty_coord := Vector2i(2, 3)
 	var empty: GridSlot = main.grid_manager.get_slot(empty_coord)
 	empty.slot.apply_residue("petrified")
@@ -181,19 +272,89 @@ func inspect_live_slot(manager: TooltipManager, coord: Vector2i) -> void:
 	ui.update_slot_info(cell)
 	await move_mouse(center(ui.rune_ui))
 	var purified := manager.label.get_parsed_text().replace(" ", " ")
-	check(purified.contains("×3 nos pontos") and purified.contains("sem gastar mana") and not purified.contains("−2 de mana"), "Occupied Purifier converts the anomaly instead of charging mana")
-	check(purified.contains("Nesta runa") and purified.contains("+13 pontos") and purified.contains("permanente"), "An independent rune bonus remains visible alongside slot effects")
+	var record: Dictionary = manager.notebook._last_data
+	check(record.details.contains("×3 nos pontos") and record.details.contains("sem gastar mana") and not purified.contains("−2 de mana"), "Purifier conversion is preserved outside the rule")
+	check("permanent" in record.marks and "anomaly" in record.marks and purified.contains("+13") and not purified.contains("Nesta runa"), "A permanent gain sits beside the score with separate slot marks")
 	await capture_sheet("purificador", manager.notebook)
 	await move_mouse(Vector2(630, 60))
 	cell.rune.permanent_buffs.erase("score_bonus")
 	cell.set_slot(old_slot)
 	ui.update_slot_info(cell)
 
-func wheel_down() -> void:
+func press_key(code: Key) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	viewport.push_input(key, true)
+	key.pressed = false
+	viewport.push_input(key, true)
+	await settle()
+
+func inspect_pages(manager: TooltipManager, coord: Vector2i) -> void:
+	var cell: GridSlot = main.grid_manager.get_slot(coord)
+	var saved := cell.rune
+	main.grid_manager.remove_rune(coord)
+	var rune := RuneInstance.new(load("res://resources/runes/uncommon/rune_areia.tres"))
+	rune.permanent_buffs["score_bonus"] = 50
+	rune.permanent_buffs["activation_bonus"] = 2
+	for i in 10:
+		rune.history_by_level.append({"level":i+1, "points":i*1234, "charges":i%3})
+	check(main.grid_manager.place_rune_instance(rune, coord), "Place a rune with ten recorded levels")
+	await settle()
+	var book := manager.notebook
+	var face := center(main.grid_ui_slots[coord].rune_ui)
+	await move_mouse(face)
+	var key := manager.inspection_key()
+	check(book.effect_pages == 1 and book.page_count == 4 and book.page_index == 0, "One rule and three history leaves for ten levels")
+	check(book.meta.text.contains("[color=#c04a04]+2") and book.label.text.contains("[color=#c04a04]+50"), "Both permanent gains retain their orange ink")
+	check(not book.label.text.contains("font_size") and book.label.get_parsed_text().contains("Pontue"), "Permanent points use the same body size as the base")
+	check(not main.money_label.readout.visible and not book.get_global_rect().intersects(main.money_label.get_global_rect()), "Opening the book preserves the balance embroidered on the pouch")
+	await capture_sheet("areia", book)
+	for n in range(1, 4):
+		await wheel(true)
+		check(book.page_index == n and book.engraving.rows == rune.history_by_level.slice((n-1)*4, n*4), "No skipped or repeated levels on history page %d" % n)
+		check(book.header.get_parsed_text() == "Histórico" and book._more.text == "%d / 4" % (n+1) and not book._clip.visible, "History owns the full leaf and counter")
+		await capture_sheet("historico-%d" % n, book)
+	await wheel(true)
+	check(book.page_index == 3 and book.engraving.rows.size() == 2, "Last partial leaf does not wrap or pad")
+	await press_key(KEY_ALT)
+	await wheel(false)
+	check(book.motion.investigating and book.page_index == 3, "Alt locks the current history leaf")
+	await press_key(KEY_ESCAPE)
+	check(not book.motion.investigating, "Escape releases the page")
+	for i in 3: await wheel(false)
+	await press_key(KEY_ALT)
+	check(book.motion.investigating and book.definition.visible and book.page_index == 0, "Alt exposes the facing definition")
+	await move_mouse(book.motion.position + Vector2(30,19) + book._clip.position + Vector2(30,7))
+	check(book.definition.term == "pontos" and manager.inspection_key() == key, "Actual pointer over Pontue identifies that term without changing the rune")
+	check(not main.money_label.readout.visible and book.motion.position.x > main.money_label.get_global_rect().end.x, "Investigation keeps the entire pouch in its original state")
+	await capture_sheet("investigar", book)
+	await move_mouse(book.motion.position + Vector2(30,19) + book._clip.position + Vector2(83,7))
+	check(book.definition.term == "bonus", "Permanent gain has its own inspection target")
+	await move_mouse(book.motion.position + Vector2(30,19) + Vector2(41,41))
+	check(book.definition.term == "ar", "The first printed elemental sigil is inspectable")
+	await move_mouse(book.motion.position + Vector2(30,19) + Vector2(87,41))
+	check(book.definition.term == "carga", "The lightning glyph and counter identify charges")
+	await button(true)
+	await button(false)
+	check(not viewport.gui_is_dragging() and book.motion.investigating and manager.inspection_key() == key, "Clicks cannot manipulate the board through the open leaves")
+	await move_mouse(Vector2(630,60))
+	check(book.visible and book.definition.term.is_empty() and book.header.get_parsed_text() == "Areia", "Leaving a word clears only its definition")
+	await press_key(KEY_ALT)
+	await move_mouse(face)
+	await move_mouse(Vector2(630,60))
+	check(not book.motion.investigating and not book.visible, "Second Alt restores normal hover")
+	var glossary := preload("res://scripts/ui/grimoire_glossary.gd")
+	check(not glossary.ENTRIES.fogo[2].contains("Igniter") and not glossary.ENTRIES.espirito[2].contains("Alma"), "Element definitions are isolated")
+	main.grid_manager.remove_rune(coord)
+	main.grid_manager.place_rune_instance(saved, coord)
+	await settle()
+
+func wheel(down: bool) -> void:
 	var event := InputEventMouseButton.new()
 	event.position = pointer
 	event.global_position = pointer
-	event.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	event.button_index = MOUSE_BUTTON_WHEEL_DOWN if down else MOUSE_BUTTON_WHEEL_UP
 	event.pressed = true
 	viewport.push_input(event, true)
 	await settle()
@@ -204,6 +365,8 @@ func inspect_editorial_rules(manager: TooltipManager, coords: Array, original: A
 		main.grid_manager.remove_rune(coords[i])
 		var id: String = choices.keys()[i]
 		var rune := RuneInstance.new(load("res://resources/runes/%s/rune_%s.tres" % [choices[id], id]))
+		if id == "golem":
+			rune.history_by_level.append({"level":1, "points":25, "charges":1})
 		check(main.grid_manager.place_rune_instance(rune, coords[i]), "Place editorial example " + id)
 	await settle()
 	for i in coords.size():
@@ -211,33 +374,36 @@ func inspect_editorial_rules(manager: TooltipManager, coords: Array, original: A
 		await move_mouse(center(main.grid_ui_slots[coords[i]].rune_ui))
 		var sheet := manager.notebook
 		var compact := sheet.label.get_parsed_text().replace("\u00a0", " ")
-		check(sheet.visible and not sheet.diagram.visible and not compact.contains("perde 2 de mana"), "Hover opens the compact rule alone for " + id)
+		check(sheet.visible and not compact.contains("perde 2 de mana"), "Hover opens the compact rule alone for " + id)
 		match id:
 			"empatia": check(compact.contains("Se conseguir") and compact.contains("última runa"), "Empatia links the copy to payment")
-			"gelo": check(sheet.result.get_parsed_text().contains("Pontue 10 agora") and not sheet.result.get_parsed_text().contains("permanentes"), "Gelo's last charge shows only immediate points")
-			"corrente": check(sheet.result.get_parsed_text().contains("0 passos"), "Corrente shows zero recuo with the last charge")
+			"gelo": check(compact.contains("por carga restante"), "Gelo keeps its gain rule")
+			"corrente": check(compact.contains("Recue"), "Corrente keeps its movement rule")
 			"golem": check(compact.contains("Se vivo e em Formação Rochosa, consuma") and sheet.label.text.contains(NotebookContent.LIFE_INK), "Golem conditions the consumption on both formation and life")
 			"djinn": check(compact.contains("ao seu lado") and sheet.label.text.contains(NotebookContent.LIFE_INK), "Djinn names its current neighborhood")
+		check(not sheet.result.visible and not sheet._result_rule.visible, "No projected result or divider for " + id)
 		await capture_sheet("editorial-" + id, sheet)
-		await shift(true)
-		check(sheet.diagram.visible and not sheet.label.get_parsed_text().is_empty(), "Shift exposes the rules of " + id)
 		if id == "golem":
-			check(sheet.hint.text.contains("Roda") and sheet.hint.text.contains("PgUp"), "An overflowing multi-effect sheet explains both controls")
-			var key := InputEventKey.new()
-			key.keycode = KEY_PAGEDOWN
-			key.pressed = true
-			viewport.push_input(key, true)
-			await settle()
-			check(sheet._body.position.y < 0 and manager.focused_effect_index == -1, "Page Down scrolls the current sheet without selecting a new effect")
-			key.keycode = KEY_PAGEUP
-			viewport.push_input(key, true)
-			await settle()
-		await capture_sheet("editorial-" + id + "-shift", sheet)
-		for pos in manager.effect_pages.size():
-			await wheel_down()
-			check(manager.focused_effect_index == pos and not sheet.label.get_parsed_text().is_empty(), "Wheel follows actual effect %d of %s" % [pos, id])
-		await shift(false)
-		check(not sheet.diagram.visible, "Releasing Shift restores the compact " + id)
+			check(sheet.page_count > 1 and sheet.page_index == 0, "A long rule opens on the first leaf")
+			for code in [KEY_PAGEDOWN, KEY_PAGEUP]:
+				var key := InputEventKey.new()
+				key.keycode = code
+				key.pressed = true
+				viewport.push_input(key, true)
+				await settle()
+				check(sheet.page_index == 0 and sheet.label.get_v_scroll_bar().value == 0.0, "Keyboard never scrolls a manuscript or changes its leaf")
+			await wheel(false)
+			check(sheet.page_index == 0, "The wheel cannot go before the first leaf")
+			for n in range(1, sheet.page_count):
+				await wheel(true)
+				check(sheet.page_index == n and sheet.label.get_v_scroll_bar().value == 0.0 and sheet.header.get_parsed_text() == ("Histórico" if n >= sheet.effect_pages else "Golem") and manager.inspected_rune.data.id == "golem", "Wheel turns a full leaf without changing rune")
+				await capture_sheet("golem-%d" % n, sheet)
+			await wheel(true)
+			check(sheet.page_index == sheet.page_count - 1, "The wheel stops at the final leaf")
+			for n in range(sheet.page_count - 1):
+				await wheel(false)
+			check(sheet.page_index == 0 and sheet.label.get_parsed_text().replace("\u00a0", " ") == compact, "Wheel returns to the same complete rule")
+
 	await move_mouse(Vector2(630, 60))
 	for i in coords.size():
 		main.grid_manager.remove_rune(coords[i])
@@ -291,9 +457,8 @@ func inspect_families(manager: TooltipManager) -> void:
 		else:
 			check(copy.contains(entry.ELEMENT_LABELS[key]) and copy.contains("20 pontos percentuais") and copy.contains("alta raridade"), "Pedestal trade-off matches " + key)
 	var earth = pedestals["earth"]
-	await shift(true)
-	check(manager.label.get_parsed_text().contains("100%"), "Expanded pedestal explains the cap")
-	await shift(false)
+	check(manager.label.get_parsed_text().contains("100%"), "Pedestal describes the cap")
+
 	var market := shop.shop_manager
 	var funds := root.get_node("Stats")
 	funds.run.money = 5
@@ -315,8 +480,7 @@ func inspect_families(manager: TooltipManager) -> void:
 	await button(true)
 	await button(false)
 	check(market.elemental_weights[GameEnums.Element.EARTH] == 1.0 and funds.get_money() == 3 and updates == [true] and market.available_runes.size() == 3, "A capped pedestal still charges once and refreshes three offers")
-	if DisplayServer.get_name() == "headless":
-		await check_water_sale(manager, water)
+	await check_water_sale(manager, water)
 	var furnace = shop.overclock_button
 	await hover_opaque(furnace, furnace.source_image)
 	var explanation: String = manager.label.get_parsed_text()
@@ -333,9 +497,11 @@ func inspect_families(manager: TooltipManager) -> void:
 		await move_mouse(center(box))
 		check(manager.notebook.is_visible_in_tree() and manager.header.get_parsed_text().contains(name_expected), "The shop notebook identifies " + name_expected)
 		check(manager.notebook.meta.get_parsed_text().contains(box.get_shop_price_text()), "The notebook uses the actual offer price")
+		if i == 1:
+			check(not manager.notebook.meta.get_parsed_text().contains("Ao fim da leitura"), "Relic offers omit the timing line")
 		var compact := manager.label.get_parsed_text()
 		await shift(true)
-		check(manager.label.get_parsed_text() != compact and manager.notebook.diagram_note.visible, "Shift opens details and diagram for " + name_expected)
+		check(manager.label.get_parsed_text() == compact and manager.notebook.visible, "Shift leaves the same item rule for " + name_expected)
 		await shift(false)
 		await snap("caderno-modificador" if i == 0 else "caderno-reliquia")
 	await inspect_grimoire(manager, containers[0].get_child(0), containers[1].get_child(0))
@@ -361,7 +527,6 @@ func inspect_grimoire(manager: TooltipManager, modifier: Control, relic: Control
 	await create_timer(0.8).timeout
 	check(not book.visible and not gesture.visible, "The book retires after the exit delay")
 
-
 func check_purchased_kit(kit: Texture2D, shape: Array[Vector2i], name: String) -> void:
 	await settle()
 	var piece: SlotPieceInstance = main._extra_inventory.slot_pieces.back()
@@ -374,13 +539,11 @@ func check_purchased_kit(kit: Texture2D, shape: Array[Vector2i], name: String) -
 	check(bag_icon != null and bag_icon.texture == kit and kit != null, "Purchase retains the exact kit from the shelf in the bag for " + name)
 	await snap("caderno-" + name + "-bolsa")
 
-
 func check_pouch_reading(manager: TooltipManager, balance: int, interest: int, scenario: String) -> void:
 	var pouch = main.money_label
 	check(viewport.gui_get_hovered_control() == pouch and pouch.hovering, scenario + " reaches the actual pouch")
 	check(not manager._plain.is_visible_in_tree() and not manager.notebook.is_visible_in_tree() and not pouch.readout.visible, scenario + " has no tooltip, book or duplicate guided balance")
 	check(pouch.amount == balance and pouch.hover_balance() == balance and pouch.hover_interest() == interest, scenario + " presents the live balance and earned interest inside the pouch")
-
 
 func inspect_passage(manager: TooltipManager) -> void:
 	var shop: ShopUI = main.shop_ui
@@ -416,7 +579,6 @@ func inspect_passage(manager: TooltipManager) -> void:
 	main.enter_shop_button.pressed.disconnect(entered)
 	shop.view_panel_requested.disconnect(returned)
 	await move_mouse(Vector2(620, 75))
-
 
 func inspect_mana(manager: TooltipManager) -> void:
 	var pouch = main.money_label
@@ -493,14 +655,9 @@ func inspect_pieces(manager: TooltipManager, shop: ShopUI) -> void:
 		check(manager.notebook.visible and not manager._plain.visible and manager.header.get_parsed_text() == data.display_name, "The offer opens a single notebook for " + data.id)
 		check(manager.notebook.portrait.texture == offer._modifier_icon.texture and manager.notebook.portrait.visible, "The manuscript prints the offered kit for " + data.id)
 		check(manager.notebook.meta.get_parsed_text().contains(offer.get_shop_price_text()), "The piece notebook shows its offer price")
-		check(manager.label.get_parsed_text().contains("%d slot" % data.get_slot_count()) and not manager.diagram.visible, "A compact piece reports its own slot count")
+		check(manager.label.get_parsed_text().contains("%d slot" % data.get_slot_count()), "A compact piece reports its own slot count")
 		if ids[i] == "l_shape": await capture_sheet("peca-loja", manager.notebook)
-		await shift(true)
-		check(manager.diagram.visible and manager.diagram._overview.get("cells", []) == data.get_rotated_shape(rotation), "Shift draws the offered rotation of " + data.id)
-		check(manager.label.get_parsed_text().contains("botão direito") and not manager.label.get_parsed_text().to_lower().contains("modificador"), "Placement instructions describe rotation and ordinary slots")
-		await capture_sheet("peca-" + ids[i] + "-shift", manager.notebook)
-		await shift(false)
-		check(not manager.diagram.visible, "Releasing Shift hides the piece diagram")
+		check(manager.label.get_parsed_text().contains("botão direito") and manager.notebook._last_data.overview.cells == data.get_rotated_shape(rotation), "Offer preserves rotation for " + data.id)
 
 	var store: Node = root.get_node("Stats")
 	store.run.money = 100
@@ -521,7 +678,7 @@ func inspect_pieces(manager: TooltipManager, shop: ShopUI) -> void:
 	await settle()
 	var extra := shop.purchasable_pieces_container.get_node("Extra") as SlotUI
 	await move_mouse(center(extra))
-	check(manager.notebook.visible and manager.label.get_parsed_text().to_lower().contains("modificadores"), "The defective offer explains the restriction on installing modifiers")
+	check(manager.notebook.visible and manager.notebook.meta.get_parsed_text().contains("Danificada") and manager.notebook.meta.text.contains("[url=dano]") and not manager.label.get_parsed_text().contains("recusam"), "The damaged tag links to its isolated definition")
 	await capture_sheet("peca-overclock", manager.notebook)
 	kit = extra._modifier_icon.texture
 	offered_shape = manager.notebook._last_data.overview.cells
@@ -548,11 +705,21 @@ func inspect_pieces(manager: TooltipManager, shop: ShopUI) -> void:
 	if item:
 		await move_mouse(center(item))
 		check(manager.notebook.visible and manager.header.get_parsed_text() == piece.data.display_name and manager.notebook._last_data.get("price_text", "") == "", "Inventory inspection has the piece name and no shop price")
-		await shift(true)
 		check(manager.notebook.portrait.texture == item.texture, "The piece portrait comes from the carried kit")
-		check(manager.diagram.visible and manager.diagram._overview.get("cells", []) == piece.get_current_shape(), "The inventory diagram follows the physical piece")
-		await capture_sheet("peca-inventario-shift", manager.notebook)
-		await shift(false)
+		check(manager.notebook._last_data.overview.cells == piece.get_current_shape(), "The inventory page follows the physical piece")
+		await create_timer(0.52).timeout
+		var arm := manager.notebook.motion
+		var pouch: Control = main.money_label
+		# At the balance center the cover ends where the pouch begins.
+		# The higher right rim should tuck behind it.
+		var cover_edge := arm.to_global(Vector2(279, 243))
+		var pouch_edge := pouch.global_position + Vector2(68, 16)
+		check(is_zero_approx(arm.rotation) and cover_edge.is_equal_approx(pouch_edge), "The cover meets the pouch contour directly above the embroidered balance")
+		check(arm.to_global(Vector2(307, 245)).y > pouch.global_position.y + 9, "The higher right rim sits behind the book")
+		check(arm._palm.z_as_relative and arm._palm.z_index == 0 and arm._thumb.z_as_relative and manager.z_index > pouch.z_index, "The hand stays in the book layer above the pouch")
+		check(arm._palm.to_global(arm.HINGE).distance_to(arm.to_global(arm.HINGE)) < 1.0 and not main.money_label.readout.visible, "The angled grip stays anchored without changing the original balance")
+		await capture_sheet("peca-inventario", manager.notebook)
+
 		await button(true)
 		await move_mouse(pointer + Vector2(18,0), true)
 		check(viewport.gui_is_dragging() and not manager.notebook.visible and not manager.notebook.motion.visible, "The piece can be dragged clear of its tooltip")
@@ -574,11 +741,16 @@ func check_water_sale(manager: TooltipManager, water: Vector2) -> void:
 	var price := ShopConfig.get_rune_sell_price(item.data.rarity, item.data.tier)
 	await grab(bag.rune_ui)
 	await move_mouse(water, true)
-	check(manager.panel != manager.notebook and manager.label.get_parsed_text().contains("Reciclagem"), "A carried rune shows sale feedback instead of element weights")
+	check(manager.panel == manager.notebook and manager.notebook.motion.visible and not manager._plain.visible, "Recycling uses the same book during drag")
+	check(manager.header.get_parsed_text() == "Reciclar " + NotebookContent.rune_title(item.data.rune_name) and manager.label.get_parsed_text() == "+%d Mana" % price, "Only the item and actual refund appear")
+	check(manager._rune_text == manager.header.get_parsed_text() + "\n" + manager.label.get_parsed_text(), "Shop inspection identity matches the displayed refund")
+	check(manager.notebook.portrait.texture == NotebookContent._portrait(item.data) and not manager.notebook.meta.visible and not manager.notebook.result.visible and manager.notebook.page_count == 1, "One engraved portrait without sale boilerplate")
+	await capture_sheet("reciclar", manager.notebook)
 	viewport.gui_cancel_drag()
 	await button(false)
 	await settle()
 	check(main.inventory_manager.has_rune(item) and funds.get_money() == money, "Cancelling over water preserves the rune and balance")
+	check(not manager._rune_text.begins_with("Reciclar "), "Cancelling the drag releases the refund identity")
 	check(manager.panel == manager.notebook and manager.header.get_parsed_text() == "Elementos", "The water book returns after cancellation")
 	await grab(bag.rune_ui)
 	await move_mouse(water, true)

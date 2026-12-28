@@ -25,6 +25,7 @@ enum Phase { INSIDE, LEAVING, READING, RETURNING }
 var phase := Phase.INSIDE
 var shadow := Shadow.new()
 var _release := Release.new()
+var _facet_task := -1
 var _flight := Node2D.new()
 var _atlas: Image
 var _surface: ImageTexture
@@ -42,7 +43,8 @@ func _ready() -> void:
 	var ground := FACETS.get_image()
 	ground.convert(Image.FORMAT_RGBA8)
 	shadow.setup(ground)
-	_release.setup(ground)
+	# The release only needs its connected facets once a reading starts.
+	_facet_task = WorkerThreadPool.add_task(_release.setup.bind(ground))
 	_flight.name = "Fragments"
 	_flight.z_index = get_parent().z_index
 	add_child(_flight)
@@ -59,7 +61,13 @@ func _sync_board() -> void:
 		shadow.clear_hover()
 		_shake(Vector2.ZERO)
 
+func _finish_facets() -> void:
+	if _facet_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_facet_task)
+		_facet_task = -1
+
 func _exit_tree() -> void:
+	_finish_facets()
 	_shake(Vector2.ZERO)
 
 func _input(event: InputEvent) -> void:
@@ -71,6 +79,8 @@ func _notification(what: int) -> void:
 		_pointer = Vector2(-1, -1)
 
 func _process(delta: float) -> void:
+	if _facet_task != -1 and WorkerThreadPool.is_task_completed(_facet_task):
+		_finish_facets()
 	_time += delta
 	match phase:
 		Phase.INSIDE:
@@ -109,6 +119,7 @@ func begin_reading(destination: Vector2) -> Tween:
 		return null
 	# ReaderLight.touch starts at the top of its orbit, not at the socket pivot.
 	var target := destination - Vector2(0, ReaderLight.ORBIT_RADIUS / ReaderLight.PHI)
+	_finish_facets()
 	_release.begin(shadow.center, target)
 	shadow.start_launch(_release.fusion_point())
 	phase = Phase.LEAVING

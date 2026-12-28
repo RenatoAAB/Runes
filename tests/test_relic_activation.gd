@@ -42,6 +42,18 @@ func run() -> void:
 		check(pulses.size()==amount,"Reader emits precisely one distinct pulse per unit %d"%amount)
 		check(events.size()==1 and relic.total_trigger_count==1,"Aggregate gameplay event and calculation remain once %d"%amount)
 		check(is_equal_approx(combined,pow(1.2,amount)),"Reader combined score does not repeat multiplier %d"%amount)
+		check(NotebookContent.relic(data, relic).get("history", []).is_empty(), "A pending relic has no partial history")
+		bus.end_battle(0, 0)
+		var history: Array = NotebookContent.relic(data, relic).get("history", [])
+		check(history.size() == 1 and history[0].units == amount and is_equal_approx(history[0].multiplier, combined), "Commit one actual factor and unit count, including neutral relics %d" % amount)
+		check(NotebookContent.relic(data, RelicInstance.new(data)).get("history", []).is_empty() and NotebookContent.relic(data).get("history", []).is_empty(), "Copies and shop descriptions never borrow history")
+		var report: Dictionary = battle.round_ledger.snapshot().relics[0]
+		check(report.get("notebook_history_by_level", []) == history and not history.is_empty(), "Round report keeps a frozen relic history")
+		relic.reset_for_battle()
+		if not history.is_empty():
+			var old_level: int = history[0].level
+			relic.record_level_result(old_level + 1, 2, 1.44)
+			check(history.size() == 2 and report.notebook_history_by_level.size() == 1 and report.notebook_history_by_level[0].level == old_level, "The next level cannot change an earlier report")
 		for i in pulses.size():check(pulses[i].unit==i and pulses[i].total==amount,"Ordered unit index %d/%d"%[i,amount])
 		cleanup()
 	for boundary in ["start","event","pulse","calculated"]:
@@ -63,6 +75,7 @@ func run() -> void:
 		await reader._process_relics_sequentially([first,RelicInstance.new(data)],snapshot)
 		check(pulses.size()==(1 if boundary=="pulse" else 0),"Synchronous cancellation stops all later pulses at "+boundary)
 		check(events.size()==(0 if boundary in ["start","calculated"] else 1),"Cancellation cannot process second relic at "+boundary)
+		check(NotebookContent.relic(data, first).get("history", []).is_empty(), "Cancellation cannot commit relic history at " + boundary)
 		if boundary=="event":bus.relic_activated.disconnect(stop)
 		cleanup()
 	setup();start();pulses.clear();events.clear();reader.relic_activation_pulse.connect(on_pulse)

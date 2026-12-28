@@ -259,11 +259,9 @@ mouse_filter = 2
 custom_minimum_size = Vector2(0, 1)
 color = Color(0.66, 0.41, 0.36, 0.60)
 
-[node name="Contents" type="ScrollContainer" parent="Layout/BoardView/Board/Guide/Book/Body"]
+[node name="Contents" type="MarginContainer" parent="Layout/BoardView/Board/Guide/Book/Body"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 128)
-horizontal_scroll_mode = 0
-follow_focus = true
 
 [node name="List" type="VBoxContainer" parent="Layout/BoardView/Board/Guide/Book/Body/Contents"]
 layout_mode = 2

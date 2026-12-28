@@ -7,6 +7,7 @@ const SHEAR := preload("res://scripts/ui/shaders/anomaly_shear.gdshader")
 const DISSONANT := [Color("#ff8b29"), Color("#00e5f6"), Color("#ff4f99")]
 const ANOMALY_GRAINS := 126
 const TREMOR_GRAINS := 18
+const AURA_SECONDS := 0.33
 const QUIET_BLUE := [Color("#397fce"), Color("#2268b2"), Color("#4d9be6"), Color("#62bfde")]
 var _pickup_frame := -1
 const DRAIN_SECONDS := 19.0 / 30.0
@@ -25,6 +26,9 @@ var _lag := 0.0
 var _seed := 0.0
 
 var _lens: ColorRect
+var _aura_source: SlotInstance
+var _as_mana := false
+var _aura_progress := 0.0
 
 func _enable_shear() -> void:
 	# Draw after the rune and its dust, before the next targeting overlay.
@@ -43,7 +47,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clear()
 
-func update_residues(ids: Array[String], count := 1) -> void:
+func update_residues(ids: Array[String], count := 1, aura_source: SlotInstance = null) -> void:
 	if ids.has("mana_anomaly"):
 		if _current_residue_id != "mana_anomaly":
 			clear()
@@ -52,6 +56,8 @@ func update_residues(ids: Array[String], count := 1) -> void:
 			_seed = fposmod(global_position.x * 0.13 + global_position.y * 0.47, 11.0)
 			show()
 			set_process(true)
+		_aura_source = aura_source
+		_as_mana = _aura_source != null and _aura_source.under_anomaly_aura()
 	elif ids.has("mana_residue"):
 		if _current_residue_id == "mana_anomaly":
 			clear()
@@ -92,6 +98,9 @@ func prepare_pickup() -> void:
 	_pickup_frame = Engine.get_process_frames()
 
 func clear() -> void:
+	_aura_source = null
+	_as_mana = false
+	_aura_progress = 0.0
 	if _lens:
 		_lens.hide()
 		_lens.material = null
@@ -111,7 +120,7 @@ func clear() -> void:
 	queue_redraw()
 
 func get_current_residue_id() -> String:
-	return _current_residue_id
+	return "mana_residue" if _as_mana else _current_residue_id
 
 func _grain_count(count: int) -> float:
 	if count <= 0:
@@ -133,8 +142,14 @@ func _process(delta: float) -> void:
 		_lag -= delta
 		return
 	if _current_residue_id=="mana_anomaly":
-		_lens.material.set_shader_parameter("age",_clock)
-		_lens.material.set_shader_parameter("phase",fposmod((_seed-2.48)*0.37,3.0))
+		# A neighbour can move or become disabled without refreshing this slot.
+		# Reverse the sweep in place; the anomaly never becomes a physical deposit.
+		_as_mana = _aura_source != null and _aura_source.under_anomaly_aura()
+		_aura_progress = move_toward(_aura_progress, 1.0 if _as_mana else 0.0, delta / AURA_SECONDS)
+		_lens.visible = _aura_progress == 0.0
+		if _lens.visible:
+			_lens.material.set_shader_parameter("age",_clock)
+			_lens.material.set_shader_parameter("phase",fposmod((_seed-2.48)*0.37,3.0))
 		_shown = move_toward(_shown, ANOMALY_GRAINS, delta*3.0*ANOMALY_GRAINS)
 		queue_redraw()
 		return
@@ -165,6 +180,24 @@ func _draw() -> void:
 	var anomaly := _current_residue_id=="mana_anomaly"
 	if (units <= 0 and not _draining and not anomaly) or not bounds.has_area():
 		return
+	if _aura_progress == 0.0:
+		_draw_grains(bounds, anomaly, int(_shown))
+		return
+	var mana_grains := int(minf(_shown, _grain_count(1)))
+	if _aura_progress == 1.0:
+		_draw_grains(bounds, false, mana_grains)
+		return
+	var progress := smoothstep(0.0, 1.0, _aura_progress)
+	_draw_grains(bounds, true, int(_shown), progress)
+	_draw_grains(bounds, false, mana_grains, progress)
+	for i in 12:
+		var y := float((i * 13) % 33 - 16)
+		var x := bounds.size.x * (0.5 - progress) + 3.0 * sin(y * 0.29 + progress * 3.0) + 3.0 * cos(i + progress * 12.0)
+		var point := (bounds.size * 0.5 + Vector2(x, y)).round()
+		var grain := Rect2(point, Vector2(1, 2 if i % 4 == 0 else 1))
+		draw_rect(grain.intersection(bounds), Color(ICE if i % 3 == 0 else SEA, sin(PI * progress)))
+
+func _draw_grains(bounds: Rect2, anomaly: bool, count: int, progress := -1.0) -> void:
 	var last := bounds.size - Vector2.ONE
 	var accent_start := ANOMALY_GRAINS-TREMOR_GRAINS
 	var drift_time := _clock
@@ -176,7 +209,7 @@ func _draw() -> void:
 		var second := smoothstep(1.72,2.09,u)*(1.0-smoothstep(2.09,2.53,u))
 		drift_time += 0.56*first + 0.52*second
 		recoil = first-second
-	for i in int(_shown):
+	for i in count:
 		var a := float(i)+_seed
 		var phase := a * 4.07 + drift_time * (1.4 + 1.7 * fposmod(a*0.371,1.0))
 		var shine := cos(phase * 1.92 + a*0.74)
@@ -193,6 +226,11 @@ func _draw() -> void:
 			p.x += roundf(recoil*float(j%3-1)*2.0)
 		# Reflect the drift at all four edges without piling grains up against them.
 		p = Vector2(pingpong(p.x, bounds.size.x), pingpong(p.y, bounds.size.y)).floor().min(last)
+		if progress >= 0.0:
+			var wave_y := p.y - bounds.size.y * 0.5
+			var width := roundf(progress * (bounds.size.x + 9.0) - 4.0 + 3.0 * sin(wave_y * 0.29 + progress * 3.0))
+			if (p.x >= bounds.size.x - width) == anomaly:
+				continue
 		if anomaly:
 			# No flashing highlights, colour swaps or pulsing opacity on the anomaly.
 			if p.y < last.y:

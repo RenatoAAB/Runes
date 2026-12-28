@@ -62,5 +62,45 @@ func run() -> void:
 	check(not current.active and not current.aura.visible,"Interrupted Reader clears aura immediately")
 	await create_timer(0.4).timeout
 	Engine.max_fps=0
+	await check_bordao(panel)
 	FileAccess.open("res://tests/relic-ui-results.json",FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"frames":frame_records,"cases":cases}))
 	main.queue_free();await settle();print("%d checks, %d failures"%[checks,failures]);quit(1 if failures else 0)
+
+
+func check_bordao(panel: PanelInstance) -> void:
+	panel.attached_relics.clear()
+	for kind in ["boulder", "inferno"]:
+		var relic := RelicInstance.new(load("res://resources/relics/relic_" + kind + ".tres"))
+		relic.attach_to_panel(0)
+		panel.attached_relics.append(relic)
+	main._update_relic_slots_display()
+	for i in 9:
+		var c := Vector2i(i % 3, i / 3)
+		main.grid_manager.remove_rune(c)
+		if i < 7:
+			var id := "rocha" if i < 4 or i == 6 else "explosao"
+			main.grid_manager.place_rune_instance(RuneInstance.new(load("res://resources/runes/common/rune_" + id + ".tres")), c)
+	main._refresh_grid_ui_from_logic()
+	await settle()
+	var light = main._panel_inscription.light
+	var vortex = main._panel_inscription.vortex
+	pulse_records.clear()
+	var result := {"score":-1, "contact":false}
+	main.reader.sequence_finished.connect(func(score): result.score=score, CONNECT_ONE_SHOT)
+	main.reader.relic_activation_pulse.connect(func(slot, _relic, index, count, _duration):
+		var n := pulse_records.size()
+		check(vortex.active() and not light.orb.visible, "Relic has captured the light")
+		check(light.spell._next == n, "One attack per unit %d" % n)
+		check(vortex.last == (count >= 5 and index == count-1), "Only long series have a special ending")
+		check(main.score_label.digits == str(int(450 * pow(1.05, n))), "Cumulative inscription %d" % n)
+		print("Bordao ", slot, " ", index, " ", main.score_label.digits, " ", light.spell._next)
+	)
+	main.game_manager.start_battle()
+	for frame in 2000:
+		await create_timer(0.01).timeout
+		if light.bass.playing:
+			if not result.contact: check(light.crystal.visible and pulse_records.size()==7, "Cathedral starts at crystal contact")
+			result.contact = true
+		if result.score >= 0: break
+	check(result.contact and result.score == int(450 * pow(1.05, 7)), "Return preserves the final score")
+	check(not vortex.active() and main._relic_slot_uis[0].item_ui.self_modulate.a == 1.0, "Release restores the relic")

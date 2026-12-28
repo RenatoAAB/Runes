@@ -5,7 +5,7 @@ signal elements_requested
 var _mask: Image
 var _tooltip: TooltipManager
 var _hovered := false
-var _owned_hint := ""
+var _offer: Dictionary = {}
 
 func _ready() -> void:
 	_mask = WATER_MASK.get_image()
@@ -29,10 +29,10 @@ func _entered() -> void:
 	_hovered = true
 	_restore_elements()
 
-func _clear_sale_hint() -> void:
-	if _tooltip and not _owned_hint.is_empty() and _tooltip._rune_text == _owned_hint:
-		_tooltip.clear_rune_tooltip()
-	_owned_hint = ""
+func _clear_offer() -> void:
+	if _offer.is_empty(): return
+	_offer = {}
+	if _tooltip: _tooltip.clear_recycling()
 
 func _clear_elements() -> void:
 	if _tooltip and _tooltip._slot_card.get("title", "") == "Elementos":
@@ -41,36 +41,43 @@ func _clear_elements() -> void:
 func _restore_elements() -> void:
 	if not _hovered or not is_visible_in_tree() or get_viewport().gui_is_dragging():
 		return
-	_clear_sale_hint()
+	_clear_offer()
 	elements_requested.emit()
 
 func _left() -> void:
 	_hovered = false
-	_clear_sale_hint()
+	_clear_offer()
 	_clear_elements()
 
 func _visibility_changed() -> void:
 	if not is_visible_in_tree(): _left()
 
-func _show_hint(text: String) -> void:
-	if not _hovered or not _tooltip or not is_visible_in_tree(): return
+func _update_display_sell(item_name: String, price: int, icon: Texture2D) -> void:
+	super._update_display_sell(item_name, price, icon)
+	_hovered = true
+	if not _tooltip or not is_visible_in_tree(): return
+	var card := {
+		"title": "Reciclar %s" % item_name,
+		"icon": icon,
+		"compact": "+%d Mana" % price,
+		"meta": "", "result": "", "details": "",
+		"recycling": true,
+	}
+	# Godot checks the drop on every mouse movement. Keep the book steady.
+	if _offer == card: return
 	_clear_elements()
-	_owned_hint = text
-	_tooltip.set_rune_tooltip(text)
+	_offer = card
+	_tooltip.show_recycling(card)
 
 func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
-	if not _has_point(at_position): return false
-	var accepted := super._can_drop_data(at_position,data)
-	if accepted:
-		_hovered = true
-		_show_hint("[b]Reciclagem[/b]\n" + label.text)
-	return accepted
+	return _has_point(at_position) and super._can_drop_data(at_position, data)
 
 func _drop_data(at_position: Vector2, data: Variant) -> void:
 	if _has_point(at_position): super._drop_data(at_position,data)
 
 func _update_display_default() -> void:
 	super._update_display_default()
+	_clear_offer()
 	# Reset runs on exit, cancellation and a completed sale.
 	if _hovered:
 		_restore_elements.call_deferred()

@@ -64,6 +64,7 @@ func run() -> void:
 	await create_timer(1.65, false).timeout
 	glance = entity.shadow.gaze_direction
 	check(glance.normalized().dot(to_page) > 0.95, "The eye returns to the same tooltip without waiting another five seconds")
+	var page_rect := tips.panel.get_global_rect()
 	var shift := InputEventKey.new()
 	shift.keycode = KEY_SHIFT
 	shift.pressed = true
@@ -71,8 +72,8 @@ func run() -> void:
 	await create_timer(0.6, false).timeout
 	var eye_position: Vector2 = entity.to_global(entity.shadow.center)
 	var expanded := tips.panel.get_global_rect()
-	check(tips.is_reading_details() and entity.shadow.mode == "eye" and not expanded.has_point(eye_position), "Expanding a notebook keeps the eye on the exposed crystal")
-	check(entity.shadow.gaze_direction.dot(eye_position.direction_to(expanded.get_center())) > 0.95, "The same eye tracks the expanded page")
+	check(tips.panel.get_global_rect() == page_rect and entity.shadow.mode == "eye" and not expanded.has_point(eye_position), "Shift leaves the open notebook intact and keeps the eye on the exposed crystal")
+	check(entity.shadow.gaze_direction.dot(eye_position.direction_to(expanded.get_center())) > 0.95, "The same eye tracks the same page")
 	await snap("crystal-eye-expanded")
 	shift = shift.duplicate()
 	shift.pressed = false

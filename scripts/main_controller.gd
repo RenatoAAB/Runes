@@ -72,7 +72,6 @@ var _relic_slot_uis: Array[SlotUI] = []
 var _relic_activation_visuals: Dictionary = {}
 var _bound_grid_manager: GridManager = null
 var _bound_reader: Reader = null
-var _holding_last_round_score := false
 
 # We need a PackedScene for the SlotUI to instantiate them dynamically
 # You can assign this in Inspector, or we can try to load it if it exists.
@@ -156,6 +155,8 @@ func _notification(what: int) -> void:
 		get_node("/root/SoundManager").end_drag(accepted)
 
 
+var victory_laser: CanvasLayer
+
 func _ready() -> void:
 	print("[MainController] Initialization starting...")
 	
@@ -209,6 +210,11 @@ func _ready() -> void:
 			reader.relic_processing_finished.connect(_on_relic_processing_finished)
 		
 	if game_manager:
+		if not game_manager.is_in_group("practice_game"):
+			victory_laser = preload("res://scripts/ui/victory_laser.gd").new()
+			add_child(victory_laser)
+			game_manager.level_started.connect(victory_laser.begin_round)
+			game_manager.present_outcome = victory_laser.play_outcome
 		game_manager.level_started.connect(_on_level_started)
 		game_manager.phase_changed.connect(_on_phase_changed)
 		if activator_node:
@@ -277,7 +283,15 @@ func _ready() -> void:
 	# Signal that initialization is complete - GameManager waits for this
 	if not game_manager is PracticeGame:
 		preload("res://scripts/ui/book_motion.gd").arrive($UI/GameUI)
+		if get_tree().current_scene == self:
+			var arrival := get_tree().process_frame if DisplayServer.get_name() == "headless" else RenderingServer.frame_post_draw
+			arrival.connect(_play_arrival, CONNECT_ONE_SHOT)
 	initialization_complete.emit()
+
+
+func _play_arrival() -> void:
+	if is_inside_tree():
+		get_node("/root/SoundManager").play_detail(&"run_open")
 
 
 ## Register UI node references with the JuiceManager autoload
@@ -537,7 +551,7 @@ func _on_request_value_source_highlight(coord: Vector2i, effect_indices: Array) 
 
 func _on_request_movement_links(links: Array) -> void:
 	if movement_link_overlay:
-		movement_link_overlay.set_links(links)
+		movement_link_overlay.clear_links()
 	_update_slot_preview_roles(links)
 
 
@@ -1151,14 +1165,10 @@ func _on_reader_step_done(_coord: Vector2i) -> void:
 
 func _on_score_updated(new_total: int) -> void:
 	if score_label and game_manager.current_phase == GameEnums.GamePhase.BATTLE:
-		if _holding_last_round_score and new_total == 0:
-			return
-		_holding_last_round_score = false
 		score_label.set_value(new_total)
 
 
 func _on_round_score_finalized(total: int) -> void:
-	_holding_last_round_score = true
 	if score_label:
 		score_label.set_value(total)
 
@@ -1172,6 +1182,9 @@ func _on_relic_activation_pulse(relic_index: int, relic: RelicInstance, _unit_in
 	if relic_index<0 or relic_index>=_relic_slot_uis.size():return
 	var slot_ui:SlotUI=_relic_slot_uis[relic_index]
 	if not slot_ui.item_ui or slot_ui._relic_instance!=relic:return
+	if _panel_inscription and _panel_inscription.vortex.active():
+		_panel_inscription.vortex.pulse(_unit_index, _unit_count, duration, _bound_reader.relic_preview_score)
+		return
 	var visual:Node=_relic_activation_visuals.get(relic_index)
 	if not is_instance_valid(visual) or visual.target!=slot_ui.item_ui or visual.bound_texture!=slot_ui.item_ui.texture:
 		if is_instance_valid(visual):
@@ -1182,8 +1195,6 @@ func _on_relic_activation_pulse(relic_index: int, relic: RelicInstance, _unit_in
 		visual.bind(slot_ui.item_ui)
 		_relic_activation_visuals[relic_index]=visual
 	visual.play_unit(duration,_bound_reader)
-	if _unit_index == _unit_count - 1:
-		_score_trails.relic(slot_ui, duration)
 
 func _on_relic_step_completed(relic_index: int, _relic: RelicInstance, _multiplier: float) -> void:
 	var visual:Node=_relic_activation_visuals.get(relic_index)
@@ -1199,7 +1210,7 @@ func _on_relic_processing_finished(_combined_multiplier: float) -> void:
 
 func _on_economy_changed(event: EconomyEvent) -> void:
 	_update_money_display()
-	if money_label and event and event.amount > 0:
+	if money_label and event and event.amount > 0 and event.source != &"starting_bonus":
 		money_label.show_interest(event)
 
 
@@ -1213,7 +1224,6 @@ func _update_money_display() -> void:
 
 func _on_level_started(level: int, target: int) -> void:
 	if level == 1:
-		_holding_last_round_score = false
 		if score_label:
 			score_label.clear_value()
 	if level_label:
@@ -1230,7 +1240,7 @@ func _on_phase_changed(new_phase: GameEnums.GamePhase) -> void:
 		GameEnums.GamePhase.BATTLE:
 			# Hide shop during battle
 			_hide_shop()
-			if score_label and not _holding_last_round_score:
+			if score_label:
 				score_label.set_value(0)
 			# Hide enter shop button during battle
 			if enter_shop_button:

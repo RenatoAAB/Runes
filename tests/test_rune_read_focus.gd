@@ -234,6 +234,10 @@ func run() -> void:
 	await settle()
 	check(not r.is_running and completions[0] == 1 and main.game_manager.current_phase == GameEnums.GamePhase.RESOLUTION, "A hidden presenter releases its panel and resolves the round exactly once")
 	main.grid_container.show()
+	if main.victory_laser.playing:
+		await main.victory_laser.finished
+		await settle()
+	check(main.game_manager._result_screen != null, "The result is ready before continuing to another reading")
 	if main.game_manager._result_screen:
 		main.game_manager._result_screen.continue_pressed.emit()
 	await settle()

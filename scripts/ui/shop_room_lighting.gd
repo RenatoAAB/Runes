@@ -64,6 +64,10 @@ var foreground_material: ShaderMaterial
 var _background_sprite: Sprite2D
 var shadows_ready := false
 var receiver_build_ms := 0
+var _shadow_task := -1
+var _shadow_job: FLOOR_SHADOWS
+var _shadow_start := 0
+var _shadow_delay := 2
 var _shop: ShopUI
 var _manager: ShopManager
 
@@ -82,7 +86,6 @@ func _ready() -> void:
 	_shop = get_parent().get_parent() as ShopUI
 	_setup_fire()
 	call_deferred("_bind_manager")
-	call_deferred("_setup_floor_shadows")
 	_update_light()
 
 func _setup_fire() -> void:
@@ -111,14 +114,20 @@ func _setup_fire() -> void:
 	fire.frame_changed.connect(_update_light)
 
 func _setup_floor_shadows() -> void:
-	# Wait for the original deferred altar/furnace setup to finish before masking.
-	await get_tree().process_frame
-	await get_tree().process_frame
-	var started := Time.get_ticks_msec()
-	receiver_mask = FLOOR_SHADOWS.build(get_parent())
-	water_receiver_mask = FLOOR_SHADOWS.build_water(get_parent())
-	foreground_receiver_mask = FLOOR_SHADOWS.build_foreground(get_parent())
-	receiver_build_ms = Time.get_ticks_msec()-started
+	_shadow_start = Time.get_ticks_msec()
+	_shadow_job = FLOOR_SHADOWS.new()
+	if not _shadow_job.capture(get_parent()):
+		_shadow_job = null
+		return
+	_shadow_task = WorkerThreadPool.add_task(_shadow_job.build)
+
+func _install_shadows() -> void:
+	_finish_shadow_task()
+	receiver_mask = _shadow_job.floor_mask
+	water_receiver_mask = _shadow_job.water_mask
+	foreground_receiver_mask = _shadow_job.foreground_mask
+	_shadow_job = null
+	receiver_build_ms = Time.get_ticks_msec() - _shadow_start
 	if not receiver_mask:
 		return
 	light_material.set_shader_parameter("floor_mask",ImageTexture.create_from_image(receiver_mask))
@@ -150,7 +159,14 @@ func _setup_floor_shadows() -> void:
 	shadows_ready = true
 	_update_light()
 
+func _finish_shadow_task() -> void:
+	if _shadow_task != -1:
+		WorkerThreadPool.wait_for_task_completion(_shadow_task)
+		_shadow_task = -1
+
 func _exit_tree() -> void:
+	_finish_shadow_task()
+	_shadow_job = null
 	# Restore only our own installation; never replace another owner's material.
 	if is_instance_valid(_water_sprite) and _water_sprite.material == water_material:
 		_water_sprite.material = null
@@ -188,6 +204,13 @@ func _sync_purchase_state() -> void:
 	_update_tubes(0.0)
 
 func _process(delta: float) -> void:
+	# The altar and furnace attach their artwork in deferred calls.
+	if _shadow_delay > 0:
+		_shadow_delay -= 1
+		if _shadow_delay == 0:
+			_setup_floor_shadows()
+	elif _shadow_task != -1 and WorkerThreadPool.is_task_completed(_shadow_task):
+		_install_shadows()
 	if not is_instance_valid(_manager):
 		_bind_manager()
 	if surge_elapsed >= 0.0:

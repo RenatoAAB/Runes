@@ -285,11 +285,12 @@ func play_reading(inspect_crystal := false) -> Array[String]:
 				await move(pos(room.targets.cell_at(lessons.A)))
 				var notebook: TooltipManager = room.board.get_node("UI/TooltipManager")
 				check(paused and notebook.inspected_rune == room.board.grid_manager.get_slot(lessons.A).rune and notebook.notebook.is_visible_in_tree(), "Hover can open Chuva's native notebook during the automatic hold")
-				check(notebook.label.text.contains("[mana_residue_fx]") and notebook.label.get_parsed_text().contains("Mana"), "Chuva uses the same Mana effect as the lesson in compact view")
+				var rule := notebook.label.get_parsed_text()
+				check(rule.contains("Mana") and rule.contains("abaixo") and not rule.contains("[mana_residue_fx]"), "The paper names the Mana placement without showing formatting tags")
 				await snap("ficha-chuva")
 				await key(KEY_SHIFT)
-				check(notebook.label.text.contains("[mana_residue_fx]") and not notebook.label.get_parsed_text().contains("[color"), "Shift retains Mana emphasis without exposing markup")
-				check(notebook.is_reading_details() and room.marks.caption == caption, "Reading the annotations does not move the effect spotlight or release the hold")
+				check(notebook.label.get_parsed_text() == rule and not rule.contains("[color"), "Shift never replaces the handwritten rule")
+				check(notebook.notebook.is_visible_in_tree() and room.marks.caption == caption, "The sheet and spotlight stay in place")
 				await key(KEY_SHIFT, false)
 				await move(pos(room.board.get_node("UI/GameUI"), Vector2(470, 285)))
 				await click(room.journal.index_button)
@@ -358,6 +359,145 @@ func next_lesson() -> void:
 	await click(room.action)
 	await settle()
 
+func right_click(control: Control, point := Vector2.INF) -> void:
+	await move(pos(control, point))
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = pointer
+		event.global_position = pointer
+		event.button_index = MOUSE_BUTTON_RIGHT
+		event.button_mask = MOUSE_BUTTON_MASK_RIGHT if down else 0
+		event.pressed = down
+		input_view.push_input(event, true)
+		await settle()
+
+
+func wheel_page(button: MouseButton, wait_for_turn := true) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = pointer
+		event.global_position = pointer
+		event.button_index = button
+		event.pressed = down
+		input_view.push_input(event, true)
+	if wait_for_turn:
+		await create_timer(0.36).timeout
+
+
+func inspect_grimoire(reader, index: int) -> void:
+	var entries: Array = load("res://scripts/ui/grimoire_catalog.gd").RUNES[index]
+	var paper = reader._pages[reader._active]
+	check(not paper._left.visible, "Opening starts with its illustration")
+	for i in entries.size():
+		var icon: TextureRect = paper._portraits[i]
+		await move(pos(reader, icon.position + icon.size * 0.5))
+		check(reader.inspecting == i and paper._left.visible and paper._left.header.get_parsed_text() == paper._cards[i].title, "Hover shows the corresponding rune entry")
+	await move(pos(reader, Vector2(181, 91)))
+	check(reader.inspecting == -1 and not paper._left.visible, "Leaving the list restores the introduction")
+	if index == 0:
+		await wheel_page(MOUSE_BUTTON_WHEEL_UP)
+		check(reader.spread == 0, "No previous page at the opening")
+	var last := ceili(entries.size() * 0.5)
+	for leaf in range(1, last + 1):
+		await wheel_page(MOUSE_BUTTON_WHEEL_DOWN)
+		paper = reader._pages[reader._active]
+		var first := (leaf - 1) * 2
+		check(reader.spread == leaf and paper._left.visible and paper._left.header.get_parsed_text() == paper._cards[first].title, "Wheel advances to the expected rune pair")
+		check(paper._right.visible == (first + 1 < entries.size()), "Unused last page is empty")
+	await wheel_page(MOUSE_BUTTON_WHEEL_DOWN)
+	check(reader.spread == last, "End does not wrap")
+	for leaf in last:
+		await wheel_page(MOUSE_BUTTON_WHEEL_UP)
+	check(reader.spread == 0 and reader.inspecting == -1, "Reverse turns restore the opening")
+	if index == 0:
+		await wheel_page(MOUSE_BUTTON_WHEEL_DOWN, false)
+		await settle()
+		check(reader._direction != 0, "A wheel step begins a turn")
+		await key(KEY_ESCAPE)
+		await key(KEY_ESCAPE, false)
+		await create_timer(0.36).timeout
+		check(not reader.visible and reader.book == -1, "Closing mid-turn cancels pending ink")
+		await right_click(reader.get_parent().get_node("Book0"))
+		await create_timer(0.35).timeout
+		check(reader.visible and reader.spread == 0, "Reopened book starts on the first spread")
+
+
+func enter_from_menu(button: String, expected: String) -> bool:
+	var menu := current_scene
+	var selected := menu.get_node("Layout/" + button) as Button
+	await click(selected)
+	var world := -1
+	var arrivals := []
+	var audio := root.get_node("SoundManager")
+	var observe := func(id: StringName):
+		if id == &"interest_band":
+			arrivals.append(false)
+		if id == &"run_open":
+			arrivals.append(current_scene is MainController)
+	if button == "Play":
+		audio.cue_played.connect(observe)
+		var shelf = menu.get_node("Layout/GrimoireShelf")
+		check(shelf.visible and runs_started == 1, "Browsing books does not start a run")
+		await click(shelf.get_node("Book0"))
+		await key(KEY_ESCAPE)
+		await key(KEY_ESCAPE, false)
+		check(shelf.visible and shelf.choice().x == -1, "Escape releases the chosen book")
+		await key(KEY_ESCAPE)
+		await key(KEY_ESCAPE, false)
+		check(not shelf.visible and selected.visible, "Leaving the shelf restores the menu")
+		await click(selected)
+		var reader = shelf.get_node("Reader")
+		var passage = shelf.get_node("Passage")
+		await right_click(shelf.get_node("Book5"))
+		check(reader.visible and reader.book == 5 and shelf.choice().x == -1 and not passage.visible, "Read without selecting a starting loadout")
+		if not reader.visible:
+			return false
+		await right_click(reader)
+		check(not reader.visible and not passage.visible and shelf.visible, "Right click closes only the consultation")
+		for index in 7:
+			var cover := shelf.get_node("Book%d" % index) as Button
+			await click(cover)
+			await create_timer(0.35).timeout
+			check(shelf.choice().x == index and runs_started == 1 and not reader.visible and passage.visible, "Left click only selects cover %d" % index)
+			var world_before: int = shelf.choice().y
+			await right_click(cover)
+			check(reader.visible and reader.book == index and reader.spread == 0, "Right click opens the selected grimoire")
+			await inspect_grimoire(reader, index)
+			await key(KEY_ESCAPE)
+			await key(KEY_ESCAPE, false)
+			check(not reader.visible and passage.visible and shelf.choice() == Vector2i(index, world_before) and runs_started == 1, "Closing a book preserves the selection and the world")
+		await right_click(shelf.get_node("Book2"))
+		check(reader.book == 2 and shelf.choice().x == 6 and not passage.visible, "Inspecting a different book leaves the starting choice alone")
+		await key(KEY_ENTER)
+		await key(KEY_ENTER, false)
+		check(reader.visible and runs_started == 1, "Do not launch the wrong book during a consultation")
+		await click(reader, Vector2(574, 160))
+		check(not reader.visible and passage.visible and shelf.choice().x == 6, "Click outside returns to the chosen cover")
+		world = shelf.choice().y
+		await click(shelf.get_node("Passage"))
+	if current_scene == menu and is_instance_valid(menu):
+		check(selected.disabled and menu.get_node("Layout/Play").disabled and menu.get_node("Layout/Practice").disabled, "A pending transition accepts only one choice")
+		await key(KEY_ENTER)
+		await key(KEY_ENTER, false)
+	var deadline := Time.get_ticks_msec() + 20000
+	while (not current_scene or current_scene == menu) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	await settle()
+	if button == "Play":
+		audio.cue_played.disconnect(observe)
+		check(arrivals == [true], "One arrival cue on the new board, never over the shelf")
+	var arrived := current_scene != null and current_scene.scene_file_path == expected
+	check(arrived, "Menu opens " + expected)
+	if arrived and button == "Play":
+		var ids := []
+		for item in current_scene.inventory_manager.slots:
+			if item:
+				ids.append(str(item.data.id))
+		check(ids == ["fluxo", "gelo", "pressao", "nuvem"], "Invernal supplies its four starting runes in order")
+		check(current_scene.victory_laser.scene_index == world, "The window previews the first landscape")
+		check(not has_meta(&"grimoire_choice"), "The run consumed its selection")
+	return arrived
+
 func run() -> void:
 	if not OS.get_user_data_dir().contains("runes-victory-tests"):
 		quit(1)
@@ -376,13 +516,21 @@ func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await settle()
 	await snap("entrada")
-	await click(current_scene.get_node("Layout/Practice"))
+	if not await enter_from_menu("Practice", "res://scenes/practice/practice_room.tscn"):
+		finish()
+		return
 	await settle()
 	room = current_scene
 	if not room or not room.has_method("open_lesson"):
 		check(false, "The menu opens the practice room")
 		finish()
 		return
+	var lighting := room.board.shop_ui.get_node("FountainArt/RoomLighting") as Node
+	var shadow_deadline := Time.get_ticks_msec() + 5000
+	while not lighting.shadows_ready and Time.get_ticks_msec() < shadow_deadline:
+		await process_frame
+	check(lighting.shadows_ready and lighting.water_receiver_mask != null and lighting.foreground_receiver_mask != null,
+		"The board receives all shop masks after asynchronous preparation")
 	check(room.goal() == "inspect" and room.intro.index == 0, "The production entrance opens the first Chuva inspection")
 	check(room.pause_tab.get_class() == "Node", "The keyboard pause controller has no on-screen button")
 	current_scene.free()
@@ -401,8 +549,8 @@ func run() -> void:
 	audio.cue_played.connect(listen)
 	var was_enabled: bool = audio.sfx_enabled
 	audio.sfx_enabled = false
-	audio.play_cue(&"turn_page")
-	check(heard.is_empty(), "Disabling SFX silences the book")
+	audio.play_cue(&"rotate")
+	check(heard.is_empty(), "Disabling SFX silences gestures")
 	audio.sfx_enabled = true
 	for id in audio.Foley.VOICES:
 		check(audio._sounds[id] is AudioStream and audio._sounds[id].get_length() > 0, "Playable cue for %s" % id)
@@ -503,7 +651,7 @@ func run() -> void:
 	await start_reader()
 	check((await play_reading()).is_empty() and room.journal.note.text.contains("novas ofertas"), "Free readings restock the shop without automatic holds or run results")
 
-	for id in [&"objective_ink", &"practice_free", &"turn_page", &"battle_start", &"mana_gain", &"drag_start", &"drop_success", &"drop_fail", &"sell_item", &"reroll", &"purchase_success", &"overclock", &"seal", &"relic_activate"]:
+	for id in [&"objective_ink", &"practice_free", &"battle_start", &"mana_gain", &"drag_start", &"drop_success", &"drop_fail", &"sell_item", &"reroll", &"purchase_success", &"overclock", &"seal", &"relic_activate"]:
 		check(id in heard, "Playing the lessons produces %s" % id)
 	check(heard.count(&"sell_item") == 1 and heard.count(&"overclock") == 1, "One sound per sale and overclock")
 	audio.cue_played.disconnect(listen)
@@ -518,7 +666,9 @@ func run() -> void:
 	input_view = root
 	check(not paused and stats.history == history and stats.run == old_run and runs_ended == 0 and runs_started == 0, "Leaving practice restores history and releases any teaching hold")
 	room = null
-	await click(current_scene.get_node("Layout/Practice"))
+	if not await enter_from_menu("Practice", "res://scenes/practice/practice_room.tscn"):
+		finish()
+		return
 	room = current_scene
 	room.open_lesson(lessons.ALL.size() - 1)
 	await settle()
@@ -531,6 +681,18 @@ func run() -> void:
 	current_scene.queue_free()
 	await settle()
 	check(not paused, "Leaving a paused match releases the pause")
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await settle()
+	var deadline := Time.get_ticks_msec() + 20000
+	while current_scene.is_processing() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(not current_scene.is_processing() and ResourceLoader.has_cached("res://scenes/main.tscn"), "The idle menu prepares the shared board")
+	check(ResourceLoader.has_cached("res://scenes/grimoire_game.tscn"), "The idle menu prepares the playable scene too")
+	check(runs_started == 1, "Warming the menu does not start a run")
+	if await enter_from_menu("Play", "res://scenes/grimoire_game.tscn"):
+		check(runs_started == 2, "A prepared menu starts exactly one new run")
+		current_scene.queue_free()
+		await settle()
 	lessons = null
 	finish()
 
@@ -546,7 +708,7 @@ func exercise_navigation(stage: SubViewport) -> void:
 		var tip: TooltipManager = room.board.get_node("UI/TooltipManager")
 		check(paused and tip.inspected_rune == room.board.grid_manager.get_slot(lessons.A).rune, "The native rune notebook opens at %s" % window_size)
 		await key(KEY_SHIFT)
-		check(tip.is_reading_details(), "Manual pause still supports Shift annotations")
+		check(tip.notebook.is_visible_in_tree() and tip.inspected_rune == room.board.grid_manager.get_slot(lessons.A).rune, "Shift leaves the paused notebook on the same rune")
 		await key(KEY_SHIFT, false)
 		await key(KEY_P, true, true)
 		check(paused, "A held P cannot resume the board")

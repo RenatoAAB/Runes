@@ -24,6 +24,18 @@ var is_active: bool = true
 ## Last multiplier value calculated (for UI display)
 var last_calculated_multiplier: float = 1.0
 
+## Completed readings belong to the physical copy, even while unequipped.
+var history_by_level: Array[Dictionary] = []
+
+
+func record_level_result(level: int, units: int, multiplier: float) -> void:
+	for entry in history_by_level:
+		if entry.level == level:
+			entry.units += units
+			entry.multiplier *= multiplier
+			return
+	history_by_level.append({"level": level, "units": units, "multiplier": multiplier})
+
 
 func _init(p_data: RelicData):
 	data = p_data

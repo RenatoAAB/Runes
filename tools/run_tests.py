@@ -37,6 +37,7 @@ SUITES = {
     "round_ui": "tests/test_round_result_ui.gd",
     "pace": "tests/test_reading_pace.gd",
     "loop_screen": "tests/test_loop_screen.gd",
+    "loop_veil": "tests/test_loop_veil.gd",
     "ui": "tests/test_rune_interactions.gd",
     "slot_presentation": "tests/test_slot_modifier_presentation.gd",
     "highlights": "tests/test_highlight_rules.gd",

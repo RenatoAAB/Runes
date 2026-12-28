@@ -17,6 +17,7 @@ extends Node
 ## dynamically by JuiceManager, and a freshly added class_name is not in the
 ## global class cache until the editor rescans the project.
 const LOOP_ANOMALY := preload("res://scripts/ui/juice/loop_anomaly.gd")
+const LOOP_VEIL := preload("res://scripts/ui/juice/loop_veil.gd")
 const LOOP_SCREEN := preload("res://scripts/ui/juice/loop_screen.gd")
 const RUNE_BURST := preload("res://scripts/ui/juice/rune_burst.gd")
 
@@ -186,6 +187,7 @@ func on_loop_resolved(event: InfiniteLoopEvent) -> void:
 		participants[entry.slot_position] = true
 	anomaly.start(sources, participants.size())
 	LOOP_SCREEN.for_canvas(_fx_layer.get_parent()).present_anomaly(anomaly)
+	LOOP_VEIL.open_behind(anomaly)
 	_loop_visuals = _loop_visuals.filter(func(item: WeakRef): return item.get_ref() != null)
 	var reference: WeakRef = weakref(anomaly)
 	_loop_visuals.append(reference)

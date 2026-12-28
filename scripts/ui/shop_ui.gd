@@ -195,16 +195,17 @@ func _refresh_rune_shop() -> void:
 		if not slot_ui:
 			continue
 		
-		if i < shop_manager.available_runes.size():
+		if i < shop_manager.available_runes.size() and shop_manager.available_runes[i]:
 			var rune_data = shop_manager.available_runes[i]
-			# Create temporary RuneInstance for display
-			var display_rune = RuneInstance.new(rune_data)
-			slot_ui.set_rune(display_rune)
+			if not slot_ui.rune_ui or slot_ui.rune_ui.rune_instance.data != rune_data:
+				slot_ui.set_rune(RuneInstance.new(rune_data))
 			slot_ui.set_shop_mode(true, _get_rune_price_text(rune_data))
 			
 			# Connect buy signal if not already connected
 			_connect_slot_buy_signal(slot_ui, i, "rune")
 		else:
+			if slot_ui.gui_input.is_connected(_on_shop_slot_clicked):
+				slot_ui.gui_input.disconnect(_on_shop_slot_clicked)
 			slot_ui.set_rune(null)
 			slot_ui.set_shop_mode(false)
 
@@ -509,7 +510,6 @@ func _on_buy_rune_pressed(index: int) -> void:
 	if rune:
 		rune_purchased.emit(rune)
 		feedback.purchase(rune, purchasable_runes_container.get_child(index), free)
-		_refresh_rune_shop()
 
 
 func _on_buy_piece_pressed(index: int) -> void:

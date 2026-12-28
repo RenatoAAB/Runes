@@ -16,7 +16,6 @@ var _slot_effect_indices: Dictionary = {}
 
 # A condition can share a contributor with another effect.
 var _slot_condition_indices: Dictionary = {}
-var _focus_index := -1
 
 # Tracks value source slots per effect index
 # Dictionary[Vector2i, Array[int]]
@@ -114,12 +113,6 @@ func _add_index(by_position: Dictionary, pos: Vector2i, effect_index: int) -> vo
 		by_position[pos].append(effect_index)
 
 
-## Paging changes only the visible part of the current planning preview.
-func set_effect_focus(index: int) -> void:
-	if _focus_index != index:
-		_focus_index = index
-		_emit_highlights()
-
 
 ## Emits all highlight signals after collecting data.
 func _emit_highlights() -> void:
@@ -136,20 +129,12 @@ func _emit_highlights() -> void:
 		request_value_source_highlight.emit(pos, get_value_sources_at_position(pos))
 
 	# Emit directional movement links
-	if _focus_index < 0:
-		request_movement_links.emit(_movement_links)
-	else:
-		var visible_links: Array[Dictionary] = []
-		for link in _movement_links:
-			if link.effect_index == _focus_index:
-				visible_links.append(link)
-		request_movement_links.emit(visible_links)
+	request_movement_links.emit(_movement_links)
 
 ## Clears all highlights from the grid.
 func clear_highlights() -> void:
 	_slot_effect_indices.clear()
 	_slot_condition_indices.clear()
-	_focus_index = -1
 	_slot_value_source_indices.clear()
 	_movement_links.clear()
 	
@@ -165,21 +150,16 @@ func clear_highlights() -> void:
 ## Returns the effect indices affecting a specific position.
 ## Useful for UI queries.
 func get_effects_at_position(pos: Vector2i) -> Array:
-	return _visible_indices(_slot_effect_indices.get(pos, []))
+	return _slot_effect_indices.get(pos, [])
 
 ## Returns whether a position has a condition highlight.
 func has_condition_at_position(pos: Vector2i) -> bool:
-	return not _visible_indices(_slot_condition_indices.get(pos, [])).is_empty()
+	return not _slot_condition_indices.get(pos, []).is_empty()
 
 ## Returns the value source effect indices at a specific position.
 func get_value_sources_at_position(pos: Vector2i) -> Array:
-	return _visible_indices(_slot_value_source_indices.get(pos, []))
+	return _slot_value_source_indices.get(pos, [])
 
-
-func _visible_indices(indices: Array) -> Array:
-	if _focus_index < 0:
-		return indices
-	return [_focus_index] if _focus_index in indices else []
 
 # Signals for UI updates
 signal request_multi_effect_highlight(coord: Vector2i, effect_indices: Array)

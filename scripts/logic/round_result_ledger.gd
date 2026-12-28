@@ -10,6 +10,11 @@ var summary: Dictionary = {"schema_version": 1, "complete": false, "round_number
 	"modifier_events": [], "runes": [], "panels": [], "relics": [], "created": [], "destroyed": [], "residues_produced": {}, "residues_consumed": {}}
 var _rows: Dictionary = {}
 var _runes: Dictionary = {}
+# Panel cleanup releases live observers. Keep each participant until the battle
+# closes so aborted battles never publish a partial level to a rune's book.
+var _participants: Dictionary = {}
+var _relics_by_row: Dictionary[int, RelicInstance] = {}
+var _level := 0
 var _states: Dictionary = {}
 var _occupants: Dictionary = {}
 var _residues: Dictionary = {}
@@ -27,6 +32,10 @@ func register_grid(grid: GridManager, panel_index: int) -> void:
 	_residues.clear()
 	if not grid:
 		return
+	if _level == 0 and grid.is_inside_tree():
+		var game := grid.get_tree().get_first_node_in_group("game_manager") as GameManager
+		if game:
+			_level = game.current_level
 	for slot in grid.grid:
 		_occupants[slot.grid_position] = slot.rune
 		_residues[slot.grid_position] = slot.slot.get_residue_ids().duplicate()
@@ -56,7 +65,7 @@ func _register(rune: RuneInstance, slot: GridSlot = null) -> Dictionary:
 			"heat_generated": 0, "heat_consumed": 0, "history": [], "permanent_gains": {}, "buffs_received": [], "modifiers": [],
 			"residues_produced": {}, "residues_consumed": {}, "created": [], "destroyed": []})
 		_rows[rid] = row
-		_runes[rid] = rune
+		_participants[rid] = rune
 		_states[rid] = _state(rune)
 		summary.runes.append(row)
 	_runes[rid] = rune
@@ -263,6 +272,9 @@ func observe() -> void:
 		if new_ids.has(id) or not _rows[id].has("notebook_alive"):
 			_rows[id].notebook_alive = rune.alive
 		_rows[id].notebook_elements = rune.get_elements().duplicate()
+		_rows[id].notebook_score_gain = int(rune.permanent_buffs.get("score_bonus", 0))
+		_rows[id].notebook_charge_gain = int(rune.permanent_buffs.get("activation_bonus", 0))
+		_rows[id].notebook_charge_extra = int(rune.stat_modifiers.get("activation_bonus", 0))
 	_enhancer_pending.clear()
 
 func _record_buff(row: Dictionary, source: RuneInstance, attribute: String, duration: String, amount: float, operation := "add") -> void:
@@ -352,7 +364,11 @@ func record_panel(event: PanelCompleteEvent) -> void:
 
 func record_relic(event: RelicActivatedEvent) -> void:
 	var data: RelicData = event.get_meta("relic_data", null)
-	summary.relics.append({"relic_id": str(event.relic_id), "name": data.display_name if data else str(event.relic_id),
+	var copy: RelicInstance = event.get_meta("relic_instance", null)
+	if copy:
+		_relics_by_row[summary.relics.size()] = copy
+	summary.relics.append({"units": event.get_meta("activation_units", 0),
+		"relic_id": str(event.relic_id), "name": data.display_name if data else str(event.relic_id),
 		"icon": data.icon if data else null, "notebook_definition": data, "panel_index": event.panel_index,
 		"order_index": event.relic_order_index, "activations": 1, "multiplier": event.multiplier_value})
 
@@ -369,6 +385,20 @@ func finish(score: int, target: int, victory: bool) -> void:
 	if not active:
 		return
 	finish_panel()
+	# A standalone Reader has no GameManager. Its round number is the level.
+	var level: int = _level if _level > 0 else summary.round_number
+	for rid in _participants:
+		var rune: RuneInstance = _participants[rid]
+		var row: Dictionary = _rows[rid]
+		rune.record_level_result(level, row.points, row.charges_consumed)
+		row.notebook_history_by_level = rune.history_by_level.duplicate(true)
+	_participants.clear()
+	for index in _relics_by_row:
+		var relic := _relics_by_row[index]
+		var row: Dictionary = summary.relics[index]
+		relic.record_level_result(level, row.units, row.multiplier)
+		row.notebook_history_by_level = relic.history_by_level.duplicate(true)
+	_relics_by_row.clear()
 	summary.total_score = score
 	summary.target_score = target
 	summary.victory = victory

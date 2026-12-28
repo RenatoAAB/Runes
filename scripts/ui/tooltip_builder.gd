@@ -131,7 +131,7 @@ static func build_slot_tooltip(slot: GridSlot, include_modifier := true) -> Stri
 
 # --- Relic Tooltip ---
 
-static func build_relic_tooltip(data: RelicData, relic_instance: RelicInstance = null, shop_price_text: String = "") -> String:
+static func build_relic_tooltip(data: RelicData, _relic_instance: RelicInstance = null, shop_price_text: String = "") -> String:
 	if not data:
 		return ""
 
@@ -152,9 +152,6 @@ static func build_relic_tooltip(data: RelicData, relic_instance: RelicInstance =
 			text += "\n%s" % TooltipFormatter.colorize(data.description, Color.SILVER)
 	elif not data.description.is_empty():
 		text += "\n%s" % TooltipFormatter.colorize(data.description, Color.SILVER)
-
-	if relic_instance and relic_instance.last_calculated_multiplier != 1.0:
-		text += "\n%s" % TooltipFormatter.colorize("Último: ×%.2f" % relic_instance.last_calculated_multiplier, Color.YELLOW)
 
 	return text
 
@@ -198,28 +195,6 @@ static func build_piece_tooltip(data: SlotPieceData, shop_price_text: String = "
 		return ""
 	var card := NotebookContent.piece(data, null, shop_price_text)
 	return "\n".join([card.title, card.meta, card.compact])
-
-
-# --- Rune Stats Tooltip (secondary, previous round) ---
-
-static func build_rune_stats_tooltip(rune: RuneInstance) -> String:
-	if not rune or not rune.data:
-		return ""
-	var tree = Engine.get_main_loop() as SceneTree
-	if not tree:
-		return ""
-	var stats = tree.root.get_node_or_null("Stats")
-	if not stats:
-		return ""
-	var rune_id = str(rune.data.id)
-	var prev_score: int = stats.get_previous_round_score_for_rune(rune_id)
-	var prev_activations: int = stats.get_previous_round_activations_for_rune(rune_id)
-	if prev_score == 0 and prev_activations == 0:
-		return ""
-	var text = TooltipFormatter.bold(TooltipFormatter.colorize("Última rodada · todas as cópias", Color.GRAY))
-	text += "\n%s pts" % TooltipFormatter.colorize("+%d" % prev_score, Color.CYAN)
-	text += "\n%s %s" % [TooltipFormatter.colorize("★%d" % prev_activations, Color.YELLOW), "carga" if prev_activations == 1 else "cargas"]
-	return text
 
 
 # --- Shop: Element Distribution Tooltip ---

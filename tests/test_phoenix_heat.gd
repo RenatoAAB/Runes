@@ -51,7 +51,7 @@ func run() -> void:
 	place("uncommon/rune_lava", Vector2i(2,0))
 	place("uncommon/rune_ordem", Vector2i.ONE)
 	await start_round()
-	var opening_labels: Array = gm._result_screen.content.get_children().filter(func(child): return child is Label).map(func(label): return label.text)
+	var opening_labels: Array = gm._result_screen.content.get_children().filter(func(child): return child is Label).map(func(label): return label.text.replace("\n"," "))
 	check(gm._result_screen.heat_generated_label.text == "Calor gerado 0" and gm._result_screen.heat_consumed_label.text == "Calor consumido 0", "An uneventful round reports both zero values in its header")
 	check("Gerado por" not in opening_labels, "A round without generation has no invented sources")
 	check(opening_labels.count("Gerou 0 e consumiu 0 de Calor") == 2, "Lava and Ordem both report zero when activated without heat")
@@ -101,26 +101,25 @@ func run() -> void:
 	check(heat_by_id == produced and cost_by_id == consumed, "Nested activations attribute heat to their own runes, including only the increase from Gravity")
 	var visible_text := []
 	for control in popup.content.get_children():
-		if control is Label: visible_text.append(control.text)
+		if control is Label: visible_text.append(control.text.replace("\n"," "))
 	check(popup.heat_generated_label.text == "Calor gerado 12" and popup.heat_consumed_label.text == "Calor consumido 12", "The initial report shows generation and consumption separately")
-	check("Gerado por" in visible_text and "Fênix +2" in visible_text and "Explosão +4" in visible_text and "Gravidade +6" in visible_text, "The opening of the report identifies all three heat producers and what each generated")
+	check("Gerado por" not in visible_text, "The opening does not repeat other rune entries above the first copy")
+	for i in report.runes.size():
+		var source: Dictionary = report.runes[i]
+		if source.heat_generated > 0:
+			var amount := "Gerou %d de Calor" % source.heat_generated
+			check(popup.content.get_children().any(func(n): return n is Label and n.get_meta("card_index",-1) == i and n.text.replace("\n"," ").contains(amount)), "Heat stays on its generating copy: " + source.rune_id)
 	check("Gerou 4 de Calor" in visible_text and "Consumiu 8 de Calor" in visible_text, "The round page shows generated and spent heat for the individual runes")
 	check("Gerou 0 e consumiu 0 de Calor" in visible_text, "The living Phoenix's first activation can explicitly report zero heat")
 	await settle()
 	await snap("calor-anotacoes")
 	var header_rect := popup.heat_generated_label.get_global_rect()
-	for control in popup.content.get_children():
-		if control is Label and control.text == "Fênix +2":
-			await move_mouse(control.get_global_rect().get_center())
-			check(popup.notebook.header.get_parsed_text() == "Fênix" and popup.notebook.result.get_parsed_text().contains("Gerou 2 de Calor"), "Hovering a heat source opens that generating copy")
-			await move_mouse(Vector2(1,1))
-			break
 	if explosion_row >= 0:
-		popup.scroll.scroll_vertical = int(popup.row_bounds[explosion_row].position.y)
+		popup.set_spread(popup.row_spreads[explosion_row])
 		await settle()
 		await snap("calor-por-runa")
 	if order_row >= 0:
-		popup.scroll.scroll_vertical = int(popup.row_bounds[order_row].position.y)
+		popup.set_spread(popup.row_spreads[order_row])
 		await settle()
 		await snap("calor-consumido")
 		check(popup.heat_generated_label.get_global_rect() == header_rect and popup.heat_generated_label.is_visible_in_tree(), "Calor gerado remains visible while looking at the consumers")
@@ -131,18 +130,19 @@ func run() -> void:
 				if row.rune_id != rune_id or (rune_id == "fenix" and i != phoenix_row):
 					continue
 				var box: Rect2 = popup.row_bounds[i]
-				popup.scroll.scroll_vertical = maxi(0,int(box.position.y)-8)
+				popup.set_spread(popup.row_spreads[i])
 				await settle()
 				await move_mouse(popup.content.get_global_transform()*(box.position+Vector2(15,12)))
 				await snap("calor-ficha-"+rune_id)
 				break
 	if phoenix_row >= 0:
 		var box: Rect2 = popup.row_bounds[phoenix_row]
-		popup.scroll.scroll_vertical = maxi(0, int(box.position.y)-8)
+		popup.set_spread(popup.row_spreads[phoenix_row])
 		await settle()
 		await move_mouse(popup.content.get_global_transform()*(box.position+Vector2(15,12)))
 		check(popup.notebook.header.get_parsed_text() == "Fênix" and popup.notebook.result.get_parsed_text().contains("Gerou 2 de Calor"), "The selected historical Phoenix reports its own actual heat")
-		check(popup.notebook.life.get_parsed_text() == "Viva", "The historical sheet preserves the living state of the Phoenix that generated the heat")
+		check(popup.notebook.header.get_parsed_text() == "Fênix" and popup.notebook.result.get_parsed_text().contains("Gerou 2 de Calor"), "Hover identifies the exact heat producer")
+		check(popup.notebook.meta.is_visible_in_tree() and popup.notebook.meta.get_parsed_text().contains("Viva") and popup.notebook.meta.text.contains("[url=vida]"), "The historical sheet preserves the inspectable living state of the Phoenix that generated the heat")
 		await snap("calor-fenix")
 	await continue_from_result(gm)
 	check(cell.rune.alive and cell.loose_souls == 0, "The soul is still bound after advancing to the next planning phase")

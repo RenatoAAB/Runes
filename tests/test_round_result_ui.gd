@@ -28,36 +28,31 @@ func wheel(point: Vector2, direction := MOUSE_BUTTON_WHEEL_DOWN) -> void:
 	viewport.push_input(event,true)
 	await settle()
 
-func result_key(code: Key, pressed: bool) -> void:
-	var event := InputEventKey.new()
-	event.keycode = code
-	event.physical_keycode = code
-	event.pressed = pressed
-	viewport.push_input(event, true)
-	await settle()
-
 func visible_report_label(popup: BattleResultScreen, value: String) -> Label:
 	for node in popup.content.get_children():
-		if node is Label and node.text == value and popup.scroll.get_global_rect().encloses(node.get_global_rect()):
+		if node is Label and node.text == value and node.is_visible_in_tree():
 			return node
 	return null
 
+func inspect_ending(popup: BattleResultScreen, ending: String) -> void:
+	await settle()
+	var point := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
+	await move_mouse(point)
+	check(popup.notebook.is_visible_in_tree() and popup.notebook.result.get_parsed_text().contains("450 pontos"), ending + " opens the book with the selected contribution")
+	await capture_pair("round-result-hover-" + ending)
+	await move_mouse(center(popup.continue_button))
+	check(not popup.notebook.visible, ending + " clears the book on exit")
+
 func inspect_top_rows(popup: BattleResultScreen) -> void:
 	var rune_point := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
-	var old_scroll := popup.scroll.scroll_vertical
 	await move_mouse(rune_point)
-	check(popup.notebook.visible and popup.notebook.header.get_parsed_text() == "Rocha", "Hover on the first physical rune opens its loose sheet")
+	check(popup.notebook.visible and popup.notebook.header.get_parsed_text() == "Rocha", "Hover on the first physical rune opens its journal entry")
 	check(popup.notebook.result.get_parsed_text().contains("450 pontos · 3 cargas"), "The hovered copy shows its own frozen round contribution")
+	check(popup.notebook.is_visible_in_tree(), "Report hover raises the same grimoire used on the board")
+	check(not popup._selection.visible and popup._bookmark == -1, "Hover reads the record without setting a panel bookmark")
 	await capture_pair("round-result-hover-rune")
-	await result_key(KEY_SHIFT, true)
-	check(popup.notebook.diagram.visible and popup.notebook.diagram.pages.size() == 2, "Holding Shift exposes both effects of the historical rune")
-	await capture_pair("round-result-hover-shift")
-	await wheel(rune_point)
-	check(popup.notebook.diagram.focus_position == 0 and popup.scroll.scroll_vertical == old_scroll, "Shift and the wheel focus the first effect without changing the selected report row")
-	await wheel(rune_point)
-	check(popup.notebook.diagram.focus_position == 1 and popup.notebook.result.get_parsed_text().contains("450 pontos"), "The next effect retains the historical outcome")
-	await result_key(KEY_SHIFT, false)
-	check(not popup.notebook.diagram.visible and popup.notebook.visible and popup.scroll.scroll_vertical == old_scroll, "Releasing Shift returns to the compact sheet on the same row")
+	await move_mouse(Vector2(20,20))
+	popup.set_spread(popup.row_spreads[1])
 	var modifier := visible_report_label(popup, popup.summary.runes[1].modifiers[0].name)
 	check(modifier != null, "The modifier name is visible in the second rune's report")
 	if modifier:
@@ -66,7 +61,7 @@ func inspect_top_rows(popup: BattleResultScreen) -> void:
 		check(not popup.notebook.label.get_parsed_text().is_empty(), "The historical modifier also supplies its catalog rule")
 		await capture_pair("round-result-hover-modifier")
 	await move_mouse(center(popup.legend_button))
-	check(not popup.notebook.visible, "Leaving the report closes the sheet without dismissing the modal")
+	check(not popup.notebook.visible, "Leaving the report clears both the entry and its book without dismissing the modal")
 
 func inspect_last_relic(popup: BattleResultScreen) -> void:
 	var row: Dictionary = popup.summary.relics.back()
@@ -78,6 +73,10 @@ func inspect_last_relic(popup: BattleResultScreen) -> void:
 	var outcome := popup.notebook.result.get_parsed_text()
 	check(outcome.contains("×1,1 nos pontos do painel") and not outcome.contains("ativação"), "Relic hover identifies the final score factor actually applied")
 	await capture_pair("round-result-hover-relic")
+	for page in popup.notebook.effect_pages:
+		await wheel(center(popup.notebook))
+	check(popup.notebook.header.get_parsed_text() == "Histórico" and popup.notebook.engraving.rows == row.notebook_history_by_level, "The report opens the selected relic's frozen history")
+	await capture_pair("round-result-hover-relic-history")
 
 func texts(node: Node) -> Array[String]:
 	var result: Array[String] = []
@@ -92,9 +91,9 @@ func all_controls(node: Node) -> Array[Control]:
 	return result
 
 func record_reached(popup: BattleResultScreen) -> void:
-	var bounds: Rect2 = popup.scroll.get_global_rect()
+	var bounds: Rect2 = popup.content.get_global_rect()
 	for label in popup.content.get_children():
-		if (label is Label or label is RichTextLabel) and bounds.encloses(label.get_global_rect()): reached[label.get_instance_id()]=true
+		if (label is Label or label is RichTextLabel) and label.is_visible_in_tree() and bounds.encloses(label.get_global_rect()): reached[label.get_instance_id()]=true
 
 func fixture_row(id: int, rune: String, points: int, executions: int, remaining: int, scores: Array) -> Dictionary:
 	var path := "res://resources/runes/common/rune_"+rune+".tres"
@@ -125,10 +124,13 @@ func fixture_summary() -> Dictionary:
 		if ResourceLoader.exists(path):
 			var relic: RelicData = load(path)
 			relics.append({"relic_id":relic.id,"notebook_definition":relic,"name":relic.display_name,"icon":relic.icon,"activations":1,"multiplier":1.1})
+	relics.back().notebook_history_by_level = [{"level":2, "units":0, "multiplier":1.0}, {"level":3, "units":1, "multiplier":1.1}]
 	return {"schema_version":1,"complete":true,"round_number":3,"mana_net":6,"runes":rows,"relics":relics,"panels":[],"total_score":7128,"target_score":7000}
 
 func capture_pair(label: String) -> void:
 	if not capture: return
+	if label.begins_with("round-result-hover"):
+		await create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw
 	var frame := viewport.get_texture().get_image()
 	frame.save_png("res://tests/"+label+"-1x.png")
@@ -172,10 +174,7 @@ func run() -> void:
 	await wheel(Vector2(10,180))
 	check(popup.visible and continued==0,"Background wheel never dismisses result")
 	check(probe.clicks==0,"Modal prevents background raw input handlers receiving clicks and wheel")
-	if popup.get("scroll") == null:
-		check(false,"Production notebook has a single scrollable report")
-		finish()
-		return
+	check(popup.spread_count>1 and popup.spread==0,"Background wheel preserves the first spread")
 	check(popup.modal_layer.layer==100,"Result canvas renders above rune and tooltip z indices")
 	check(popup.title_label.text=="Anotações da rodada","Notebook identifies the round report")
 	var continue_rect := popup.continue_button.get_global_rect()
@@ -188,7 +187,7 @@ func run() -> void:
 	layout.store_string(JSON.stringify({"row_heights":popup.row_bounds.map(func(bounds): return bounds.size.y),"content_height":popup.content.custom_minimum_size.y},"\t"))
 	layout.close()
 	for i in popup.row_bounds.size():
-		check(popup.row_bounds[i].end.x<=popup.CONTENT_WIDTH,"Every fluid card stays within paper content")
+		check(popup.row_bounds[i].size.x<=popup.CONTENT_WIDTH,"Every fluid card stays within paper content")
 	check(not "\n".join(texts(popup.content)).contains("restantes"),"Approved report omits remaining text")
 	if popup.row_bounds.size()!=6:
 		finish()
@@ -199,7 +198,7 @@ func run() -> void:
 	var content_text := "\n".join(texts(popup.content))
 	check(content_text.contains("80") and content_text.contains("(4 × 20)") and content_text.contains("Quartzo"),"Received buff shows actual grouped amount, count and source")
 	check(content_text.contains("500") and popup.flow_records.any(func(f): return f.type=="own_gain"),"Own permanent gain is present separately from points")
-	check(popup.flow_records.any(func(f): return f.type=="lightning"),"Capacity and executions use the approved lightning group")
+	check(popup.flow_records.any(func(f): return f.type=="lightning"),"Capacity and charges spent share the lightning group")
 	check(popup.flow_records.any(func(f): return f.kind=="mana_residue") and popup.flow_records.any(func(f): return f.kind=="mana_anomaly"),"Exact mana states retain distinct symbols")
 	check(not content_text.contains("Poder do laser") and not content_text.contains("Contribuição das runas") and not content_text.contains("Efeitos globais") and not content_text.contains("meta "),"Redundant final total, target and contribution block is entirely absent")
 	check(content_text.contains("Relíquias") and popup.target_label.text.contains("meta"),"Relics and header target remain present")
@@ -215,30 +214,33 @@ func run() -> void:
 	await button(true)
 	await button(false)
 	check(popup.legend_panel.visible and continued==0,"Real click opens symbol legend without continuing")
-	check(texts(popup.legend_panel).any(func(t): return t.contains("Shift para ver as notas")), "The legend explains how to inspect the report items")
+	check(texts(popup.legend_panel).any(func(t): return t.contains("Passe o mouse")), "The legend explains how to reveal the board")
 	await capture_pair("round-result-legend")
 	await move_mouse(center(popup.legend_button))
 	await button(true)
 	await button(false)
 	check(not popup.legend_panel.visible,"Real click closes legend and restores report")
+	popup.set_spread(0)
 	await capture_pair("round-result-top")
 	record_reached(popup)
-	var before: int = popup.scroll.scroll_vertical
-	await wheel(Vector2(300,180))
-	check(popup.scroll.scroll_vertical>before,"Real wheel scrolls report instead of dismissing")
-	for attempt in 100:
-		if popup.scroll.scroll_vertical>=int(popup.row_bounds[2].position.y)-10: break
-		await wheel(Vector2(300,180))
+	var left := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
+	await wheel(left)
+	check(popup.spread == 1 and not popup.notebook.visible, "Wheel over a rune advances a spread and clears the entry")
+	if capture:
+		await create_timer(0.08).timeout
+		await capture_pair("round-result-turn")
+	await wheel(Vector2(432,161), MOUSE_BUTTON_WHEEL_UP)
+	check(popup.spread == 0,"Wheel on the right leaf returns to the first spread")
+	await wheel(left,MOUSE_BUTTON_WHEEL_UP)
+	check(popup.spread == 0,"First spread rejects backward travel")
+	for i in range(1,popup.spread_count):
+		await wheel(Vector2(432,161))
 		record_reached(popup)
-	check(popup.scroll.scroll_vertical>=int(popup.row_bounds[2].position.y)-10,"Wheel reaches twenty-execution row within bounded input sequence")
-	await capture_pair("round-result-history20")
-	for i in 100:
-		var previous: int = popup.scroll.scroll_vertical
-		await wheel(Vector2(300,180))
-		record_reached(popup)
-		if previous==popup.scroll.scroll_vertical: break
-	check(popup.scroll.scroll_vertical==int(popup.scroll.get_v_scroll_bar().max_value-popup.scroll.get_v_scroll_bar().page),"Real wheel reaches end of complete report")
+		check(popup.spread==i,"Each wheel event advances one spread")
+	await wheel(Vector2(432,161))
+	check(popup.spread==popup.spread_count-1,"Final spread rejects forward travel")
 	check(popup.content.get_children().all(func(n): return not (n is Label or n is RichTextLabel) or reached.has(n.get_instance_id())),"Every report text line is reachable by real wheel")
+	await create_timer(0.4).timeout
 	await capture_pair("round-result-bottom")
 	await inspect_last_relic(popup)
 	check(popup.continue_button.get_global_rect()==continue_rect,"Continue stays fixed while report scrolls")
@@ -251,7 +253,9 @@ func run() -> void:
 	check(continued==1,"Duplicate Continue emission is ignored")
 	popup.show_result(false,9,100)
 	check(popup.title_label.text=="Fim da jornada" and popup.continue_button.text=="Tentar de novo >","Defeat preserves restart semantics")
+	await inspect_ending(popup, "defeat")
 	popup.show_result(true,1000000,1000000,true)
+	await inspect_ending(popup, "victory")
 	check(popup.title_label.text=="Vitória!" and popup.continue_button.text=="Nova partida >","Run completion preserves distinct restart semantics")
 	await move_mouse(Vector2(20,20))
 	await button(true)
@@ -278,13 +282,20 @@ func run() -> void:
 	stats._round_summary = extreme
 	popup = BattleResultScreen.create_popup(main,true,900000000000,7000)
 	await settle()
+	var owners := {}
+	for region in popup._inspect_regions:
+		if region.kind != "rune": continue
+		var leaf := int(region.spread) * 2 + int(region.box.position.x >= popup.COLUMN_STEP)
+		var id: int = region.row.instance_id
+		check(owners.get(leaf, id) == id, "An oversized entry never shares a leaf with another copy")
+		owners[leaf] = id
 	for label in all_controls(popup.content):
 		if label is Label:
 			for line in label.text.split("\n"):
 				check(popup._width(line)<=label.get_global_rect().size.x,"Wrapped real-content line stays inside its transformed column")
 	for control in all_controls(popup.content):
 		if control is Label:
-			check(control.position.x+control.size.x*control.scale.x<=popup.CONTENT_WIDTH,"Long real-content label remains inside notebook width")
+			check(fmod(control.position.x,popup.COLUMN_STEP)+control.size.x*control.scale.x<=popup.CONTENT_WIDTH,"Long real-content label remains inside notebook width")
 	check(popup.content.get_children().any(func(n): return n is Label and n.text.contains("\n")),"Adversarial long name actually wraps without scaling font")
 	var score_font_size := popup.score_label.get_theme_font_size("normal_font_size")
 	check(popup._width(popup.score_label.get_parsed_text(),score_font_size,1.0)<=popup.score_label.size.x,"Large score header fits at its configured title size")
@@ -298,7 +309,19 @@ func run() -> void:
 	stats._round_summary=batch
 	popup=BattleResultScreen.create_popup(main,true,1200,100)
 	await settle()
-	check("\n".join(texts(popup.content)).contains("20 cargas gastas"),"One execution spending twenty charges stays distinct from twenty executions")
+	var charge_rows := popup.flow_records.filter(func(f): return f.type == "lightning")
+	check(charge_rows[0].parts[3].text == "20", "The right side of the arrow counts charges spent, including batches")
+	await move_mouse(popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18)))
+	check(popup.notebook.result.get_parsed_text().contains("20 cargas"), "Inspection reports the whole cost of a batch")
+	await capture_pair("round-result-lote")
+	popup.queue_free()
+	await settle()
+	batch.runes[0].charges_consumed = 0
+	stats._round_summary = batch
+	popup = BattleResultScreen.create_popup(main,true,1200,100)
+	await settle()
+	await move_mouse(popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(23, 18)))
+	check(popup.notebook.result.get_parsed_text().contains("0 cargas"), "A free use spends zero charges")
 	check(not "\n".join(texts(popup.content)).contains(" > "),"Batch consumption never introduces an execution score sequence")
 	popup.queue_free()
 	await settle()
@@ -326,21 +349,25 @@ func inspect_oversized_record(stats: Node) -> void:
 	await settle()
 	var point := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
 	await move_mouse(point)
-	check(popup.notebook.header.get_parsed_text() == saved.rune_name and popup.notebook.meta.get_parsed_text().contains("Água"), "An unavailable catalog entry renders its stored definition and historical element")
-	var before := popup.scroll.scroll_vertical
-	var note_before := popup.notebook._body.position.y
-	await result_key(KEY_PAGEDOWN, true)
-	await result_key(KEY_PAGEDOWN, false)
-	check(popup.notebook._body.position.y < note_before and popup.scroll.scroll_vertical == before, "Page Down reads a long historical sheet without scrolling the report")
-	await result_key(KEY_PAGEUP, true)
-	await result_key(KEY_PAGEUP, false)
-	check(popup.notebook._body.position.y == note_before and popup.visible, "Page Up returns to the start of the same sheet")
+	check(popup.notebook.header.get_parsed_text() == saved.rune_name and popup.notebook.meta.text.contains("[url=agua]"), "An unavailable catalog entry renders its stored definition and historical element")
+	var before := popup.spread
+	var sheet := center(popup.notebook)
+	check(popup.notebook.page_count > 1, "The historical sheet has multiple physical pages")
+	await wheel(sheet)
+	check(popup.notebook.visible and popup.notebook.page_index == 1 and popup.spread == before, "Wheel over the facing sheet advances the annotation alone")
+	await create_timer(0.34).timeout
+	await capture_pair("round-result-note-detail")
+	await wheel(sheet, MOUSE_BUTTON_WHEEL_UP)
+	await create_timer(0.34).timeout
+	check(popup.notebook.page_index == 0 and popup.spread == before and popup.visible, "Reverse wheel returns to the same sheet on the same spread")
+	await move_mouse(Vector2(20,20))
+	popup.set_spread(popup.row_spreads[1])
 	var variant_label := visible_report_label(popup, "Anômalo Enhancer")
 	check(variant_label != null, "The older shop variant is reachable in the historical report")
 	if variant_label:
 		await move_mouse(center(variant_label))
 		var rule := popup.notebook.label.get_parsed_text().replace("\u00a0", " ")
-		check(popup.notebook.header.get_parsed_text() == variant_label.text and rule.contains("Anomalia"), "The historical anomalous variant retains both its modifier rule and its anomaly")
+		check(popup.notebook.header.get_parsed_text() == variant_label.text.trim_prefix("Anômalo ") and popup.notebook.meta.text.contains("[url=anomalo]") and not rule.contains("deposita uma Anomalia"), "The historical anomalous variant retains both its modifier rule and its anomaly")
 		check(not preload("res://resources/slot_modifiers/slot_enhancer.tres").is_anomalous, "Inspecting an older variant preserves the shared catalog resource")
 	popup.queue_free()
 	await settle()
@@ -451,7 +478,7 @@ func petrification_regression() -> void:
 	await settle()
 	var rendered := "\n".join(texts(popup.content))
 	check(popup.flow_records.filter(func(f): return f.kind=="petrified" and f.type=="residues_produced").size()==1 and rendered.contains("petrificou"),"Real Diamante shows petrification using its dedicated state symbol")
-	check(popup.flow_records.any(func(f): return f.type=="lightning") and not rendered.contains("carga gasta") and not rendered.contains("cargas gastas"),"Single execution uses capacity-to-executions group without redundant consumed label")
+	check(popup.flow_records.any(func(f): return f.type=="lightning") and not rendered.contains("carga gasta") and not rendered.contains("cargas gastas"),"Single execution uses capacity and charges spent without redundant consumed label")
 	check(not rendered.contains("Mana") and not rendered.contains("Anomalia"),"Petrification alone never acquires a mana label or FX")
 	await capture_pair("round-result-diamante")
 	popup.queue_free()
@@ -519,15 +546,57 @@ func production_capture() -> void:
 	var popup := BattleResultScreen.create_popup(main,true,reader.total_score,100)
 	await settle()
 	check(popup.summary==report,"Production notebook consumes the exact Stats snapshot")
+	check(popup.spread_count == 3 and popup.row_spreads == [0,0,1,1,2,2], "Six separate copies occupy three spreads in reading order")
+	for i in report.runes.size():
+		var leaf := 0 if popup.row_bounds[i].position.x < popup.COLUMN_STEP else 1
+		check(popup.row_spreads[i]*2 + leaf == i, "Each physical rune has its own leaf: %d" % i)
 	await capture_pair("round-result-production-top")
+	await move_mouse(Vector2(310,14))
+	await create_timer(0.52).timeout
+	check(popup.reviewing_panel and popup.page.position.y >= popup._panel_rect.end.y, "Reaching the upper panel exposes all sockets")
+	var other := -1
+	for i in report.runes.size():
+		var row: Dictionary = report.runes[i]
+		var face: RuneUI = main.grid_ui_slots[row.slot_coord].rune_ui
+		check(face.review_hover == (popup.row_spreads[i] == popup.spread), "Only copies on this spread hover: %d" % i)
+		if popup.row_spreads[i] == 1: other = i
+	await capture_pair("round-result-review")
+	check(other >= 0, "Production example has a second spread")
+	if other >= 0:
+		var dest: RuneUI = main.grid_ui_slots[report.runes[other].slot_coord].rune_ui
+		await wheel(Vector2(310,110))
+		check(popup.reviewing_panel and popup.spread == 1 and dest.review_hover, "Turning with the book down updates the suspended copies")
+		await wheel(Vector2(310,110))
+		check(popup.reviewing_panel and popup.spread == 2 and not dest.review_hover, "Third pair replaces the previous two copies")
+		for i in report.runes.size():
+			var face: RuneUI = main.grid_ui_slots[report.runes[i].slot_coord].rune_ui
+			check(face.review_hover == (i >= 4), "Only the final two copies are suspended: %d" % i)
+		await wheel(Vector2(310,110),MOUSE_BUTTON_WHEEL_UP)
+		await wheel(Vector2(310,110),MOUSE_BUTTON_WHEEL_UP)
+		check(popup.spread == 0 and not dest.review_hover, "Returning lowers the exact same copies")
+		await move_mouse(center(dest))
+		await button(true)
+		await button(false)
+		await create_timer(0.55).timeout
+		check(not popup.reviewing_panel and popup.spread==popup.row_spreads[other] and popup._bookmark == other, "Touching a second copy opens its own page")
+		check(popup._selection.visible and not dest.review_hover and popup.visible and not viewport.gui_is_dragging(), "Bookmark stays on the chosen copy without starting a drag or closing")
+		await capture_pair("round-result-bookmark")
+		await move_mouse(Vector2(45,150))
+		popup.set_spread(0)
+		await settle()
+
 	var first: RuneInstance = grid.grid[0].rune
 	first.set_max_activations_override(1)
 	var point := popup.content.get_global_transform() * (popup.row_bounds[0].position + Vector2(22, 18))
 	await move_mouse(point)
-	check(popup.notebook.meta.get_parsed_text().contains("30 cargas") and popup.notebook.result.get_parsed_text().contains("3 cargas"), "Mutating the live rune after the Reader finishes preserves the sheet's historical capacity and actual executions")
+	check(popup.notebook.meta.text.contains("[url=carga]") and popup.notebook.meta.get_parsed_text().contains("30") and popup.notebook.result.get_parsed_text().contains("3 cargas"), "Mutating the live rune after the Reader finishes preserves the sheet's historical capacity and actual executions")
 	first.clear_max_activations_override()
 	for i in 12: await wheel(Vector2(300,180))
 	await capture_pair("round-result-production-scroll")
+	await move_mouse(Vector2(310,15))
+	await create_timer(0.51).timeout
+	popup.hide()
+	check(not popup.reviewing_panel and main.grid_ui_slots.values().all(func(cell): return not cell.rune_ui or not cell.rune_ui.review_hover), "Closing review returns every rune to its socket")
 	popup.queue_free()
 	reader.queue_free()
 	await settle()
@@ -580,7 +649,7 @@ func mana_round_regression() -> void:
 		var was_enabled: bool = audio.sfx_enabled
 		audio.sfx_enabled = true
 		audio.cue_played.connect(listen)
-		manager._on_battle_finished(reader.total_score)
+		await manager._on_battle_finished(reader.total_score)
 		await settle()
 		var popup: BattleResultScreen = manager._result_screen
 		var report: Dictionary = stats.get_round_summary()
@@ -595,7 +664,7 @@ func mana_round_regression() -> void:
 		popup.show_result(popup._is_victory,10,scenario.target,popup._is_run_complete)
 		check(popup.summary==report and paid.size()==paid_before,"Reopening result retains frozen total and never pays")
 		var outcome: StringName = &"run_won" if popup._is_run_complete else (&"level_clear" if popup._is_victory else &"level_loss")
-		check(heard.count(&"ledger_open") == 1 and heard.count(outcome) == 1, "Reporting an outcome once survives reflow without duplicate sound")
+		check(heard.count(&"ledger_open") == 0 and heard.count(outcome) == 1, "Reporting an outcome once survives reflow without duplicate sound")
 		await move_mouse(center(popup.continue_button))
 		await button(true)
 		await button(false)
@@ -772,6 +841,7 @@ func accumulator_summary_regression() -> void:
 		var rendered := "\n".join(texts(popup.content))
 		check(rendered.contains("Pressão") and not rendered.contains("Pressao"), "Round notes use the same accented rune title as the notebook")
 		check(not rendered.contains(" > ") and not rendered.contains("nesta ativação"),"Summary omits execution score sequences and per-activation bonus rows")
+		check(popup.row_spreads == [0,0,1], "The third copy starts a fresh spread even when its neighbor is absent")
 		check(popup.row_bounds.size()==3 and rendered.contains(popup._number(expected)),"One card per physical rune with final score, including inactive duplicate")
 		check(report==stats.get_round_summary() and popup.summary==report,"Rendering aggregates without mutating the Stats snapshot")
 		if charges==6:

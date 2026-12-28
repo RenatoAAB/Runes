@@ -26,6 +26,8 @@ var _grid_ui_slots: Dictionary = {}  # Vector2i -> SlotUI
 
 
 func _ready() -> void:
+	_set_cursor(preload("res://sprites/ui/cursor.png"))
+
 	# Load default config if none assigned
 	if not config:
 		config = load("res://resources/juice/juice_config_default.tres") as JuiceConfig
@@ -50,6 +52,18 @@ func _ready() -> void:
 
 	# Connect to EventBus signals
 	_connect_event_bus()
+
+
+func _exit_tree() -> void:
+	# Release the native cursors before the rendering server shuts down.
+	_set_cursor(null)
+
+
+func _set_cursor(texture: Texture2D) -> void:
+	# Controls and drag targets change the native shape during play.
+	for shape in [Input.CURSOR_ARROW, Input.CURSOR_POINTING_HAND, Input.CURSOR_DRAG,
+			Input.CURSOR_CAN_DROP, Input.CURSOR_FORBIDDEN]:
+		Input.set_custom_mouse_cursor(texture, shape, Vector2(2, 1))
 
 
 func _create_child(script_path: String, node_name: String) -> Node:

@@ -1,14 +1,7 @@
 extends Node2D
 
 # Board-only animation. Rune resources supply their ordinary readout through TooltipBuilder.
-const FACE := preload("res://text/fonts/body.tres")
-const INK := Color("#23172e")
-const LIGHT := Color("#f9cf9c")
-const GOLD := Color("#ffdc8f")
-const MUTED := Color("#bbabb3")
-const PULSE_PERIOD := 1.65
-const TRAVEL_SECONDS := 1.12
-
+var resonance := preload("res://scripts/ui/panel_resonance.gd").new()
 var main: Node
 var manager: TooltipManager
 var _reader: Reader
@@ -31,18 +24,10 @@ var source_name: String:
 	get:
 		return source_rune.data.rune_name if source_rune else ""
 var preview := false
-var stamped_cells: Array[Vector2i] = []
-var stamp_symbols := ""
-var _stamp_glyphs := PackedStringArray()
-var _stamp_textures: Array[Texture2D] = []
-var _stamp_possible := false
 var targets: Array[Vector2i] = []
 var lit_cells: Array[Vector2i] = []
 var attuned_cells: Array[Vector2i] = []
 var _affinity_elements: Dictionary[Vector2i, int] = {}
-var _affinities_by_effect: Array[Dictionary] = []
-var pulse_time := 0.0
-var affinity_time := 0.0
 var step := Vector2i(-1, -1)
 var previous := Vector2i(-1, -1)
 var elapsed := 0.0
@@ -54,8 +39,27 @@ var read_progress: float:
 	get:
 		return clampf(elapsed / maxf(duration, 0.001), 0.0, 1.0)
 
+var vortex := preload("res://scripts/ui/relic_vortex.gd").new()
+
+func _present_relic(index: int, relic: RelicInstance, entering: bool) -> Tween:
+	if not entering:
+		return vortex.depart()
+	if not _had_note or not light.orb.visible or not main.grid_container.is_visible_in_tree():
+		return null
+	if index >= main._relic_slot_uis.size():
+		return null
+	var slot = main._relic_slot_uis[index]
+	if slot._relic_instance != relic or not slot.item_ui or not slot.item_ui.texture:
+		return null
+	marks.clear(true)
+	return vortex.approach(light, main.score_label, slot.item_ui, relic.data.id)
+
 func setup(game: Node) -> void:
+	add_child(vortex)
+	vortex.z_index = 180
 	main = game
+	resonance.name = "PanelResonance"
+	add_child(resonance)
 	if main.activator_node:
 		light.crystal_progress.connect(main.activator_node.follow_crystal)
 		light.absorption_changed.connect(main.activator_node.on_absorption_changed)
@@ -63,7 +67,6 @@ func setup(game: Node) -> void:
 	add_child(marks)
 	move_child(marks, 0)
 	manager = main.get_node("UI/TooltipManager")
-	manager.effect_focus_changed.connect(_effect_focus_changed)
 	main.grid_container.visibility_changed.connect(_board_layout_changed)
 	main.grid_container.sort_children.connect(_board_layout_changed)
 	main.game_manager.phase_changed.connect(_phase_changed)
@@ -78,6 +81,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _board_layout_changed() -> void:
 	if not main.grid_container.is_visible_in_tree():
 		_return_entity(true)
+		vortex.reset()
 		light.clear()
 		marks.clear()
 	_sync_debug_highlight()
@@ -98,6 +102,7 @@ func bind_reader(reader: Reader) -> void:
 		return
 	if is_instance_valid(_reader):
 		_reader.present_crystal = Callable()
+		_reader.present_relic = Callable()
 		_reader.step_departing.disconnect(_step_departing)
 		_reader.sequence_started.disconnect(_begin_reading)
 		_reader.sequence_stopped.disconnect(_clear_step)
@@ -109,6 +114,7 @@ func bind_reader(reader: Reader) -> void:
 	light.element_filter.reader = reader
 	if _reader:
 		_reader.present_crystal = _present_crystal
+		_reader.present_relic = _present_relic
 		_reader.step_departing.connect(_step_departing)
 		_reader.sequence_started.connect(_begin_reading)
 		_reader.sequence_stopped.connect(_clear_step)
@@ -211,6 +217,7 @@ func _sequence_finished(_score: int, reader: Reader) -> void:
 		_clear_step(true)
 
 func _clear_step(finish_pickups := false) -> void:
+	vortex.reset()
 	if is_instance_valid(_reader):
 		_reader.release_light = Callable()
 	_return_entity(true)
@@ -240,17 +247,11 @@ func _close_inscription() -> void:
 		return
 	preview = false
 	source_rune = null
-	main.grid_highlighter.set_effect_focus(-1)
-	for coord in lit_cells:
-		main.grid_ui_slots[coord].set_insight_mana_phase(Vector2i.ZERO, -1.0)
-	for coord in attuned_cells:
-		main.grid_ui_slots[coord].set_insight_affinity(-1, 0.0)
+	resonance.clear()
 	lit_cells.clear()
 	attuned_cells.clear()
 	_affinity_elements.clear()
-	_affinities_by_effect.clear()
 	targets.clear()
-	_clear_stamp()
 	for cell in main.grid_ui_slots.values():
 		cell.multi_effect_overlay.show()
 	queue_redraw()
@@ -286,22 +287,14 @@ func _process(delta: float) -> void:
 		return
 
 	var entering := not preview or source != slot.grid_position or source_rune != slot.rune
-	var had_targets := not targets.is_empty()
 	if entering:
 		source = slot.grid_position
 		source_rune = slot.rune
-		pulse_time = 0.0
-		affinity_time = 0.0
 	preview = true
 	if entering or _description_dirty:
 		_refresh_preview(slot, _description_dirty)
 		_description_dirty = false
-	if not had_targets and not targets.is_empty():
-		pulse_time = 0.0
-	else:
-		pulse_time = fmod(pulse_time + delta, PULSE_PERIOD)
-	affinity_time = fmod(affinity_time + delta, 2.1)
-	_update_liquid()
+	resonance.advance(delta)
 
 func _refresh_preview(slot: GridSlot, grid_changed: bool) -> void:
 	# Re-evaluate native text and highlights only when something under a still pointer changed.
@@ -309,48 +302,20 @@ func _refresh_preview(slot: GridSlot, grid_changed: bool) -> void:
 		var face := get_viewport().gui_get_hovered_control() as RuneUI
 		face._on_mouse_entered()
 	var highlighter: GridHighlighter = main.grid_highlighter
-	_affinities_by_effect.clear()
+	_affinity_elements.clear()
 	var ctx := EffectContext.new(source_rune, slot, highlighter._preview_context)
 	for i in source_rune.data.effects.size():
 		ctx.effect_index = i
 		var effect := source_rune.data.effects[i]
-		var affinities: Dictionary[Vector2i, int] = {}
 		if effect:
-			_collect_affinities(effect.condition, ctx, affinities)
-		_affinities_by_effect.append(affinities)
-	_set_board_focus(manager.focused_effect_index if source_rune == manager.inspected_rune else -1)
-
-
-func _effect_focus_changed(index: int) -> void:
-	if preview and source_rune == manager.inspected_rune:
-		var slot := _hovered_board_slot()
-		if slot and slot.rune == source_rune:
-			_set_board_focus(index)
-			pulse_time = 0.0
-			_update_liquid()
-
-func _set_board_focus(index: int) -> void:
-	var highlighter: GridHighlighter = main.grid_highlighter
-	highlighter.set_effect_focus(index)
-	_refresh_stamp(index)
+			_collect_affinities(effect.condition, ctx, _affinity_elements)
 	targets.clear()
 	for coord: Vector2i in main.grid_ui_slots:
 		if coord != source and not highlighter.get_effects_at_position(coord).is_empty():
 			targets.append(coord)
-	_affinity_elements.clear()
-	for i in _affinities_by_effect.size():
-		if index < 0 or index == i:
-			_affinity_elements.merge(_affinities_by_effect[i], true)
-	# A single elemental condition already distinguishes contributors (element glow)
-	# from recipients (travelling mana). Keep native markings for value sources.
-	var effects := source_rune.data.effects
-	var single_index := 0 if effects.size() == 1 else index
-	var selected: GameEffect = effects[single_index] if single_index >= 0 and single_index < effects.size() else null
-	var single_affinity := selected != null and selected.condition is ConditionElementAdjacentNew
-	for cell in main.grid_ui_slots.values():
-		var needs_overlay := not single_affinity or not highlighter.get_value_sources_at_position(cell.grid_coord).is_empty()
-		cell.multi_effect_overlay.visible = needs_overlay
-	queue_redraw()
+	attuned_cells.assign(_affinity_elements.keys())
+	lit_cells.assign(targets)
+	resonance.preview(main, source_rune, slot)
 
 func _collect_affinities(condition: NewEffectCondition, ctx: EffectContext, affinities: Dictionary[Vector2i, int]) -> void:
 	if condition is ConditionComposite:
@@ -363,83 +328,10 @@ func _collect_affinities(condition: NewEffectCondition, ctx: EffectContext, affi
 					affinities[neighbor.grid_position] = elem
 					break
 
-func _clear_stamp() -> void:
-	stamped_cells.clear()
-	stamp_symbols = ""
-	_stamp_glyphs.clear()
-	_stamp_textures.clear()
-	_stamp_possible = false
-
-
-func _refresh_stamp(index: int) -> void:
-	_clear_stamp()
-	if index < 0 or manager.inspected_rune != source_rune:
-		return
-	var page := manager.focused_page()
-	if page.is_empty() or not page.enabled or not page.known or page.index != index:
-		return
-	stamped_cells.assign(page.shape_cells)
-	if stamped_cells.is_empty():
-		return
-	stamp_symbols = page.symbols
-	_stamp_glyphs = page.glyphs.duplicate()
-	_stamp_possible = page.possible
-	for glyph in _stamp_glyphs:
-		_stamp_textures.append(TooltipFormatter.glyph_texture(glyph))
-
-
-func _update_liquid() -> void:
-	var next: Array[Vector2i] = []
-	if manager.focused_effect_index < 0 or not stamped_cells.is_empty() or not targets.is_empty():
-		next.append(source)
-		next.append_array(targets)
-	for coord in lit_cells:
-		if coord not in next:
-			main.grid_ui_slots[coord].set_insight_mana_phase(Vector2i.ZERO,-1.0)
-	var phase := minf(1.0, pulse_time / TRAVEL_SECONDS)
-	for coord in next:
-		main.grid_ui_slots[coord].set_insight_mana_phase(coord - source,phase)
-	lit_cells = next
-
-	for coord in attuned_cells:
-		if not _affinity_elements.has(coord):
-			main.grid_ui_slots[coord].set_insight_affinity(-1,0.0)
-	var breath := 0.5 - 0.5*cos(TAU*affinity_time/2.1)
-	for coord in _affinity_elements:
-		main.grid_ui_slots[coord].set_insight_affinity(_affinity_elements[coord],0.30 + 0.62*breath)
-	attuned_cells.assign(_affinity_elements.keys())
-
 func center_at(coord: Vector2i) -> Vector2:
 	var cell: SlotUI = main.grid_ui_slots[coord]
 	return (cell.global_position + cell.size * 0.5 - global_position).round()
 
-func diamond(p: Vector2, r: int, color: Color) -> void:
-	draw_colored_polygon(PackedVector2Array([p+Vector2(0,-r),p+Vector2(r,0),p+Vector2(0,r),p+Vector2(-r,0)]),color)
-
-## Stamp the effect onto its actual socket, including effects whose target is
-## the source itself. Reading uses its own drawing path below.
-func _draw_stamps() -> void:
-	for coord in stamped_cells:
-		var center := center_at(coord)
-		if _stamp_glyphs.size() == 1 and _stamp_glyphs[0] == "destroyed_x":
-			draw_texture_rect(_stamp_textures[0], Rect2(center - Vector2(16, 16), Vector2(32, 32)), false)
-			continue
-		var count := maxi(1, _stamp_glyphs.size())
-		var size_px := mini(14, 34 / count)
-		var badge := Rect2(center + Vector2(17 - count * size_px, 3), Vector2(count * size_px, size_px))
-		draw_rect(badge.grow(1), INK)
-		if _stamp_possible:
-			draw_rect(badge.grow(1), MUTED, false, 1.0)
-		if _stamp_glyphs.is_empty():
-			diamond(badge.get_center(), 3, GOLD)
-		for i in _stamp_glyphs.size():
-			var at := badge.position + Vector2(i * size_px, 0)
-			if _stamp_textures[i]:
-				draw_texture_rect(_stamp_textures[i], Rect2(at, Vector2.ONE * size_px), false)
-			else:
-				draw_string(FACE, at + Vector2(1, size_px - 1), _stamp_glyphs[i], HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, LIGHT)
-
-
-func _draw() -> void:
-	if preview and main and main.grid_container.is_visible_in_tree():
-		_draw_stamps()
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN and preview:
+		_close_inscription()

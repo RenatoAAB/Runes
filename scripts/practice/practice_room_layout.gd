@@ -12,7 +12,7 @@ const Ink := preload("res://scripts/ui/keyword_ink.gd")
 @onready var hint: Button = $Page/Body/Tabs/Hint
 @onready var action: Button = $Page/Body/Tabs/Action
 @onready var book: PanelContainer = $Book
-@onready var contents: ScrollContainer = $Book/Body/Contents
+@onready var contents: MarginContainer = $Book/Body/Contents
 @onready var close_button: Button = $Book/Body/Header/Close
 @onready var reset_button: Button = $Book/Body/Foot/Reset
 @onready var back_button: Button = $Book/Body/Foot/Back
@@ -287,4 +287,3 @@ func show_index(on: bool, current: int, completed: Dictionary) -> void:
 			child.accessibility_name = row.accessibility_name
 			if i == current:
 				child.grab_focus()
-				contents.ensure_control_visible.call_deferred(child)

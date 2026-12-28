@@ -112,7 +112,7 @@ func tick(dt: float, key: String, mouse: Vector2, exposed := float(HEIGHT)) -> v
 		if mode == "idle":
 			_resume_path()
 		elif mode == "eye" and _key == key and _anchor.y + 10.0 * _gesture_size > _exposed:
-			# Shift can expand a notebook after the eye has already opened.
+			# The book can enter the frame after the eye has already opened.
 			_fit_nearby("eye")
 	if _key != key:
 		_key = key

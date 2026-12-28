@@ -475,7 +475,8 @@ func update_slot_info(slot: GridSlot) -> void:
 
 	# Update residue visual overlay
 	if residue_visual and slot.slot:
-		residue_visual.update_residues(slot.slot.get_residue_ids(), slot.slot.mana_residue_count())
+		var aura_source := slot.slot if slot_context == SlotContext.PANEL else null
+		residue_visual.update_residues(slot.slot.get_residue_ids(), slot.slot.mana_residue_count(), aura_source)
 	elif residue_visual:
 		residue_visual.clear()
 	
