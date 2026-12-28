@@ -119,7 +119,7 @@ static func _count_activations_by_element(history: Array[Dictionary]) -> Diction
 
 
 static func _count_simultaneous_unique_runes(history: Array[Dictionary], members: Dictionary = {}) -> int:
-	# Connector activations run through RuneInstance but can bypass history.
+	# Merge live membership and history by instance so nested activations count once.
 	var unique_runes := members.duplicate()
 	for entry in history:
 		var batch_id: int = entry.get("simultaneous_batch_id", -1)

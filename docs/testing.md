@@ -479,6 +479,8 @@ O grimório compacto usa o Caderno de campo para as runas. A suíte notebook_rul
 
 ### Labareda, Raio e consultas da loja
 
+Em `runes_v5`, quatro Explosões rendem 800 pontos e multiplicador de O Inferno igual a 1,05⁴, com ou sem Conector. A suíte compara o histórico e o contador de Fogo com zero a três destinatários elegíveis. Runas esgotadas e desativadas ficam de fora. Dois ou mais destinatários compartilham um grupo simultâneo sem incluir a origem. Um destinatário sozinho não abre grupo e pode herdar o grupo de Raio.
+
 Em runes_v5, cada vizinha ortogonal de Fogo rende 100 pontos e 1 de Calor a Labareda. Cada Raio conta as instâncias ativadas no próprio ramo. Disparos aninhados compartilham o grupo de simultaneidade, incluindo a recuperação de carga de Eletricidade e a contagem única por rodada das relíquias. A aula de prática demonstra o consumo de Calor com Incêndio.
 
 Em notebook_ui, a máquina apresenta só as raridades e a fonte só os elementos. A suíte confere as chances depois de um pedestal, o cancelamento e a venda por arraste com retorno à consulta.

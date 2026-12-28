@@ -71,6 +71,46 @@ func test_propagation() -> void:
 		battle.reset_round_state()
 		check(BattleRoundStatistics.build_from(battle, grid).simultaneous_runes_activated_count == 0, "Simultaneous membership resets with the round")
 
+func test_connector_history() -> void:
+	var connector := load("res://resources/slot_modifiers/slot_conector.tres")
+	var inferno := load("res://resources/relics/relic_inferno.tres") as RelicData
+	for recipients in range(-1, 4):
+		board()
+		var reader := Reader.new()
+		reader.grid_manager = grid
+		reader.battle_context = battle
+		var cells: Array[GridSlot] = []
+		for i in 4:
+			var cell := card("explosao", Vector2i(i, 0))
+			cells.append(cell)
+			if recipients >= 0:
+				check(cell.slot.apply_modifier(connector), "Install connector on Explosão")
+				if i > recipients:
+					if i == 3:
+						cell.rune.is_disabled = true
+					else:
+						cell.rune.current_activations = cell.rune.get_max_activations()
+		# Visit every cell, including targets already spent by the chain.
+		for cell in cells:
+			reader._activate_rune(cell, cell.grid_position, scored)
+		reader.free()
+		var expected: int = 4 if recipients < 0 else recipients + 1
+		var label := "Connector recipients %d (negative means plain slots): " % recipients
+		var stats := BattleRoundStatistics.build_from(battle, grid)
+		check(scored == expected * 200 and battle.activation_history.size() == expected, label + "one history entry per scoring activation")
+		check(stats.get_element_activations(GameEnums.Element.FIRE) == expected and battle.get_element_activation_count(GameEnums.Element.FIRE) == expected, label + "round and live fire counts agree")
+		check(is_equal_approx(inferno.calculator.calculate_multiplier(stats), pow(1.05, expected)), label + "Inferno credits every Explosão")
+		var grouped: bool = recipients >= 2
+		var batch := cells[1].rune.last_simultaneous_batch_id
+		check(stats.simultaneous_runes_activated_count == (recipients if grouped else 0), label + "only multiple eligible recipients form a group")
+		check(not battle.is_simultaneous_active() and cells[0].rune.last_simultaneous_batch_id == -1, label + "source stays independent and group closes")
+		for i in cells.size():
+			var rune := cells[i].rune
+			check(rune.reads_this_round == (1 if i < expected else 0), label + "eligible rune read once at index %d" % i)
+			if grouped and i > 0 and i < expected:
+				check(batch >= 0 and rune.last_simultaneous_batch_id == batch, label + "recipients share one batch")
+
+
 func test_nested_modifiers() -> void:
 	for modifier in ["conector", "resonator"]:
 		board()
@@ -95,7 +135,7 @@ func test_nested_modifiers() -> void:
 		if modifier == "conector":
 			check(points == [150, 100, 0], "Each Raio counts the remote connector target only in its own branch")
 			check(distant.rune.reads_this_round == 1 and distant.rune.current_activations == 0, "Connected Eletricidade refunds a charge")
-			check(stats.simultaneous_runes_activated_count == 3, "The relic includes connected instances outside the direct history")
+			check(stats.simultaneous_runes_activated_count == 3, "The relic counts each nested connector recipient once")
 		else:
 			check(points == [100, 50, 600], "Resonator triples only the nested target, leaving both Raio awards unchanged")
 			check(stats.simultaneous_runes_activated_count == 2 and distant.rune.reads_this_round == 0, "Unconnected runes receive no simultaneous credit")
@@ -109,6 +149,7 @@ func run() -> void:
 	capture = "--capture" in OS.get_cmdline_user_args()
 	EffectLogger.enabled = false
 	test_propagation()
+	test_connector_history()
 	test_nested_modifiers()
 	board()
 	var furnace := card("derretimento", CENTER)

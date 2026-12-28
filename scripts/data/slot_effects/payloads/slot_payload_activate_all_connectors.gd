@@ -10,7 +10,7 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 		return
 	if context.grid.slot_processor.get_global_data("connector_chain_active", false):
 		return
-	context.grid.slot_processor.set_global_data("connector_chain_active", true)
+	var targets: Dictionary[GridSlot, RuneInstance] = {}
 	for other_slot in context.grid.grid:
 		if not other_slot or other_slot == slot:
 			continue
@@ -20,8 +20,20 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 			continue
 		if other_slot.is_empty():
 			continue
-		var other_rune = other_slot.rune
-		if not other_rune.can_activate():
+		if other_slot.rune.can_activate():
+			targets[other_slot] = other_slot.rune
+	if targets.is_empty():
+		return
+
+	context.grid.slot_processor.set_global_data("connector_chain_active", true)
+	# Only the recipients share the batch. A lone target inherits any outer batch.
+	var grouped := targets.size() > 1
+	if grouped:
+		context.begin_simultaneous_batch()
+	for other_slot in targets:
+		var other_rune: RuneInstance = targets[other_slot]
+		# Earlier effects may replace or exhaust a pending recipient.
+		if other_slot.rune != other_rune or not other_rune.can_activate():
 			continue
 		var activations_before = other_rune.current_activations
 		var should_preserve = other_slot.preserves_charges()
@@ -31,6 +43,9 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 		other_slot.on_rune_activation(context)
 		if should_preserve:
 			other_rune.current_activations = activations_before
+		context.record_activation(other_rune, other_slot)
+	if grouped:
+		context.end_simultaneous_batch()
 	context.grid.slot_processor.set_global_data("connector_chain_active", false)
 
 func get_description() -> String:
