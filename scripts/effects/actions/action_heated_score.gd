@@ -8,7 +8,7 @@ enum ScoreBasis { FIXED, ADJACENT_FIRE, NEARBY_FIRE_AIR, TRIGGER_NEIGHBORS }
 func execute(ctx: EffectContext, _targets: Array[GridSlot]) -> void:
 	var multiplier := 1 if basis == ScoreBasis.ADJACENT_FIRE else maxi(ctx.battle.consume_heat(), 1)
 	var units := 0
-	var cells := ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, basis == ScoreBasis.NEARBY_FIRE_AIR)
+	var cells := ctx.battle.grid.get_sides(ctx.source_slot)
 	match basis:
 		ScoreBasis.FIXED:
 			units = 1
@@ -28,7 +28,7 @@ func get_value_source_slots(ctx: EffectContext) -> Array[GridSlot]:
 	var sources: Array[GridSlot] = []
 	if not ctx or not ctx.battle or not ctx.source_slot or basis == ScoreBasis.FIXED:
 		return sources
-	for cell in ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, basis == ScoreBasis.NEARBY_FIRE_AIR):
+	for cell in ctx.battle.grid.get_sides(ctx.source_slot):
 		if cell.is_void() or not cell.rune:
 			continue
 		var elements := cell.rune.get_elements()
@@ -60,3 +60,7 @@ func get_keywords() -> Array[StringName]:
 	if basis == ScoreBasis.ADJACENT_FIRE:
 		return [Keywords.SCORE]
 	return [Keywords.SCORE, Keywords.HEAT]
+
+
+func reads_sides() -> bool:
+	return basis != ScoreBasis.FIXED

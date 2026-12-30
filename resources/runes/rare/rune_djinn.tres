@@ -1,31 +1,29 @@
 [gd_resource type="Resource" script_class="RuneData" load_steps=9 format=3 uid="uid://bjfj5aryo66gv"]
 
-[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="ext_1"]
-[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="ext_2"]
-[ext_resource type="Texture2D" path="res://sprites/runes/djinn.png" id="ext_3"]
-[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_self.tres" id="ext_4"]
-[ext_resource type="Script" path="res://scripts/effects/actions/action_reappear.gd" id="ext_5"]
-[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_empty_all.tres" id="ext_6"]
+[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="x1"]
+[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="x2"]
+[ext_resource type="Texture2D" path="res://sprites/runes/djinn.png" id="x3"]
+[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_self.tres" id="x4"]
+[ext_resource type="Script" path="res://scripts/effects/actions/action_reappear.gd" id="x5"]
+[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_empty_next.tres" id="x6"]
 
 [sub_resource type="Resource" id="part_1"]
-script = ExtResource("ext_5")
-target_mode = 1
-destination_selector = ExtResource("ext_6")
+script = ExtResource("x5")
+destination_selector = ExtResource("x6")
 
 [sub_resource type="Resource" id="part_2"]
-script = ExtResource("ext_2")
-selector = ExtResource("ext_4")
+script = ExtResource("x2")
+selector = ExtResource("x4")
 action = SubResource("part_1")
-description_override = "Reapareça em um slot aleatório sem gastar carga. Se vivo, consuma 1 Mana adjacente para ativar as runas ao lado do Djinn no destino, mesmo as que têm zero cargas. Elas preservam suas cargas."
 
 [resource]
-script = ExtResource("ext_1")
+script = ExtResource("x1")
 id = "djinn"
 rune_name = "Djinn"
-description = "Reapareça em um slot aleatório sem gastar carga. Se vivo, consuma 1 Mana adjacente para ativar as runas ao lado do Djinn no destino, mesmo as que têm zero cargas. Elas preservam suas cargas."
+description = "Reapareça no próximo slot vazio. Se vivo, ative ali os 4 lados de graça."
 rarity = 2
 elements = Array[int]([4, 3])
-textures = Array[Texture2D]([ExtResource("ext_3")])
-effects = Array[ExtResource("ext_2")]([SubResource("part_2")])
+textures = Array[Texture2D]([ExtResource("x3")])
+effects = Array[ExtResource("x2")]([SubResource("part_2")])
 free_reads = true
 accepts_soul = true

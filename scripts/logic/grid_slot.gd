@@ -48,6 +48,16 @@ func is_void() -> bool:
 	return slot.is_void()
 
 
+func is_diagonal_to(other: GridSlot) -> bool:
+	var gap := (other.grid_position - grid_position).abs()
+	return gap == Vector2i.ONE
+
+
+## Refractor: for the rune here, the four sides also cover the diagonals.
+func widens_sides() -> bool:
+	return slot and slot.data and slot.data.id == "slot_refractor"
+
+
 # --- Slot Management ---
 
 ## Set a new slot type at this position
@@ -56,7 +66,7 @@ func set_slot(new_slot: SlotInstance) -> SlotInstance:
 	if old_slot:
 		old_slot.states_changed.disconnect(_apply_slot_buffs_to_rune)
 		old_slot.grid_cell = null
-		old_slot.equipment.bonus.clear()
+		old_slot.equipment.release()
 	slot = new_slot if new_slot else SlotInstance.new()
 	slot.grid_cell = weakref(self)
 	slot.states_changed.connect(_apply_slot_buffs_to_rune)
@@ -89,10 +99,27 @@ func set_rune(new_rune: RuneInstance) -> void:
 
 func _release_rune() -> void:
 	_state_bonus.clear()
-	slot.equipment.bonus.clear()
+	slot.equipment.release()
 	if rune and _obscured:
 		rune.clear_element_override()
 	_obscured = false
+
+
+## Every permanent point a rune earns goes through its slot: an Accumulator keeps
+## a copy for whoever stands here, and pays it from this very reading on.
+func gain_permanent_score(amount: int, battle: BattleContext = null) -> void:
+	rune.permanent_buffs["score_bonus"] = rune.permanent_buffs.get("score_bonus", 0) + amount
+	if amount <= 0 or not slot.data or slot.data.id != "slot_accumulator":
+		return
+	var ledger := battle.round_ledger if battle else null
+	if ledger:
+		ledger.observe()
+	slot.equipment.store(amount, rune)
+	if ledger:
+		# The slot's own share is not a new bonus given by the current effect.
+		ledger.sync_restored(rune, "round", "score_bonus")
+		ledger.record_modifier(rune, self, "stored_score", slot.equipment.stored_score)
+	ModifierActivationEvents.emit_result(battle, self, "slot_accumulator")
 
 
 func remove_rune(is_destroy: bool = false, battle: BattleContext = null) -> RuneInstance:
@@ -110,10 +137,10 @@ func remove_rune(is_destroy: bool = false, battle: BattleContext = null) -> Rune
 			var reborn := RuneInstance.new(removed.data)
 			reborn.alive = inherit_soul
 			reborn.permanent_buffs = removed.permanent_buffs.duplicate()
-			reborn.permanent_buffs["score_bonus"] = reborn.permanent_buffs.get("score_bonus", 0) + removed.data.rebirth_score
 			reborn.permanent_elements = removed.permanent_elements.duplicate()
 			reborn.rebirths_this_round = removed.rebirths_this_round + 1
 			set_rune(reborn)
+			gain_permanent_score(removed.data.rebirth_score, battle)
 			if battle and battle.event_bus:
 				battle.event_bus.notify_rune_created(self, reborn)
 			elif battle:

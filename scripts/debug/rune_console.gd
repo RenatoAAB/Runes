@@ -12,6 +12,7 @@ var selected_cell := Vector2i(-1, -1)
 var address_error := ""
 
 func _ready() -> void:
+	$Popup/Rows/Restart.pressed.connect(_restart)
 	destination.add_item("Painel")
 	destination.add_item("Inventário")
 	destination.item_selected.connect(_choose_destination)
@@ -148,3 +149,7 @@ func _added(message: String) -> void:
 	status.text = message
 	query.grab_focus()
 	query.select_all()
+
+func _restart() -> void:
+	popup.hide()
+	preload("res://scripts/debug/reset_progress.gd").ask(get_tree().current_scene)

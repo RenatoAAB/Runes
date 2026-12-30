@@ -9,7 +9,7 @@
 script = ExtResource("1_data")
 id = "corrente"
 rune_name = "Corrente"
-description = "Reader retorna 1 casa para cada ativacao restante."
+description = "Recue 1 slot por carga restante."
 rarity = 2
 elements = Array[int]([1, 3])
 textures = Array[Texture2D]([ExtResource("4_fbjxc")])

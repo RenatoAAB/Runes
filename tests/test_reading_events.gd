@@ -177,7 +177,7 @@ func run() -> void:
 	put.residue_id = "mana_anomaly"
 	put.execute(ctx, [next])
 	visit(next)
-	check(seen.count(&"mana_debit") == 1 and stats.get_money() == 6, "Anomaly draws Mana from the pouch on payment")
+	check(seen.count(&"mana_debit") == 1 and stats.get_money() == 7, "Anomaly draws Mana from the pouch on payment")
 	check(pouch_cues.count(&"anomaly_take") == 1 and not pouch_cues.has(&"mana_spent"), "Paid drain plays the anomaly exactly once instead of the purchase sound")
 	var debit = marks.flight.live.back()
 	check(debit.debit and debit.start == marks.to_local(bag.get_global_transform() * bag.intake_point()) and debit.finish == marks.get_parent().center_at(next.grid_position), "A paid anomaly goes from the pouch to the socket")

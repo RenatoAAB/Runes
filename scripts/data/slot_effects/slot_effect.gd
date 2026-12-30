@@ -27,7 +27,6 @@ func execute(context: BattleContext, source_slot: GridSlot) -> void:
 	var ledger := context.round_ledger if context and source_slot and source_slot.slot and source_slot.slot.data else null
 	var rune := source_slot.rune if source_slot else null
 	var elements: Array = rune.get_elements().duplicate() if rune else []
-	var stored: int = source_slot.slot.equipment.stored_score if source_slot and source_slot.slot else 0
 	if ledger: ledger.begin_slot_effect(source_slot)
 	payload.execute(context, source_slot)
 	if ledger:
@@ -36,8 +35,6 @@ func execute(context: BattleContext, source_slot: GridSlot) -> void:
 			ledger.sync_restored(rune, "round", "score_multiplier")
 		elif payload is SlotPayloadAccumulatorStore:
 			ledger.sync_restored(rune, "round", "score_bonus")
-			var saved: int = source_slot.slot.equipment.stored_score
-			if saved > stored: ledger.record_modifier(rune, source_slot, "stored_score", saved)
 		if rune and payload is SlotPayloadTransmuterSet:
 			for element in rune.get_elements():
 				if element not in elements:

@@ -42,7 +42,7 @@ func refresh()->void:
 	# UI refresh may put the static texture back. Keep the current atlas frame,
 	# and always restore this model's source texture rather than a stale atlas.
 	visual.overlay=host._modifier_overlay
-	visual.original_overlay=slot.slot.data.modifier_overlay_texture
+	visual.original_overlay=SlotUI.mounted_art(slot)
 	visual._sync_overlay()
 func _process(_delta:float)->void:
 	refresh()
@@ -70,7 +70,7 @@ func _play(result:Dictionary)->void:
 		visual.elemental_variant=variant
 	var file:="res://sprites/slots/modifiers/activation/%s-sheet.png"%("transmuter-"+variant if bound_id=="transmuter" else bound_id)
 	visual.bind_overlay(host._modifier_overlay,load(file) if ResourceLoader.exists(file) else null)
-	visual.original_overlay=bound_slot.slot.data.modifier_overlay_texture
+	visual.original_overlay=SlotUI.mounted_art(bound_slot)
 	visual.play()
 	# Match the real mechanical stroke, including a coalesced second cycle.
 	# Rejected events and hidden sockets never reach this presentation.

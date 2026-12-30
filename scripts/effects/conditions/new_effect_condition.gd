@@ -26,6 +26,11 @@ func evaluate_for_execution(ctx: EffectContext, execution_ctx: EffectContext = n
 	return met
 
 
+## True when the rule reads the source's four sides, which a Refractor widens.
+func reads_sides() -> bool:
+	return false
+
+
 func get_highlight_slots(ctx: EffectContext) -> Array[GridSlot]:
 	return []
 

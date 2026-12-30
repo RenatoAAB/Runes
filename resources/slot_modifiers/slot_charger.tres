@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_charger"
 display_name = "Charger"
-description = "A runa aqui em cima tem +1 ativação."
+description = "Guarde as cargas que sobrarem aqui. Devolva-as na próxima rodada."
 rarity = 0
 modifier_type = 5
 value = 0.0

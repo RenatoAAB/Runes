@@ -1,6 +1,7 @@
 extends Control
 
 const Motion := preload("res://scripts/ui/book_motion.gd")
+const TUTORIAL := "res://scenes/practice/grimoire_tutorial.tscn"
 const PRACTICE := "res://scenes/practice/practice_room.tscn"
 const PLAY := "res://scenes/grimoire_game.tscn"
 const Shelf := preload("res://scripts/ui/grimoire_shelf.gd")
@@ -17,9 +18,10 @@ func _ready() -> void:
 	Motion.arrive($Layout)
 	var arrival := get_tree().process_frame if DisplayServer.get_name() == "headless" else RenderingServer.frame_post_draw
 	arrival.connect(_wake, CONNECT_ONE_SHOT)
+	$Layout/Tutorial.pressed.connect(_open.bind(TUTORIAL))
 	$Layout/Practice.pressed.connect(_open.bind(PRACTICE))
 	$Layout/Play.pressed.connect(_browse)
-	$Layout/Practice.grab_focus()
+	$Layout/Tutorial.grab_focus()
 	# The practice board inherits Main. Loading its scene warms both choices
 	# without instantiating managers, starting a run or touching history.
 	_idle_before = OS.low_processor_usage_mode
@@ -82,12 +84,14 @@ func _browse() -> void:
 		$Layout.add_child(_shelf)
 		_shelf.cancelled.connect(_back_to_menu)
 		_shelf.confirmed.connect(_open.bind(PLAY))
+	$Layout/Tutorial.hide()
 	$Layout/Practice.hide()
 	$Layout/Play.hide()
 	_shelf.show()
 
 func _back_to_menu() -> void:
 	_shelf.hide()
+	$Layout/Tutorial.show()
 	$Layout/Practice.show()
 	$Layout/Play.show()
 	$Layout/Play.grab_focus()
@@ -97,6 +101,7 @@ func _open(scene_path: String) -> void:
 		return
 	_target = scene_path
 	if not _pending.is_empty():
+		$Layout/Tutorial.disabled = true
 		$Layout/Practice.disabled = true
 		$Layout/Play.disabled = true
 		$Layout/Hint.text = "Carregando…"
@@ -121,6 +126,8 @@ func _switch() -> void:
 	var scene := _warm.get(_target) as PackedScene
 	var error := tree.change_scene_to_packed(scene) if scene else tree.change_scene_to_file(_target)
 	if error == OK:
+		if _target == TUTORIAL:
+			tree.set_meta(&"tutorial_world", _world)
 		if choice.x >= 0:
 			tree.set_meta(Shelf.Catalog.CHOICE, choice)
 	else:
@@ -129,6 +136,7 @@ func _switch() -> void:
 			_back_to_menu()
 		tree.scene_changed.disconnect(release)
 		_target = ""
+		$Layout/Tutorial.disabled = false
 		$Layout/Practice.disabled = false
 		$Layout/Play.disabled = false
 		$Layout/Hint.text = "Não foi possível abrir. Tente de novo."

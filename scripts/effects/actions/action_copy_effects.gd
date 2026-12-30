@@ -1,8 +1,8 @@
 class_name ActionCopyEffects
 extends EffectAction
 
-## Copies and executes ON_READ effects from a previously activated rune.
-## Used by Empathy.
+## Repeats, in place, the ON_READ effects of the rune in the previous slot.
+## Used by Empatia. Costs, targets and Alma are read from the repeating rune.
 
 enum Source { PREVIOUS, NEXT }
 
@@ -14,11 +14,15 @@ func execute(context: EffectContext, _targets: Array[GridSlot]) -> void:
 	if not context or not context.battle or not context.source_rune:
 		return
 
-	var previous := context.previous_read_index
-	if source != Source.PREVIOUS or previous < 0 or previous >= context.battle.read_sequence.size():
+	var path := SelectorSequence.get_readable_traversal(context)
+	var from := context.copy_index if context.copy_index >= 0 else path.find(context.source_slot.grid_position)
+	var model := context.battle.grid.get_slot(path[from - 1]) if from > 0 else null
+	if source != Source.PREVIOUS or not model or not model.rune:
+		context.resolved(&"target_missing")
 		return
-	var definition := context.battle.read_sequence[previous]
-	context.previous_read_index = previous - 1
+	var definition := model.rune.data
+	var outer := context.copy_index
+	context.copy_index = from - 1
 	var echoed := false
 	for effect in definition.effects:
 		if effect and effect.trigger == GameEnums.EffectTrigger.ON_READ:
@@ -26,7 +30,7 @@ func execute(context: EffectContext, _targets: Array[GridSlot]) -> void:
 				context.resolved(&"rune_copy")
 				echoed = true
 			effect.execute(context)
-	context.previous_read_index = previous
+	context.copy_index = outer
 
 
 func get_description() -> String:

@@ -53,7 +53,7 @@ func run() -> void:
 	# Retarget same ItemUI: source map must track the concrete texture.
 	var replacement:=RelicInstance.new(load("res://resources/relics/relic_alchemist.tres"))
 	panel.attached_relics[0]=replacement;main._update_relic_slots_display();await settle()
-	snapshot=BattleRoundStatistics.new();snapshot.successful_conditions_count=1
+	snapshot=BattleRoundStatistics.new();snapshot.mana_collected_count=1
 	current_unit=-1;finished=false;resolve(replacement,snapshot)
 	await process_frame
 	var current:Node=main._relic_activation_visuals[0]

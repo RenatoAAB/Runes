@@ -165,7 +165,7 @@ func run() -> void:
 	check(scored == 400 and blast.slot.is_petrified() and blast.rune != null and battle.heat == 4 and battle.next_heat_multiplier == 1, "Oil survives a zero-score activation and multiplies the next score once")
 	var flame := card("incendio", Vector2i.ONE)
 	read_card(flame)
-	check(scored == 400 + 4 * 50 * 4 and battle.heat == 0, "Incendio multiplies its own score and counts diagonal fire")
+	check(scored == 400 + 2 * 100 * 4 and battle.heat == 0, "Incendio multiplies its own score and counts only fire on its four sides")
 	battle.heat = 9
 	battle.next_heat_multiplier = 4
 	battle.reset_round_state()
@@ -177,10 +177,9 @@ func run() -> void:
 	check(birth.is_empty() and birth.loose_souls == 1, "Nascimento leaves its soul in its former slot")
 	var golem := card("golem", CENTER)
 	var rock := card("obsidiana", CENTER + Vector2i.RIGHT)
-	for cell in [rock,grid.get_slot(CENTER + Vector2i.UP)]:
-		cell.slot.apply_residue("mana_anomaly")
+	rock.rune.permanent_buffs.score_bonus = 70
 	read_card(golem)
-	check(golem.rune.alive and golem.loose_souls == 0 and scored == 200 and golem.rune.permanent_buffs.get("score_bonus") == 200 and rock.rune.permanent_buffs.get("score_bonus") == 200, "First living Golem activation pays two anomalies and grows each rock")
+	check(golem.rune.alive and golem.loose_souls == 0 and scored == 200 + 70 and rock.rune.permanent_buffs.score_bonus == 70, "First living Golem activation also scores what its formation has stored")
 	var shop := ShopManager.new()
 	check(shop.sell_rune(golem.rune) == 0, "A soul-bound rune cannot be sold")
 	shop.free()
@@ -211,7 +210,7 @@ func run() -> void:
 	var light := card("luz", Vector2i.ZERO)
 	life.loose_souls = 1
 	read_card(life)
-	check(battle.heat == 1 and battle.runes_created_this_round == 1 and light.rune.permanent_buffs.get("score_bonus") == 100, "Vida grows Luz exactly once")
+	check(battle.heat == 2 and battle.runes_created_this_round == 1 and light.rune.permanent_buffs.get("score_bonus") == 100, "Vida grows Luz exactly once")
 	var child := grid.get_slot(CENTER + Vector2i.UP)
 	check(child.rune and not child.rune.alive, "The adjacent copy starts without a soul")
 	var phoenix := card("fenix", CENTER + Vector2i.DOWN)
@@ -225,7 +224,7 @@ func run() -> void:
 	phoenix.rune.soul_absorbed.connect(func(slot: GridSlot): reborn_absorptions.append(slot))
 	phoenix.loose_souls = 1
 	read_card(phoenix)
-	check(phoenix.rune.alive and phoenix.rune.rebirths_this_round == 1 and battle.heat == 2 and reborn_absorptions.is_empty() and phoenix.loose_souls == 1, "Reborn Phoenix produces heat without a second absorption or spending an unrelated loose soul")
+	check(phoenix.rune.alive and phoenix.rune.rebirths_this_round == 1 and battle.heat == 2 + 3 and reborn_absorptions.is_empty() and phoenix.loose_souls == 1, "Reborn Phoenix produces heat without a second absorption or spending an unrelated loose soul")
 	phoenix.remove_rune(true, battle)
 	check(phoenix.rune.alive and phoenix.rune.rebirths_this_round == 2 and phoenix.loose_souls == 1, "Repeated rebirth preserves exactly one bound soul and the separate loose soul")
 	var unbound := card("fenix", CENTER + Vector2i.LEFT)
@@ -312,6 +311,7 @@ func run() -> void:
 	card("erupcao", Vector2i.ZERO)
 	var reborn_target := card("fenix", Vector2i.DOWN)
 	var original_target := reborn_target.rune
+	battle.set_reader_path([CENTER, Vector2i.ZERO, Vector2i.DOWN])
 	battle.heat = 2
 	read_card(order)
 	check(reborn_target.rune != original_target and reborn_target.rune.reads_this_round == 0 and scored == 400, "A reborn replacement does not inherit Ordem's pending activation")
@@ -338,7 +338,7 @@ func run() -> void:
 	diagonal.slot.apply_residue("mana_anomaly")
 	neighbor.slot.apply_residue("mana_residue")
 	read_card(plasma)
-	check(plasma.slot.is_petrified() and scored == 0 and battle.heat == 0, "Plasma petrifies even without an adjacent anomaly and awards no score")
+	check(not plasma.slot.is_petrified() and scored == 0 and battle.heat == 0, "Plasma does nothing without an adjacent anomaly")
 	neighbor.slot.apply_residue("mana_anomaly")
 	read_card(plasma)
 	check(battle.heat == 4 and not neighbor.slot.has_specific_residue("mana_anomaly") and neighbor.slot.has_specific_residue("mana_residue"), "One adjacent anomaly yields four heat and preserves the other mark")
@@ -351,13 +351,13 @@ func run() -> void:
 	var obsidian := card("obsidiana", Vector2i.ZERO)
 	grid.get_slot(Vector2i.RIGHT).slot.petrify()
 	read_card(obsidian)
-	check(obsidian.rune.permanent_buffs.score_bonus == 150, "Obsidiana counts its own slot, Plasma and the prepared slot")
-	check(scored == 150 and battle.heat == 12, "Obsidiana scores its newly earned bonus without spending heat")
+	check(obsidian.rune.permanent_buffs.score_bonus == 100, "Obsidiana counts its own slot and the prepared slot")
+	check(scored == 150 and battle.heat == 12, "Obsidiana adds its newly earned bonus to its base without spending heat")
 	read_card(obsidian)
-	check(scored == 150 and obsidian.rune.permanent_buffs.score_bonus == 150, "An exhausted Obsidiana neither grows nor scores")
+	check(scored == 150 and obsidian.rune.permanent_buffs.score_bonus == 100, "An exhausted Obsidiana neither grows nor scores")
 	obsidian.rune.reset_state()
 	read_card(obsidian)
-	check(scored == 150 + 300 and obsidian.rune.permanent_buffs.score_bonus == 300, "Obsidiana scores the accumulated bonus once on each reading")
+	check(scored == 150 + 250 and obsidian.rune.permanent_buffs.score_bonus == 200, "Obsidiana scores the accumulated bonus once on each reading")
 	var before_nova := scored
 	var nova := card("supernova", Vector2i(4,4))
 	read_card(nova)
@@ -378,11 +378,9 @@ func run() -> void:
 	read_card(nymph)
 	check(nymph.rune.get_max_activations() == 2 and scored == 2000, "Ninfa needs residue for permanent charges, only life for points")
 	var chaos := card("caos", CENTER + Vector2i.LEFT)
-	chaos.slot.apply_residue("mana_residue")
-	nymph.slot.apply_residue("mana_residue")
-	grid.get_slot(Vector2i(1,1)).slot.apply_residue("mana_anomaly")
+	var dissolved := nymph.rune
 	read_card(chaos)
-	check(int(nymph.rune.stat_modifiers.activation_bonus) + int(chaos.rune.stat_modifiers.activation_bonus) == 1 and battle.heat == 0, "Caos gives charges to half of the panel")
+	check(nymph.rune != dissolved and nymph.rune.get_max_activations() == 2 and nymph.rune.can_activate() and not nymph.rune.alive and nymph.loose_souls == 1, "Caos recreates a lone neighbor fully charged and leaves its soul on the slot")
 	board()
 	var djinn := card("djinn", Vector2i.ZERO)
 	var destination := grid.get_slot(CENTER)
@@ -393,15 +391,13 @@ func run() -> void:
 	djinn.loose_souls = 1
 	for cell in grid.grid:
 		cell.slot.data.is_void = cell not in [destination, djinn, blast, exhausted]
-	blast.slot.apply_residue("mana_residue")
 	read_card(djinn)
 	check(djinn.is_empty() and destination.rune and destination.rune.alive and destination.rune.current_activations == 0, "Djinn awakens and moves without spending a charge")
 	check(blast.rune.reads_this_round == 1 and blast.rune.current_activations == 0, "Djinn preserves the charged neighbor's charge")
 	check(exhausted.rune.reads_this_round == 2 and not exhausted.rune.can_activate() and scored == 600 and battle.heat == 6, "Djinn triggers an exhausted neighbor once without refilling it")
-	check(not blast.slot.has_specific_residue("mana_residue"), "One residue pays for both neighbors at the destination")
 	djinn.slot.data.is_void = true
 	read_card(destination)
-	check(blast.rune.reads_this_round == 1 and exhausted.rune.reads_this_round == 2 and scored == 600, "Without a new residue Djinn cannot repeat either neighbor")
+	check(destination.rune and blast.rune.reads_this_round == 2 and exhausted.rune.reads_this_round == 3 and scored == 1000, "With no empty slot ahead Djinn stays and still activates its sides")
 	await check_new_epics()
 	grid.free()
 	check_chamber_scale()

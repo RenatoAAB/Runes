@@ -9,7 +9,7 @@
 script = ExtResource("1_data")
 id = "ebulicao"
 rune_name = "Ebulicao"
-description = "Runas adjacentes ganham +1 ativacao para cada runa Fogo adjacente a esta."
+description = "Por runa de Fogo vizinha, dê +1 carga às runas vizinhas nesta rodada."
 rarity = 2
 elements = Array[int]([0, 1])
 textures = Array[Texture2D]([ExtResource("4_oswer")])

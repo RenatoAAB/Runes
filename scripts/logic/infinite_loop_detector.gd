@@ -11,6 +11,11 @@ extends RefCounted
 ## A volta inicial já conta: A→B→C rompe no 60º acionamento do padrão.
 const MIN_REPETITIONS: int = 20
 
+## Caos embaralha as runas que recarrega, e um ciclo assim nunca repete a mesma
+## ordem. Nenhum painel sem ciclo chega a tantos acionamentos numa rodada.
+const RUNAWAY_LIMIT: int = 1000
+var _since_last_loop := 0
+
 ## Derivados do grid — calculados em _init():
 ## O maior ciclo possível é o painel inteiro (5×5 = 25 runas).
 ## O buffer precisa caber MIN_REPETITIONS ciclos completos para detecção.
@@ -70,6 +75,7 @@ func record_activation(rune_id: StringName, slot_position: Vector2i, remaining_a
 		"remaining_activations": remaining_activations
 	}
 	activation_buffer.append(entry)
+	_since_last_loop += 1
 	
 	# Trim buffer if it exceeds max size
 	if activation_buffer.size() > buffer_size:
@@ -100,9 +106,31 @@ func check_for_loop() -> Dictionary:
 		
 		var loop_data := _check_cycle_length(k, required_size)
 		if not loop_data.is_empty():
+			_since_last_loop = 0
 			return loop_data
 	
-	return {}
+	return _check_runaway()
+
+
+## The last board's worth of activations stands in for a cycle without a pattern.
+func _check_runaway() -> Dictionary:
+	if _since_last_loop < RUNAWAY_LIMIT:
+		return {}
+	_since_last_loop = 0
+	var recent := activation_buffer.slice(-max_cycle_length)
+	var cycle_runes: Array[StringName] = []
+	var cycle_slots: Array[Vector2i] = []
+	for entry in recent:
+		cycle_runes.append(entry.rune_id)
+		cycle_slots.append(entry.slot_position)
+	var loop_data := {
+		"cycle_runes": cycle_runes,
+		"cycle_slots": cycle_slots,
+		"cycle_length": recent.size(),
+		"repetitions": MIN_REPETITIONS
+	}
+	detected_loops.append(loop_data)
+	return loop_data
 
 
 ## Helper: Check if the last (k * MIN_REPETITIONS) entries form a repeating cycle of length k.
@@ -183,4 +211,5 @@ func get_total_loops_detected() -> int:
 func reset() -> void:
 	activation_buffer.clear()
 	detected_loops.clear()
+	_since_last_loop = 0
 	print("[InfiniteLoopDetector] Reset")

@@ -13,6 +13,7 @@ const LOOP_BANK := preload("res://resources/visual/mana_loop_states.res")
 # Residual heat affects the displayed standing wave only. No extra physics
 # steps, force, elemental displacement, or changes to the shared panel clock.
 const HOT_SECONDS := 2.75
+var afterheat_scale := 1.0
 var warmth := Vector3(0.0,0.0,-1.0)
 var _turn_start := 0.0
 var _warm_wave: Dictionary = {}
@@ -206,7 +207,7 @@ func advance_frame(delta: float) -> void:
 	if _last_frame == frame: return
 	_last_frame = frame
 	if warmth.z >= 0.0:
-		warmth.z += delta
+		warmth.z += delta / afterheat_scale
 		if warmth.z >= HOT_SECONDS:
 			warmth.z = -1.0
 			_upload()

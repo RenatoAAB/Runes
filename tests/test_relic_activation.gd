@@ -8,11 +8,11 @@ func run() -> void:
 	if not OS.get_user_data_dir().contains("runes-victory-tests"):quit(1);return
 	bus=root.get_node("EventBus");stats=root.get_node("Stats");EffectLogger.enabled=false
 	var cases={
-		"alchemist":["successful_conditions_count",1.05],"squire":["remaining_activations_total",1.1],
+		"alchemist":["mana_collected_count",1.1],"bulwark":["walled_runes_count",1.3],"squire":["remaining_activations_total",1.1],
 		"destroyer":["runes_destroyed_count",1.2],"creator":["runes_created_count",1.2],
 		"engineer":["distinct_slot_types",1.1],"anomalous":["mana_anomalies_created_count",1.1],
-		"child":["earth_formations_count",1.1],"void":["empty_slots_count",1.1],
-		"return":["infinite_loops_count",2.0],"collector":["rare_plus_runes_in_panel",1.1],
+		"child":["living_runes_count",1.5],"void":["empty_slots_count",1.1],
+		"return":["infinite_loops_count",3.0],"collector":["rare_plus_runes_in_panel",1.1],
 		"conductor":["simultaneous_runes_activated_count",1.1],"clown":["slots_with_residue",1.1]}
 	for key in cases:
 		var data:RelicData=load("res://resources/relics/relic_%s.tres"%key)
@@ -26,11 +26,6 @@ func run() -> void:
 			var snapshot:=BattleRoundStatistics.new();snapshot.activations_by_element[data.calculator.element]=amount
 			check(data.calculator.get_activation_count(snapshot)==amount,"Exact elemental units %s/%d"%[key,amount])
 			check(is_equal_approx(data.calculator.calculate_multiplier(snapshot),pow(data.calculator.per_activation_multiplier,amount)),"Elemental formula unchanged %s/%d"%[key,amount])
-	var bulwark:RelicData=load("res://resources/relics/relic_bulwark.tres")
-	for amount in [0,12,13,40]:
-		var snapshot:=BattleRoundStatistics.new();snapshot.largest_earth_formation_size=amount
-		check(bulwark.calculator.get_activation_count(snapshot)==(1 if amount>12 else 0),"Threshold is one unit, never formation size %d"%amount)
-		check(bulwark.calculator.calculate_multiplier(snapshot)==(2.0 if amount>12 else 1.0),"Threshold multiplier preserved %d"%amount)
 	bus.relic_activated.connect(on_event)
 	for amount in [0,1,4,16,40]:
 		setup();start();pulses.clear();events.clear()

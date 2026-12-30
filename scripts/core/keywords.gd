@@ -317,7 +317,7 @@ const DATABASE: Dictionary = {
 		"icon": "fragile"
 	},
 	&"PETRIFIED": {
-		"name": "Petrificado",
+		"name": "Cristalizado",
 		"description": "Não pode ser movido ou trocado.",
 		"example": "Posição travada",
 		"color": Color(0.5, 0.5, 0.5),  # Gray
@@ -407,7 +407,7 @@ const DATABASE: Dictionary = {
 	&"MANA_ANOMALY": {
 		"name": TooltipTexts.MANA_ANOMALY,
 		"description": TooltipTexts.ANOMALY_READING,
-		"example": "−2 de mana se tiver pelo menos 2",
+		"example": "−1 de mana se houver saldo",
 		"color": Color(0.6, 0.1, 0.6),  # Dark Magenta
 		"category": Category.STATE,
 		"icon": "mana_anomaly"

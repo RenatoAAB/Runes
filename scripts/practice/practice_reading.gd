@@ -107,7 +107,7 @@ func _activated(slot: GridSlot, rune: RuneInstance, _batch: int) -> void:
 		"borbulhar":
 			_anomaly_cell = _mark_below(slot.grid_position, "mana_anomaly")
 			if _anomaly_cell != NONE:
-				finding.emit("origem", "Borbulhar deixou uma Anomalia aqui. Quando a luz passar, você perde 2 de Mana.", _anomaly_cell)
+				finding.emit("origem", "Borbulhar deixou uma Anomalia aqui. Quando a luz passar, você perde 1 de Mana.", _anomaly_cell)
 		"labareda":
 			if not _heated_rune and _scores.get(rune, 0) > 0:
 				finding.emit("vizinha", "Queimadura é de Fogo. Ao lado dela, Labareda marcou %d pontos e gerou 1 de Calor." % _scores[rune], slot.grid_position)

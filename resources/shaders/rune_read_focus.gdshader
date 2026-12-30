@@ -7,6 +7,8 @@ uniform float lift_pixels = 0.0;
 uniform vec2 soul_offset = vec2(0.0);
 uniform bool spent = false;
 uniform bool outline = true;
+uniform float lesson_light = -1.0;
+uniform float ember = -1.0;
 uniform float loop_heat = 0.0;
 varying vec4 body_modulation;
 void vertex() {
@@ -61,6 +63,31 @@ void fragment() {
         vec3 copper = mix(vec3(0.24, 0.035, 0.045), vec3(1.0, 0.40, 0.12), smoothstep(0.05, 0.52, value));
         vec3 incandescent = mix(copper, vec3(1.0, 0.95, 0.70), smoothstep(0.36, 0.78, value) * loop_heat);
         body.rgb = mix(body.rgb, incandescent, 0.88 * loop_heat);
+    }
+    if ((lesson_light >= 0. || ember >= 0.) && body.a > .5) {
+        vec2 p = floor(uv / TEXTURE_PIXEL_SIZE);
+        vec3 raw = texture(TEXTURE,uv).rgb;
+        float v = dot(raw, vec3(.28,.56,.16));
+        float relief = smoothstep(.20,.39,v);
+        float paint = smoothstep(.22,.59,max(raw.r,raw.g));
+        if (lesson_light >= 0.) {
+            float x = p.x + floor(p.y*.38);
+            float d = abs(x - floor(mix(-6.,50.,lesson_light)));
+            float sweep = (1.-step(7.,d))*.20 + (1.-step(4.,d))*.33 + (1.-step(2.,d))*.37;
+            vec3 mint = mix(vec3(.25,.89,.78),vec3(.95,1.,.85),smoothstep(.40,.68,v));
+            float incision = max(step(.5,v),step(.75,raw.r)*step(raw.g,.30));
+            body.rgb = mix(body.rgb, mint, sweep*relief*(.36+.53*incision));
+        }
+        if (ember >= 0.) {
+            // A low red glow gathers in the cut as the reservoir empties.
+            float band = abs(p.y - floor(mix(30.,-2.,ember)) + floor((p.x-14.)*.2));
+            float wave = (1.-step(8.,band))*.28 + (1.-step(4.,band))*.42 + (1.-step(2.,band))*.27;
+            float envelope = smoothstep(.0,.13,ember)*(1.-smoothstep(.53,1.,ember));
+            float cut = step(.64,raw.r)*step(raw.g,.39);
+            vec3 coal = mix(vec3(.96,.33,.09),vec3(1.,.76,.17),cut);
+            vec3 hot = mix(coal,vec3(1.,.98,.60),cut*wave);
+            body.rgb = mix(body.rgb, hot, paint*envelope*(.20+.56*cut+wave*.47));
+        }
     }
     COLOR = outline ? mix(edge, body, body.a) : body;
     if (mineral_contact.x > 0.) {

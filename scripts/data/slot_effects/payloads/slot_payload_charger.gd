@@ -1,15 +1,18 @@
 class_name SlotPayloadCharger
 extends SlotEffectPayload
 
-## Grants +1 activation to the rune in this slot.
+## Hands back at round start the charges its rune left over in the last round.
+## They stay stored until the round completes, so a cancelled reading loses nothing.
 
 func execute(context: BattleContext, slot: GridSlot) -> void:
-	if not context or not slot or slot.is_empty():
+	var equipment := slot.slot.equipment
+	equipment.charges_delivered = false
+	if slot.is_empty() or equipment.stored_charges <= 0:
 		return
-	var target_rune = slot.rune
-	var current = target_rune.stat_modifiers.get("activation_bonus", 0)
-	target_rune.stat_modifiers["activation_bonus"] = current + 1
+	var bonus := slot.rune.stat_modifiers
+	bonus["activation_bonus"] = bonus.get("activation_bonus", 0) + equipment.stored_charges
+	equipment.charges_delivered = true
 	ModifierActivationEvents.emit_result(context, slot, "slot_charger")
 
 func get_description() -> String:
-	return "Rune in this slot gains +1 activation"
+	return "Devolve as cargas guardadas"

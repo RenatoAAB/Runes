@@ -454,7 +454,7 @@ func _draw_reaction(kind: StringName, p: Vector2, end: Vector2, t: float, d: flo
 				var bow := Vector2(3 * sin(j * 3.5), -minf(38.0, 6 + p.distance_to(end) * 0.16))
 				var grain := p.lerp(end, u) + bow * sin(u * PI)
 				_glint(grain, ink if j % 2 == 0 else ASH, 1.0 if j == 0 else 0.0)
-		&"anomaly_deposit", &"mark_convert", &"mark_restore", &"anomaly_purified", &"anomaly_aura":
+		&"anomaly_deposit", &"mark_convert", &"mark_restore", &"anomaly_purified", &"anomaly_aura", &"mana_distill":
 			var dark := kind == &"anomaly_deposit" or (kind in [&"mark_convert", &"anomaly_aura"] and t < 0.48)
 			var restoring := kind == &"mark_restore"
 			for j in 6:
@@ -508,10 +508,10 @@ func _draw_reaction(kind: StringName, p: Vector2, end: Vector2, t: float, d: flo
 			var count := p + Vector2(-13, 10 - 3*d)
 			for j in [-1, 1]:
 				_line(count + Vector2(j*2, 2), count - Vector2(j*2, 2), PALE)
-		&"condition_met", &"condition_bypass":
+		&"condition_met":
 			var point := p + Vector2(-12, 10 - d*2)
 			_line(point-Vector2(2,2), point, PALE)
-			_line(point, point+Vector2(4,-4), SEA if kind == &"condition_bypass" else PALE)
+			_line(point, point+Vector2(4,-4), PALE)
 		&"charge_free", &"charge_extra", &"charge_reserved", &"charge_queued", &"charge_refund", &"charge_permanent", &"score_permanent", &"charge_shift", &"return_bonus":
 			var point := p + Vector2(12, 12-5*d)
 			if kind in [&"charge_free", &"charge_reserved", &"charge_queued"]:

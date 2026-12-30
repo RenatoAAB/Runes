@@ -10,7 +10,11 @@ var battle: BattleContext
 var effect_index: int = 0
 var can_evaluate: bool = true
 var previewing_read := false
-var previous_read_index := -1
+## Path position whose effects are being repeated, so an echo of an echo keeps
+## walking back instead of repeating itself.
+var copy_index := -1
+## A diagonal cell paid a cost or offered a soul through a Refractor.
+var used_wide_side := false
 
 ## One contribution per GameEffect execution, including conditions inside actions.
 ## A stack preserves the parent scope when copied effects reuse this context.
@@ -23,6 +27,11 @@ func resolved(kind: StringName, target: GridSlot = null, origin: GridSlot = null
 	if battle and not previewing_read:
 		var start := origin if origin else source_slot
 		battle.effect_resolved.emit(kind, start, target if target else start)
+
+
+func note_side(cell: GridSlot) -> void:
+	if cell and source_slot.widens_sides() and source_slot.is_diagonal_to(cell):
+		used_wide_side = true
 
 
 func begin_effect_execution() -> void:

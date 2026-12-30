@@ -325,7 +325,7 @@ func apply_modifier(modifier: SlotModifierData) -> bool:
 	# Slot type override replaces current slot data and modifier
 	if modifier.slot_data_override:
 		var previous_id := slot_modifier_id
-		equipment.bonus.clear()
+		equipment.release()
 		equipment = Equipment.new(modifier)
 		data = modifier.slot_data_override
 		if data and data.slot_effects.is_empty() and data.id.begins_with("slot_"):
@@ -398,7 +398,7 @@ func unequip_modifier() -> bool:
 		return false
 	var installed: Dictionary = get_meta("applied_modifiers", {}).duplicate()
 	installed.erase(slot_modifier_id)
-	equipment.bonus.clear()
+	equipment.release()
 	equipment = Equipment.new()
 	data = _base_data
 	slot_type_id = data.id
@@ -451,7 +451,9 @@ var grid_cell: WeakRef
 func under_anomaly_aura() -> bool:
 	var cell: GridSlot = grid_cell.get_ref() if grid_cell else null
 	if cell and is_instance_valid(cell.grid_manager):
-		for neighbor in cell.grid_manager.get_neighbors(cell.grid_position):
+		for neighbor in cell.grid_manager.get_neighbors(cell.grid_position, true):
+			if cell.is_diagonal_to(neighbor) and not neighbor.widens_sides():
+				continue
 			if neighbor.rune and not neighbor.rune.is_disabled and neighbor.rune.data.anomaly_aura:
 				return true
 	return false

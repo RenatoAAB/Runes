@@ -5,7 +5,7 @@ extends EffectAction
 @export var reward: EffectAction
 
 func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
-	var neighbors := ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position)
+	var neighbors := ctx.battle.grid.get_sides(ctx.source_slot)
 	var residue: GridSlot
 	var anomaly: GridSlot
 	for cell in neighbors:
@@ -25,6 +25,8 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 	if not residue:
 		ctx.resolved(&"mark_missing")
 		return
+	ctx.note_side(residue)
+	ctx.note_side(anomaly)
 	var consume := ActionConsumeResidue.new()
 	consume.execute(ctx, [residue])
 	if anomaly:

@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_refractor"
 display_name = "Refractor"
-description = "Todas as condições são automaticamente válidas aqui."
+description = "Para a runa aqui, os 4 lados incluem as diagonais."
 rarity = 0
 modifier_type = 5
 value = 0.0

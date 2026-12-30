@@ -27,7 +27,7 @@ func get_value_source_slots(ctx: EffectContext) -> Array[GridSlot]:
 		return sources
 	match scale:
 		Scale.ADJACENT_FIRE:
-			for cell in ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position):
+			for cell in ctx.battle.grid.get_sides(ctx.source_slot):
 				if cell.rune and GameEnums.Element.FIRE in cell.rune.get_elements():
 					sources.append(cell)
 		Scale.PETRIFIED_PANEL:
@@ -43,3 +43,7 @@ func get_preview_amount(ctx: EffectContext, _targets: Array[GridSlot]) -> String
 
 func get_keywords() -> Array[StringName]:
 	return [Keywords.HEAT]
+
+
+func reads_sides() -> bool:
+	return scale == Scale.ADJACENT_FIRE

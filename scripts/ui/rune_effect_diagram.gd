@@ -82,8 +82,6 @@ static func condition_status(effect: GameEffect, ctx: EffectContext, state: Game
 			return "Precisa de Alma."
 		if state == GameEffect.PreviewCondition.MET:
 			return "Absorve a Alma deste slot antes do efeito."
-	if state == GameEffect.PreviewCondition.BYPASSED:
-		return "Condição dispensada pelo Refractor."
 	var gate := effect.condition
 	if gate is ConditionPreviousEffectNew:
 		return "Depende do efeito anterior."
@@ -116,7 +114,7 @@ static func _requirement(gate: NewEffectCondition, ctx: EffectContext) -> String
 	if gate is ConditionFormationBorder:
 		return "Precisa estar na borda da Formação Rochosa."
 	if gate is ConditionFormationCenter:
-		return "Precisa estar no centro da Formação Rochosa."
+		return "Precisa de Pedra nos 4 lados."
 	if gate is ConditionFormationMinSize:
 		return "Exige Formação Rochosa de ao menos %d runas." % gate.min_size
 	if gate is ConditionDistinctElementsAdjacentNew:
@@ -135,7 +133,7 @@ static func _location(selector: EffectSelector) -> String:
 	if selector is SelectorDirectional:
 		return ["Acima", "Abaixo", "Esquerda", "Direita"][selector.direction]
 	if selector is SelectorAdjacent:
-		return "Ao redor"
+		return "Diagonais" if selector.diagonals_only else "Ao redor"
 	if selector is SelectorFormation:
 		return "Formação"
 	if selector is SelectorSequence or selector is SelectorReaderRelative:
@@ -164,7 +162,7 @@ static func _caption(action: EffectAction, glyphs: PackedStringArray, on_board: 
 		return "efeito"
 	match glyphs[0]:
 		"destroyed_x": return "se desfaz"
-		"petrified": return "petrifica"
+		"petrified": return "cristaliza"
 		"laser": return "pontos"
 		"heat": return "calor"
 		"soul": return "alma"
@@ -222,7 +220,7 @@ static func _add_schematic(diagram: Dictionary, selector: EffectSelector) -> voi
 			var delta := Vector2i(x, y) - origin
 			var include := delta == offset
 			if selector is SelectorAdjacent:
-				include = selector.include_self if delta == Vector2i.ZERO else (selector.include_diagonals or absi(delta.x) + absi(delta.y) == 1)
+				include = selector.include_self if delta == Vector2i.ZERO else (absi(delta.x) + absi(delta.y) == 2 if selector.diagonals_only else selector.include_diagonals or absi(delta.x) + absi(delta.y) == 1)
 			elif selector is SelectorRow:
 				include = delta.y == 0 and (delta.x != 0 or selector.include_self)
 			elif selector is SelectorColumn:

@@ -54,7 +54,12 @@ enum ModifierType {
 @export var is_anomalous: bool = false
 
 @export_group("Visuals")
-@export var icon: Texture2D
+const ANOMALOUS_ART := preload("res://scripts/data/anomalous_art.gd")
+@export var icon: Texture2D:
+	get:
+		if is_anomalous and slot_data_override:
+			return ANOMALOUS_ART.texture_for(slot_data_override.id, false, icon)
+		return icon
 @export var color_tint: Color = Color.WHITE
 ## Visual effect when applied
 @export var particle_effect: String = ""

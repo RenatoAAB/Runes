@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_transmuter"
 display_name = "Transmuter"
-description = "A runa aqui ganha permanentemente um elemento da runa anterior."
+description = "A runa deste slot herda um elemento novo da runa anterior. O ganho é permanente."
 rarity = 0
 modifier_type = 5
 slot_data_override = ExtResource("2")

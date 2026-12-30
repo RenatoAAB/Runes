@@ -38,8 +38,10 @@ func cleanup()->void:
 	reader.free();grid.free();bus.set_battle_references(null,null);battle=null
 func result_hooks()->void:
 	setup();var rune:=put(0);var slot:=modify(0,"charger");slot.on_before_rune_read(battle);check(count("charger")==0,"Charger ignores reading")
-	slot.on_round_start(battle);check(count("charger")==1 and rune.stat_modifiers.activation_bonus==1,"Charger pulses actual added charge")
-	slot.remove_rune();slot.on_round_start(battle);check(count("charger")==1,"Empty Charger no-op");cleanup()
+	slot.on_round_start(battle);check(count("charger")==0 and rune.stat_modifiers.get("activation_bonus",0)==0,"A Charger with nothing stored is silent")
+	rune.current_activations=7;slot.on_round_end(battle);check(count("charger")==1 and slot.slot.equipment.stored_charges==3,"Charger stores the charges left over")
+	rune.current_activations=0;slot.on_round_start(battle);check(count("charger")==2 and rune.stat_modifiers.activation_bonus==3,"Charger pulses the charges it hands back")
+	slot.remove_rune();slot.on_round_start(battle);check(count("charger")==2 and slot.slot.equipment.stored_charges==3,"Empty Charger keeps waiting");cleanup()
 	for key in ["igniter","resonator","stabilizer","pressurizer"]:
 		for valid in [false,true]:
 			setup();var source:=put(0);var target:=put(1);slot=modify(1,key)
@@ -56,9 +58,9 @@ func result_hooks()->void:
 	setup();rune=put(0,GameEnums.Element.EARTH,5);slot=modify(0,"catalyzer");activate(0);check(count("catalyzer")==1 and rune.current_activations==3,"Catalyzer real batch keeps inherited ceil cost")
 	rune.current_activations=rune.get_max_activations();activate(0);check(count("catalyzer")==1,"Exhausted Catalyzer no-op");cleanup()
 	setup();rune=put(0);slot=modify(0,"accumulator");slot.on_before_rune_read(battle);check(count("accumulator")==0,"Empty accumulator memory does not pulse")
-	rune.permanent_buffs.score_bonus=12;slot.on_rune_activation(battle);check(count("accumulator")==1,"Accumulator stores new permanent score")
+	slot.gain_permanent_score(12,battle);check(count("accumulator")==1,"Accumulator stores new permanent score")
 	slot.on_before_rune_read(battle);check(count("accumulator")==2 and rune.stat_modifiers.score_bonus==12,"Accumulator applies stored score")
-	slot.on_rune_activation(battle);check(count("accumulator")==2 and rune.stat_modifiers.score_bonus==0,"Accumulator cleanup has no false pulse");cleanup()
+	slot.on_rune_activation(battle);check(count("accumulator")==2 and rune.stat_modifiers.score_bonus==0 and rune.permanent_buffs.score_bonus==12,"Accumulator cleanup has no false pulse");cleanup()
 	for valid in [false,true]:
 		setup();rune=put(0);slot=modify(0,"purifier")
 		grid.slot_processor.set_slot_data(slot,"purifier_had_anomaly",valid);slot.on_before_rune_read(battle)
@@ -70,15 +72,20 @@ func result_hooks()->void:
 	for id in ["mana_residue","mana_anomaly"]:slot.slot.apply_residue(id)
 	grid.residue_processor.on_reader_visit(slot,battle);check(count("condenser")==2 and slot.slot.has_specific_residue("mana_residue") and slot.slot.has_specific_residue("mana_anomaly"),"Condenser reader restores both residues")
 	rune=put(1);var consume=load("res://scripts/effects/actions/action_consume_residue.gd").new();effect(consume,[slot]).execute(EffectContext.new(rune,grid.grid[1],battle));check(count("condenser")==3 and slot.slot.has_specific_residue("mana_residue"),"Condenser action consumption path");cleanup()
-	setup();rune=put(0);slot=modify(0,"refractor");var action:=effect(score(10),[slot]);action.condition=RejectCondition.new();action.execute(EffectContext.new(rune,slot,battle))
-	check(count("refractor")==1,"Refractor successful condition bypass")
-	action.condition=null;action.execute(EffectContext.new(rune,slot,battle));action.condition=RejectCondition.new();(action.selector as FixedSelector).slots.clear();action.execute(EffectContext.new(rune,slot,battle));check(count("refractor")==1,"Refractor passing condition and empty targets silent");cleanup()
+	for wide in [false,true]:
+		setup();rune=put(6);slot=modify(6,"refractor");put(0 if wide else 1)
+		var gift=load("res://scripts/effects/actions/action_buff_activation.gd").new();gift.value=ValueResolver.new();gift.value.base=1
+		var around:=GameEffect.new();around.selector=SelectorAdjacent.new();around.action=gift
+		around.execute(EffectContext.new(rune,slot,battle))
+		check(count("refractor")==(1 if wide else 0),"Refractor pulses only when a diagonal takes part")
+		var denied:=effect(score(10),[slot]);denied.condition=RejectCondition.new();denied.execute(EffectContext.new(rune,slot,battle))
+		check(reader.total_score==0,"Refractor no longer waives a failed condition");cleanup()
 	for element in GameEnums.BASE_ELEMENTS:
-		setup();rune=put(0);rune.data.elements.clear();slot=modify(0,"transmuter");var previous:=put(1,element);battle.record_activation(previous,grid.grid[1]);slot.on_before_rune_read(battle)
+		setup();rune=put(1);rune.data.elements.clear();slot=modify(1,"transmuter");put(0,element);slot.on_before_rune_read(battle)
 		check(count("transmuter")==1 and events[-1].result.element==element and element in rune.get_base_elements(),"Transmuter event is actual copied enum "+str(element))
 		slot.on_before_rune_read(battle);check(count("transmuter")==1,"Transmuter already-owned no-op");cleanup()
 	for trial in 12:
-		setup();rune=put(0);rune.data.elements.clear();slot=modify(0,"transmuter");var previous:=put(1);previous.data.elements.assign(GameEnums.BASE_ELEMENTS);battle.record_activation(previous,grid.grid[1]);slot.on_before_rune_read(battle)
+		setup();rune=put(1);rune.data.elements.clear();slot=modify(1,"transmuter");put(0).data.elements.assign(GameEnums.BASE_ELEMENTS);slot.on_before_rune_read(battle)
 		check(rune.get_base_elements().size()==1 and events[-1].result.element==rune.get_base_elements()[0],"Transmuter multiple candidates uses result without second RNG");cleanup()
 	setup();slot=modify(0,"dispenser");slot.on_before_rune_read(battle);slot.on_rune_activation(battle);check(count("dispenser")==0 and slot.is_empty(),"Dispenser reading does not create")
 	slot.on_round_end(battle);rune=slot.rune;check(count("dispenser")==1 and rune!=null and not rune.has_meta(ModifierRevealHold.META),"Dispenser creates once; no presenter fallback visible")
@@ -128,11 +135,11 @@ func presentation()->void:
 	await create_timer(1.55).timeout;check(not presenter.is_pending() and presenter.visual.played==played+1,"Forty successes bounded to two visual cycles")
 	slot.on_before_rune_read(ctx);captured=bus.capture_modifier_presentations(main.grid_manager);bus.round_started.emit();slot.on_before_rune_read(ctx);bus.cancel_modifier_presentations(captured)
 	check(presenter.visual.active,"Old drain epoch cannot cancel new-round presentation")
-	var other:GridSlot=main.grid_manager.get_slot(Vector2i(2,1));other.slot.apply_modifier(load("res://resources/slot_modifiers/slot_charger.tres"));other.set_rune(RuneInstance.new(replacement.data.duplicate(true)));main._on_grid_slot_changed(other.grid_position);other.on_round_start(ctx)
+	var other:GridSlot=main.grid_manager.get_slot(Vector2i(2,1));other.slot.apply_modifier(load("res://resources/slot_modifiers/slot_charger.tres"));other.set_rune(RuneInstance.new(replacement.data.duplicate(true)));main._on_grid_slot_changed(other.grid_position);other.slot.equipment.stored_charges=1;other.on_round_start(ctx)
 	check(presenter.visual.active and main.grid_ui_slots[other.grid_position].modifier_activation_presenter.visual.active,"Independent slots animate concurrently")
 	slot.slot.apply_modifier(load("res://resources/slot_modifiers/slot_transmuter.tres"));var transmuted:=RuneInstance.new(replacement.data.duplicate(true));transmuted.data.elements.clear();slot.set_rune(transmuted);main._on_grid_slot_changed(coord)
 	for element in [GameEnums.Element.FIRE,GameEnums.Element.WATER,GameEnums.Element.SPIRIT]:
-		var previous:=RuneInstance.new(replacement.data.duplicate(true));previous.data.elements.assign([element]);ctx.activation_history.clear();ctx.record_activation(previous,other);slot.on_before_rune_read(ctx)
+		var previous:=RuneInstance.new(replacement.data.duplicate(true));previous.data.elements.assign([element]);main.grid_manager.get_slot(Vector2i(0,1)).set_rune(previous);slot.on_before_rune_read(ctx)
 	check(presenter.visual.elemental_variant=="fire" and presenter.pending.element==GameEnums.Element.SPIRIT,"Transmuter queue keeps latest actual copied result")
 	await create_timer(.78).timeout;check(presenter.visual.elemental_variant=="spirit" and GameEnums.Element.SPIRIT in transmuted.get_base_elements(),"Pending Transmuter playback uses actual last element")
 	await create_timer(.78).timeout;check(not presenter.is_pending(),"Transmuter burst has bounded drain")

@@ -9,7 +9,5 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		ctx.resolved(&"rune_reappear", destination)
 		cell = destination
 	if ctx.source_rune.alive:
-		var cost := ActionPayMarks.new()
-		cost.reward = ActionActivateFree.new()
 		var moved_ctx := EffectContext.new(ctx.source_rune, cell, ctx.battle)
-		cost.execute(moved_ctx, ctx.battle.grid.get_neighbors(cell.grid_position))
+		ActionActivateFree.new().execute(moved_ctx, ctx.battle.grid.get_sides(cell))

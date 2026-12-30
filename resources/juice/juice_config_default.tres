@@ -7,3 +7,4 @@ script = ExtResource("1")
 score_flash_color_small = Color(0, 1, 1, 1)
 score_flash_color_large = Color(0.25887793, 0.99999994, 0.699193, 1)
 score_flash_duration = 0.3
+popup_enabled = false

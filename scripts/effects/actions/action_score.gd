@@ -39,8 +39,7 @@ func _apply(amount: int, rune: RuneInstance, ctx: EffectContext, slot: GridSlot,
 		var final_amount = amount * mult
 		if final_amount == 0:
 			return
-		var current = rune.permanent_buffs.get("score_bonus", 0)
-		rune.permanent_buffs["score_bonus"] = current + final_amount
+		_gain_permanent_score(rune, slot, final_amount, ctx.battle)
 		if final_amount != 0:
 			ctx.resolved(&"score_permanent", slot)
 		EffectLogger.log_score(ctx, final_amount, rune.data.id if rune.data else "?")
@@ -187,3 +186,7 @@ func get_keywords() -> Array[StringName]:
 	if is_permanent:
 		kw.append(Keywords.PERMANENT)
 	return kw
+
+
+func reads_sides() -> bool:
+	return value != null and value.reads_sides()

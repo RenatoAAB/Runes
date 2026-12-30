@@ -4,6 +4,8 @@ extends EffectSelector
 ## Selects adjacent slots (orthogonal by default, optionally diagonal).
 
 @export var include_diagonals: bool = false
+## Only the four corners around the source, never its sides.
+@export var diagonals_only := false
 @export var include_self: bool = false
 @export var filter: SlotFilter
 
@@ -12,11 +14,13 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 	if not ctx or not ctx.source_slot or not ctx.battle or not ctx.battle.grid:
 		return []
 
-	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, include_diagonals)
+	var neighbors = ctx.battle.grid.get_sides(ctx.source_slot, include_diagonals or diagonals_only)
 	var result: Array[GridSlot] = []
 
 	for slot in neighbors:
 		if slot.is_void():
+			continue
+		if diagonals_only and not ctx.source_slot.is_diagonal_to(slot):
 			continue
 		if filter and not filter.matches(slot, ctx.battle):
 			continue
@@ -31,6 +35,8 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 
 
 func get_description() -> String:
+	if diagonals_only:
+		return "Diagonais"
 	var desc = "Casas vizinhas"
 	if include_diagonals:
 		desc += " e diagonais"
@@ -45,3 +51,7 @@ func get_description() -> String:
 
 func get_keywords() -> Array[StringName]:
 	return [Keywords.NEIGHBORS]
+
+
+func reads_sides() -> bool:
+	return not include_diagonals and not diagonals_only

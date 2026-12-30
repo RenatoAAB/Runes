@@ -12,6 +12,20 @@ signal inventory_full
 const SharedInventory = preload("res://scripts/logic/shared_inventory.gd")
 var inventory: SharedInventory
 var _purchase_in_progress := false
+
+# Stock earned stations, accept payment only after reconstruction.
+var station_access: Callable
+var station_stock: Callable
+
+func _can_use_station(id: int) -> bool:
+	return not station_access.is_valid() or station_access.call(id)
+
+func stock_expansion() -> void:
+	if available_pieces.is_empty() and (not station_stock.is_valid() or station_stock.call(4)):
+		_generate_piece_inventory(current_level)
+		_emit_shop_stocked(false, true, false, false)
+		shop_updated.emit()
+
 signal insufficient_funds(cost: int, balance: int)
 signal free_pick_available(count: int)  # Emitted when free picks are available
 # Emitted only when new offers are stocked (refresh/scroll/reroll), never on purchases —
@@ -337,6 +351,8 @@ func _generate_piece_inventory(_player_level: int) -> void:
 	available_pieces.clear()
 	_available_piece_rotations.clear()
 	
+	if station_stock.is_valid() and not station_stock.call(4):
+		return
 	if _piece_pool.is_empty():
 		return
 	
@@ -351,6 +367,8 @@ func _generate_piece_inventory(_player_level: int) -> void:
 func _generate_modifier_inventory(_player_level: int) -> void:
 	available_modifiers.clear()
 	
+	if station_stock.is_valid() and not station_stock.call(5):
+		return
 	if _modifier_pool.is_empty():
 		return
 	
@@ -362,6 +380,8 @@ func _generate_modifier_inventory(_player_level: int) -> void:
 func _generate_relic_inventory(_player_level: int) -> void:
 	available_relics.clear()
 	
+	if station_stock.is_valid() and not station_stock.call(6):
+		return
 	if _relic_pool.is_empty():
 		return
 	
@@ -416,6 +436,8 @@ func reset_elemental_probabilities() -> void:
 ## Neutral pedestal: rerolls the shop runes using strictly the current elemental
 ## distribution, WITHOUT altering it. Costs 1 Mana.
 func reroll_with_current_probabilities() -> bool:
+	if not _can_use_station(1):
+		return false
 	var cost = 1
 	if not _can_afford(cost):
 		insufficient_funds.emit(cost, _get_money())
@@ -433,6 +455,8 @@ func reroll_with_current_probabilities() -> bool:
 
 ## Adjust elemental probabilities using proportional redistribution. Costs 1 Mana and rerolls runes.
 func adjust_elemental_probabilities(chosen_element: GameEnums.Element) -> bool:
+	if not _can_use_station(2):
+		return false
 	var cost = 1
 	if not _can_afford(cost):
 		insufficient_funds.emit(cost, _get_money())
@@ -549,17 +573,17 @@ func _get_scaled_weight(rarity: GameEnums.Rarity, player_level: int) -> float:
 			bonus_per_level = 2.0
 			ceiling = 120.0
 		GameEnums.Rarity.RARE:
-			base_weight = 50.0
-			bonus_per_level = 3.0
-			ceiling = 80.0
-		GameEnums.Rarity.EPIC:
-			base_weight = 50.0
-			bonus_per_level = 4.0
+			base_weight = 45.0
+			bonus_per_level = 2.5
 			ceiling = 70.0
+		GameEnums.Rarity.EPIC:
+			base_weight = 8.0
+			bonus_per_level = 0.8
+			ceiling = 12.0
 		GameEnums.Rarity.LEGENDARY:
-			base_weight = 10.0
-			bonus_per_level = 5.0
-			ceiling = 50.0
+			base_weight = 0.5
+			bonus_per_level = 0.25
+			ceiling = 2.5
 	
 	var base_real = min(base_weight + bonus_per_level * (player_level - 1), ceiling)
 	var decay = get_rarity_decay(rarity)
@@ -684,6 +708,8 @@ func _draw_element_with_weights(elements_to_draw_from: Array[GameEnums.Element])
 
 ## Buy Overclock on the machinery: costs 1 Mana, yields 1 defective slot piece and 1 anomalous modifier.
 func buy_overclock() -> bool:
+	if not _can_use_station(8):
+		return false
 	if overclock_purchased_this_round:
 		transaction_completed.emit(false, "Overclock already purchased this round")
 		return false
@@ -749,10 +775,14 @@ func get_relic_seal_cost() -> int:
 
 ## There must be an offer to bind; an empty sealed altar can always be released.
 func can_toggle_relic_seal() -> bool:
+	if not _can_use_station(7):
+		return false
 	return (relic_sealed or not available_relics.is_empty()) and _can_afford(get_relic_seal_cost())
 
 
 func toggle_relic_seal() -> bool:
+	if not _can_use_station(7):
+		return false
 	if not relic_sealed and available_relics.is_empty():
 		transaction_completed.emit(false, "Nenhuma relíquia disponível para selar")
 		return false
@@ -849,6 +879,8 @@ func buy_piece(index: int) -> SlotPieceInstance:
 
 
 func _buy_piece(index: int) -> SlotPieceInstance:
+	if not _can_use_station(4):
+		return null
 	if index < 0 or index >= available_pieces.size():
 		transaction_completed.emit(false, "Invalid piece index")
 		return null
@@ -885,6 +917,8 @@ func buy_modifier(index: int) -> SlotModifierData:
 
 
 func _buy_modifier(index: int) -> SlotModifierData:
+	if not _can_use_station(5):
+		return null
 	if index < 0 or index >= available_modifiers.size():
 		transaction_completed.emit(false, "Invalid modifier index")
 		return null
@@ -917,6 +951,8 @@ func buy_relic(index: int) -> RelicInstance:
 
 
 func _buy_relic(index: int) -> RelicInstance:
+	if not _can_use_station(6):
+		return null
 	if index < 0 or index >= available_relics.size():
 		transaction_completed.emit(false, "Invalid relic index")
 		return null

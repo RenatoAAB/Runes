@@ -7,7 +7,7 @@ func execute(context: BattleContext, slot: GridSlot) -> void:
 	if not slot or slot.is_empty() or not slot.slot:
 		return
 	var equipment := slot.slot.equipment
-	equipment.bonus.apply(slot.rune, equipment.stored_score)
+	equipment.pay(slot.rune)
 	if equipment.stored_score == 0:
 		return
 	ModifierActivationEvents.emit_result(context, slot, "slot_accumulator")

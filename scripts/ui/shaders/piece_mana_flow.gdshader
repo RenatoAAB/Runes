@@ -1,5 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform bool bronze_enabled = false;
+uniform sampler2D bronze_frame : filter_nearest, repeat_disable;
 uniform sampler2D wave_field : filter_linear, repeat_disable;
 uniform vec2 cell_pixels = vec2(0.0);
 uniform vec2 field_pixels = vec2(120.0);
@@ -260,7 +262,7 @@ void fragment(){
             vec3 reflected = mix(result.rgb, vec3(.18,.59,.67), skirt*.80*reach);
             result.rgb = mix(reflected, vec3(.88,1.,.94), crest*(.60+.40*glint)*reach);
         }
-        if(removed_wall){
+        if(removed_wall && !bronze_enabled){
             vec4 divider_sample=texture(opening_map,piece_pixel/field_pixels);
             vec3 divider=divider_sample.rgb;
             if(divider_detail_level==1 && divider.g>0.5) result.rgb=divider_highlight;
@@ -275,6 +277,11 @@ void fragment(){
         vec4 joint = texture(opening_map, piece_pixel / field_pixels);
         bool hardware = removed_wall && (joint.b > .1 || (red_divider_joints && joint.a > .1));
         if (!hardware) result.rgb = mineral_surface(result.rgb, piece_pixel, piece_pixel - cell_pixels);
+    }
+    // The flat frame includes its own dividers. Transparent pixels keep the live field.
+    if (bronze_enabled) {
+        vec4 frame = texture(bronze_frame, piece_pixel / field_pixels);
+        result.rgb = mix(result.rgb, frame.rgb, frame.a);
     }
     COLOR=result*original_modulation;
 }

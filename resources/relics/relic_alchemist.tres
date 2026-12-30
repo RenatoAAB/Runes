@@ -1,19 +1,19 @@
 [gd_resource type="Resource" script_class="RelicData" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/relic_data.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/data/relic_effects/calculators/relic_calc_per_successful_condition.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/data/relic_effects/calculators/relic_calc_per_mana_collected.gd" id="2"]
 
 [ext_resource type="Texture2D" path="res://resources/relics/icons/alchemist_idle.tres" id="3"]
 
-[sub_resource type="Resource" script_class="RelicCalcPerSuccessfulCondition" id="1"]
+[sub_resource type="Resource" script_class="RelicCalcPerManaCollected" id="1"]
 script = ExtResource("2")
-per_condition_multiplier = 1.05
+per_mana_multiplier = 1.1
 
 [resource]
 script = ExtResource("1")
 id = "relic_alchemist"
 display_name = "O Alquimista"
-description = "×1.05 para cada condição bem sucedida no painel."
+description = "Mana não vira dinheiro. Cada Mana que o leitor recolher dá pontos ×1,1."
 icon = ExtResource("3")
 rarity = 2
 calculator = SubResource("1")

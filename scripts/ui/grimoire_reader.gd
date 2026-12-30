@@ -34,7 +34,8 @@ func _ready() -> void:
 	size = Vector2(640, 360)
 	for i in 2:
 		var layer := SubViewport.new()
-		layer.size = Vector2i(size)
+		layer.size_2d_override = Vector2i(size)
+		layer.size_2d_override_stretch = true
 		layer.disable_3d = true
 		layer.transparent_bg = true
 		layer.gui_disable_input = true
@@ -69,6 +70,7 @@ func _ready() -> void:
 	_thumb.position = GRIP
 	_thumb.texture = THUMB
 	add_child(_thumb)
+	get_viewport().size_changed.connect(_resize_ink, CONNECT_DEFERRED)
 	mouse_exited.connect(_restore)
 	close()
 
@@ -90,8 +92,27 @@ func close() -> void:
 func open(index: int) -> void:
 	close()
 	book = index
+	_resize_ink()
 	_print(_active, 0)
 	show()
+	queue_redraw()
+
+
+# Keep the hit regions and the physical leaf in book units. Rasterize the
+# ink at the displayed page density, including the entrance layout's scale.
+func _resize_ink() -> void:
+	if book < 0 or not is_inside_tree():
+		return
+	var pixels := Vector2i((size * (get_viewport().get_stretch_transform() * get_global_transform_with_canvas()).get_scale()).round())
+	if pixels.x < 2 or pixels.y < 2 or _layers[0].size == pixels:
+		return
+	for i in 2:
+		_layers[i].size = pixels
+		_ink[i].scale = size / Vector2(pixels)
+		if i == _active or _direction:
+			_layers[i].render_target_update_mode = SubViewport.UPDATE_ONCE
+		if _direction:
+			_faces[i].render_target_update_mode = SubViewport.UPDATE_ONCE
 	queue_redraw()
 
 
@@ -199,11 +220,12 @@ func _draw() -> void:
 	draw_texture_rect(COVER, BINDING, false)
 	var current := _layers[_active].get_texture()
 	if not _direction:
-		draw_texture(current, Vector2.ZERO)
+		draw_texture_rect(current, Rect2(Vector2.ZERO, size), false)
 		return
 	# Only the two stationary halves stay underneath the turning mesh.
 	var next := _layers[1 - _active].get_texture()
 	var left := Rect2(0, 0, 320, 360)
 	var right := Rect2(320, 0, 320, 360)
-	draw_texture_rect_region(current if _direction > 0 else next, left, left)
-	draw_texture_rect_region(next if _direction > 0 else current, right, right)
+	var half := current.get_size() * Vector2(0.5, 1.0)
+	draw_texture_rect_region(current if _direction > 0 else next, left, Rect2(Vector2.ZERO, half))
+	draw_texture_rect_region(next if _direction > 0 else current, right, Rect2(Vector2(half.x, 0), half))

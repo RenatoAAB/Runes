@@ -11,10 +11,7 @@ extends Resource
 @export var requires_soul := false
 @export_multiline var description_override: String = ""
 
-enum PreviewCondition { UNMET, MET, BYPASSED }
-
-func _has_refractor(ctx: EffectContext) -> bool:
-	return not condition is ConditionPreviousEffectNew and ctx and ctx.source_slot and ctx.source_slot.slot and ctx.source_slot.slot.data and ctx.source_slot.slot.data.id == "slot_refractor"
+enum PreviewCondition { UNMET, MET }
 
 ## Read-only condition result shared by the tooltip and the board highlights.
 func can_absorb_before_read(ctx: EffectContext) -> bool:
@@ -25,7 +22,7 @@ func get_preview_condition(ctx: EffectContext) -> PreviewCondition:
 		return PreviewCondition.UNMET
 	if not condition or condition.evaluate(ctx):
 		return PreviewCondition.MET
-	return PreviewCondition.BYPASSED if _has_refractor(ctx) else PreviewCondition.UNMET
+	return PreviewCondition.UNMET
 
 func execute(ctx: EffectContext) -> bool:
 	if ctx.battle and ctx.battle.round_ledger:
@@ -58,12 +55,6 @@ func _execute(ctx: EffectContext) -> bool:
 		condition_met = condition.evaluate_for_execution(ctx)
 	EffectLogger.log_condition(ctx, condition, condition_met)
 
-	var bypassed := false
-	# Slot Refractor bypass
-	if not condition_met and _has_refractor(ctx):
-		condition_met = true
-		bypassed = true
-
 	if not condition_met:
 		ctx.resolved(&"condition_miss")
 		if ctx.source_rune:
@@ -82,23 +73,40 @@ func _execute(ctx: EffectContext) -> bool:
 		return false
 
 	# Execute action
+	var refracted := ctx.source_slot
 	# Mark consumption and transformation report whether they actually paid their cost.
 	if ctx.source_rune:
 		ctx.source_rune.last_effect_success = true
+	var outer_wide_side := ctx.used_wide_side
+	ctx.used_wide_side = _reaches_diagonal(ctx, targets)
 	action.begin_modifier_observation()
 	action.execute(ctx, targets)
 	action.end_modifier_observation(ctx)
-	if bypassed:
-		ctx.resolved(&"condition_bypass")
-		ModifierActivationEvents.emit_result(ctx.battle, ctx.source_slot, "slot_refractor", {"rune":ctx.source_rune})
-	if bypassed and ctx.battle and ctx.battle.round_ledger:
-		ctx.battle.round_ledger.record_modifier(ctx.source_rune, ctx.source_slot, "condition_bypassed", 1)
 
 	var succeeded := not ctx.source_rune or ctx.source_rune.last_effect_success
-	if condition and succeeded and not bypassed:
+	if succeeded and ctx.used_wide_side:
+		ModifierActivationEvents.emit_result(ctx.battle, refracted, "slot_refractor", {"rune":ctx.source_rune})
+		if ctx.battle and ctx.battle.round_ledger:
+			ctx.battle.round_ledger.record_modifier(ctx.source_rune, refracted, "wide_sides", 1)
+	ctx.used_wide_side = outer_wide_side
+	if condition and succeeded:
 		ctx.resolved(&"condition_met")
 	EffectLogger.log_effect_complete(ctx, self, succeeded)
 	return succeeded
+
+
+## A Refractor only acts when a diagonal really took part in the effect.
+func _reaches_diagonal(ctx: EffectContext, targets: Array[GridSlot]) -> bool:
+	if not ctx.source_slot or not ctx.source_slot.widens_sides():
+		return false
+	var reached: Array[GridSlot] = []
+	if selector.reads_sides():
+		reached.append_array(targets.filter(action.accepts_preview_target))
+	if condition and condition.reads_sides():
+		reached.append_array(condition.get_highlight_slots(ctx))
+	if action.reads_sides():
+		reached.append_array(action.get_value_source_slots(ctx))
+	return reached.any(ctx.source_slot.is_diagonal_to)
 
 
 func get_description() -> String:

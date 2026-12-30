@@ -6,7 +6,7 @@ extends Object
 ## are defined here to avoid duplication and ensure consistency.
 
 
-const ANOMALY_READING := "O leitor recolhe a Anomalia. Se você tiver pelo menos 2 de mana, perde 2."
+const ANOMALY_READING := "O leitor recolhe a Anomalia. Se houver saldo, você perde 1 de mana."
 const MANA_RESIDUE := "Mana"
 const MANA_ANOMALY := "Anomalia"
 const RESIDUE_LABEL := "[mana_residue_fx][color=#66B3FF]Mana[/color][/mana_residue_fx]"
@@ -121,7 +121,7 @@ static func get_residue_info(residue_id: String) -> Dictionary:
 			}
 		"petrified":
 			return {
-				"name": "Petrificado",
+				"name": "Cristalizado",
 				"description": "A runa fica presa neste slot e ainda pode ativar.",
 				"color": "#888888"
 			}
@@ -150,6 +150,7 @@ const LABEL_ACTIVATION_BONUS := "+%d Cargas"
 const LABEL_READER_RETURN_BONUS := "+%d no recuo do leitor"
 const LABEL_MULTIPLIER_BONUS := "+%.1fx Mult"
 const LABEL_ACCUMULATED_BUFF := "Buff Acumulado Atual: +%.1f"
+const LABEL_STORED_CHARGES := "Cargas guardadas: %d"
 
 # --- Rune Tooltip Labels ---
 

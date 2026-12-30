@@ -30,6 +30,10 @@ func resolve(ctx: EffectContext, targets: Array[GridSlot] = []) -> float:
 	return result
 
 
+func reads_sides() -> bool:
+	return per.any(func(part: ValuePer) -> bool: return part and part.source in [ValuePer.CountSource.ADJACENT, ValuePer.CountSource.DISTINCT_ELEMENTS_ADJ])
+
+
 func resolve_int(ctx: EffectContext, targets: Array[GridSlot] = []) -> int:
 	return int(resolve(ctx, targets))
 

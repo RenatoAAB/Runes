@@ -14,9 +14,8 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		return
 	# Lock in rune identities before any effect can move or replace a neighbor.
 	var selected: Dictionary[RuneInstance, GridSlot] = {}
-	for coord in SelectorSequence.get_readable_traversal(ctx):
-		var cell := ctx.battle.grid.get_slot(coord)
-		if cell and not cell.is_void() and cell.rune != ctx.source_rune and _eligible(cell.rune):
+	for cell in slots_ahead(ctx):
+		if _eligible(cell.rune):
 			selected[cell.rune] = cell
 			if selected.size() == heat:
 				break
@@ -33,6 +32,15 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 					_activate_free(ctx, moved_to)
 					break
 	ctx.battle.end_simultaneous_batch()
+
+## Reading order after the source, without wrapping back to the start.
+func slots_ahead(ctx: EffectContext) -> Array[GridSlot]:
+	var ahead: Array[GridSlot] = []
+	var path := SelectorSequence.get_readable_traversal(ctx)
+	for index in range(path.find(ctx.source_slot.grid_position) + 1, path.size()):
+		ahead.append(ctx.battle.grid.get_slot(path[index]))
+	return ahead
+
 
 func _eligible(rune: RuneInstance) -> bool:
 	return rune != null and not rune.is_disabled and rune.activation_depth == 0 and not rune.data.anomaly_aura

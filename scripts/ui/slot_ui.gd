@@ -57,6 +57,7 @@ var _modifier_texture_cache: Dictionary = {}
 var _warm_visible := false
 var _mana_group: ManaPieceVisual
 var _mana_material: ShaderMaterial
+const BronzeFrame = preload("res://scripts/ui/bronze_frame.gd")
 const MANA_SHADER = preload("res://scripts/ui/shaders/piece_mana_flow.gdshader")
 
 # If part of the grid, this will be set.
@@ -247,11 +248,21 @@ func _refresh_slot_sprite() -> void:
 
 ## Border pixels may extend beyond the cell; input controls remain 40px.
 ## Separate z-order keeps later opaque neighbor bases from covering the border.
-func _set_modifier_overlay(data: SlotData) -> void:
+static func mounted_art(cell: GridSlot) -> Texture2D:
+	if not cell or not cell.slot or not cell.slot.data:
+		return null
+	var data := cell.slot.data
+	var equipment := cell.slot.get_applied_modifier_data()
+	if equipment and equipment.is_anomalous:
+		return SlotModifierData.ANOMALOUS_ART.texture_for(data.id, true, data.modifier_overlay_texture)
+	return data.modifier_overlay_texture
+
+
+func _set_modifier_overlay(data: SlotData, cell: GridSlot = null) -> void:
 	if data:
 		_clear_modifier_icon()
 	if _modifier_overlay:
-		_modifier_overlay.texture = data.modifier_overlay_texture if data else null
+		_modifier_overlay.texture = mounted_art(cell) if cell else (data.modifier_overlay_texture if data else null)
 		_modifier_overlay.visible = _modifier_overlay.texture != null
 	_position_modifier_overlay()
 	_update_modifier_clipping()
@@ -460,7 +471,7 @@ func update_slot_info(slot: GridSlot) -> void:
 				modifier_key = String(applied_modifiers.keys()[0])
 
 		if not modifier_key.is_empty() or (slot.slot.data and slot.slot.data.id != "default"):
-			_set_modifier_overlay(slot.slot.data)
+			_set_modifier_overlay(slot.slot.data, slot)
 			var modifier_texture := _get_modifier_texture(slot.slot.data, modifier_key)
 			if _slot_sprite and modifier_texture:
 				_slot_sprite.texture = modifier_texture
@@ -1070,6 +1081,11 @@ func _bind_liquid_field(slot: GridSlot) -> void:
 	_mana_material.set_shader_parameter("red_divider_joints",true)
 	_mana_material.set_shader_parameter("divider_accent",Vector3(171,148,122)/255.0)
 	_mana_material.set_shader_parameter("divider_highlight",Vector3(252,167,144)/255.0)
+	if not slot.slot.get_meta("can_receive_modifiers", true):
+		var frame := BronzeFrame.texture_for(group)
+		if frame:
+			_mana_material.set_shader_parameter("bronze_frame", frame)
+			_mana_material.set_shader_parameter("bronze_enabled", true)
 	_slot_sprite.material = _mana_material
 	set_process(true)
 

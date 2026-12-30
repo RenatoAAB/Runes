@@ -53,8 +53,6 @@ static func build_rune_effect_pages(rune: RuneInstance, ctx: EffectContext, can_
 		if local and effect.condition is ConditionElementAdjacentNew:
 			var adjacent := effect.condition as ConditionElementAdjacentNew
 			description += "  %d/%d" % [adjacent.get_highlight_slots(local).size(), adjacent.min_count]
-		if state == GameEffect.PreviewCondition.BYPASSED:
-			description += "  (Condição dispensada pelo Refractor)"
 		var page := EffectDiagram.describe(effect, local, enabled)
 		page.condition_status = EffectDiagram.condition_status(effect, local, state)
 		page.merge({"index": index, "text": description, "symbols": TooltipFormatter.glyph_text(page.glyphs), "subject": subject, "enabled": enabled, "conditional": effect.condition != null or effect.requires_soul})
@@ -101,6 +99,8 @@ static func build_slot_tooltip(slot: GridSlot, include_modifier := true) -> Stri
 			if modifier_data.id == "slot_accumulator":
 				var perma_buff = slot.slot.equipment.stored_score
 				text += "[color=yellow]%s[/color]\n" % (TooltipTexts.LABEL_ACCUMULATED_BUFF % perma_buff)
+			if modifier_data.id == "slot_charger":
+				text += "[color=yellow]%s[/color]\n" % (TooltipTexts.LABEL_STORED_CHARGES % slot.slot.equipment.stored_charges)
 
 	# Multiplier
 	var mult = slot_info.get("multiplier", 1.0)

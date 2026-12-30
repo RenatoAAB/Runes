@@ -10,6 +10,6 @@
 script = ExtResource("1")
 id = "slot_charger"
 slot_name = "Charger"
-description = "A runa posicionada aqui tem +1 ativação."
+description = "Guarde as cargas que sobrarem aqui. Devolva-as na próxima rodada."
 texture = ExtResource("art_base")
 modifier_overlay_texture = ExtResource("art_overlay")

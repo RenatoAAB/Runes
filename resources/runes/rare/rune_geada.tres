@@ -9,7 +9,7 @@
 script = ExtResource("1_data")
 id = "geada"
 rune_name = "Geada"
-description = "Ative todas as runas da coluna simultaneamente. Runas com 0 ativacoes recebem +1 ativacao no lugar."
+description = "Ative juntas as demais runas da coluna. Elas ganham +1 carga se não ativarem."
 rarity = 2
 elements = Array[int]([1, 3])
 textures = Array[Texture2D]([ExtResource("4_f3g1c")])

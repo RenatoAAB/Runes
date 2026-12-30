@@ -64,12 +64,25 @@ func get_preview_description(ctx: EffectContext, _selector: EffectSelector, effe
 	return get_description_with_context(ctx) if ctx else get_description_colored(effect_index)
 
 
+## True when the rule reads the source's four sides, which a Refractor widens.
+func reads_sides() -> bool:
+	return false
+
+
 func get_value_source_slots(ctx: EffectContext) -> Array[GridSlot]:
 	return []
 
 
 func get_keywords() -> Array[StringName]:
 	return []
+
+
+func _gain_permanent_score(rune: RuneInstance, slot: GridSlot, amount: int, battle: BattleContext) -> void:
+	if slot and slot.rune == rune:
+		slot.gain_permanent_score(amount, battle)
+	else:
+		# The rune left its slot during this same reading.
+		rune.permanent_buffs["score_bonus"] = rune.permanent_buffs.get("score_bonus", 0) + amount
 
 
 ## Returns buff multiplier for runes in an Enhancer slot.

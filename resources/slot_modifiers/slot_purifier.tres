@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_purifier"
 display_name = "Purifier"
-description = "Ao recolher Anomalia neste slot ocupado, triplique os pontos da runa."
+description = "Se houver Anomalia aqui, consuma-a e a runa pontua ×3."
 rarity = 0
 modifier_type = 5
 value = 0.0

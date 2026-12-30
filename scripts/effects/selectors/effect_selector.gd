@@ -8,6 +8,11 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 	return []
 
 
+## True when the rule reads the source's four sides, which a Refractor widens.
+func reads_sides() -> bool:
+	return false
+
+
 func get_preview(ctx: EffectContext) -> Array[GridSlot]:
 	return select(ctx)
 

@@ -15,7 +15,7 @@ func execute(ctx: EffectContext, _targets: Array[GridSlot]) -> void:
 
 	var slots_to_destroy: Array[GridSlot] = []
 	slots_to_destroy.append(ctx.source_slot)
-	slots_to_destroy.append_array(ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, include_diagonals))
+	slots_to_destroy.append_array(ctx.battle.grid.get_sides(ctx.source_slot, include_diagonals))
 
 	var destroyed: Dictionary = {}
 	for slot in slots_to_destroy:

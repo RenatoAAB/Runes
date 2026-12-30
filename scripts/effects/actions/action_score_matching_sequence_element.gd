@@ -25,8 +25,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 			if elem in rune_elements:
 				var mult = _get_enhancer_multiplier(slot)
 				var final_amount = amount * mult
-				var current = slot.rune.permanent_buffs.get("score_bonus", 0)
-				slot.rune.permanent_buffs["score_bonus"] = current + final_amount
+				slot.gain_permanent_score(final_amount, ctx.battle)
 				if final_amount != 0:
 					ctx.resolved(&"score_permanent", slot)
 				EffectLogger.log_score(ctx, final_amount, slot.rune.data.id if slot.rune.data else "?")

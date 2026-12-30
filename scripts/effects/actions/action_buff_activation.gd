@@ -88,3 +88,7 @@ func get_keywords() -> Array[StringName]:
 	if is_permanent:
 		kw.append(Keywords.PERMANENT)
 	return kw
+
+
+func reads_sides() -> bool:
+	return value != null and value.reads_sides()

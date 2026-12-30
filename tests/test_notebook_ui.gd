@@ -250,7 +250,7 @@ func inspect_live_slot(manager: TooltipManager, coord: Vector2i) -> void:
 	main.grid_ui_slots[empty_coord].update_slot_info(empty)
 	await move_mouse(center(main.grid_ui_slots[empty_coord]))
 	var summary := manager.label.get_parsed_text()
-	check(summary.contains("Petrificado") and summary.contains("×2"), "An empty slot lists its restriction and available souls together")
+	check(summary.contains("Cristalizado") and summary.contains("×2"), "An empty slot lists its restriction and available souls together")
 	await capture_sheet("petrificado", manager.notebook)
 	empty.slot.clear_residue("petrified")
 	empty.loose_souls = 0
@@ -274,7 +274,7 @@ func inspect_live_slot(manager: TooltipManager, coord: Vector2i) -> void:
 	await move_mouse(center(ui.rune_ui))
 	var purified := manager.label.get_parsed_text().replace(" ", " ")
 	var record: Dictionary = manager.notebook._last_data
-	check(record.details.contains("×3 nos pontos") and record.details.contains("sem gastar mana") and not purified.contains("−2 de mana"), "Purifier conversion is preserved outside the rule")
+	check(record.details.contains("×3 nos pontos") and record.details.contains("sem gastar mana") and not purified.contains("−1 de mana"), "Purifier conversion is preserved outside the rule")
 	check("permanent" in record.marks and "anomaly" in record.marks and purified.contains("+13") and not purified.contains("Nesta runa"), "A permanent gain sits beside the score with separate slot marks")
 	await capture_sheet("purificador", manager.notebook)
 	await move_mouse(Vector2(630, 60))
@@ -375,13 +375,13 @@ func inspect_editorial_rules(manager: TooltipManager, coords: Array, original: A
 		await move_mouse(center(main.grid_ui_slots[coords[i]].rune_ui))
 		var sheet := manager.notebook
 		var compact := sheet.label.get_parsed_text().replace("\u00a0", " ")
-		check(sheet.visible and not compact.contains("perde 2 de mana"), "Hover opens the compact rule alone for " + id)
+		check(sheet.visible and not compact.contains("perde 1 de mana"), "Hover opens the compact rule alone for " + id)
 		match id:
-			"empatia": check(compact.contains("Se conseguir") and compact.contains("última runa"), "Empatia links the copy to payment")
+			"empatia": check(compact.contains("slot anterior"), "Empatia names the slot it copies")
 			"gelo": check(compact.contains("por carga restante"), "Gelo keeps its gain rule")
 			"corrente": check(compact.contains("Recue"), "Corrente keeps its movement rule")
-			"golem": check(compact.contains("Se vivo e em Formação Rochosa, consuma") and sheet.label.text.contains(NotebookContent.LIFE_INK), "Golem conditions the consumption on both formation and life")
-			"djinn": check(compact.contains("ao seu lado") and sheet.label.text.contains(NotebookContent.LIFE_INK), "Djinn names its current neighborhood")
+			"golem": check(compact.contains("Se vivo, pontue também") and sheet.label.text.contains(NotebookContent.LIFE_INK), "Golem conditions the extra points on life")
+			"djinn": check(compact.contains("Se vivo, ative ali os 4 lados") and sheet.label.text.contains(NotebookContent.LIFE_INK), "Djinn names its current neighborhood")
 		check(not sheet.result.visible and not sheet._result_rule.visible, "No projected result or divider for " + id)
 		await capture_sheet("editorial-" + id, sheet)
 		if id == "golem":

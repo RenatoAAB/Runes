@@ -69,6 +69,7 @@ enum EffectTrigger {
 	ON_CREATED,             # When the rune is created during the round
 	PASSIVE,                # Always active (for permanent buffs, checked contextually)
 	ON_BUFF_RECEIVED,       # When a permanent buff is applied to this rune
+	ON_REWIND_PASSED,       # When a reader rewind crosses or lands on this slot
 }
 
 enum Tier {

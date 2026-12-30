@@ -1,15 +1,12 @@
 class_name SlotPayloadAccumulatorStore
 extends SlotEffectPayload
 
-## Stores permanent score bonus from the current rune.
+## Ends the payment of the stored points when the reading finishes.
+## The points themselves were kept as the rune earned them (GridSlot.gain_permanent_score).
 
-func execute(context: BattleContext, slot: GridSlot) -> void:
-	if not slot or slot.is_empty() or not slot.slot:
-		return
-	var equipment := slot.slot.equipment
-	equipment.bonus.clear()
-	if equipment.store_score(slot.rune.permanent_buffs.get("score_bonus", 0)):
-		ModifierActivationEvents.emit_result(context, slot, "slot_accumulator")
+func execute(_context: BattleContext, slot: GridSlot) -> void:
+	if slot and slot.slot:
+		slot.slot.equipment.release()
 
 func get_description() -> String:
-	return "Stores permanent score bonus"
+	return "Encerra o pagamento dos pontos guardados"

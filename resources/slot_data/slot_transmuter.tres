@@ -10,6 +10,6 @@
 script = ExtResource("1")
 id = "slot_transmuter"
 slot_name = "Transmuter"
-description = "A runa aqui ganha o elemento da runa anterior."
+description = "A runa deste slot herda um elemento novo da runa anterior. O ganho é permanente."
 texture = ExtResource("art_base")
 modifier_overlay_texture = ExtResource("art_overlay")

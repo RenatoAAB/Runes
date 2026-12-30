@@ -686,7 +686,7 @@ func _rune_entry(rune: Dictionary, y: float) -> float:
 		for kind in rune.get(event[0],{}):
 			var count := int(rune[event[0]][kind])
 			if count>0:
-				var state_parts: Array = [{"text":("petrificou" if event[1]=="produced" else "removeu") if kind=="petrified" else ("produziu" if event[1]=="produced" else "consumiu")}]
+				var state_parts: Array = [{"text":("cristalizou" if event[1]=="produced" else "removeu") if kind=="petrified" else ("produziu" if event[1]=="produced" else "consumiu")}]
 				if kind in ["petrified","mana_residue","mana_anomaly"]:
 					state_parts.append({"symbol":str(kind)})
 				else:
@@ -701,13 +701,13 @@ func _rune_entry(rune: Dictionary, y: float) -> float:
 	return y+4
 
 ## Presentation-only totals: the ledger retains all observations for auditing.
-## Stored score is a monotonically increasing balance, not points earned.
+## Stored score and charges are balances, not gains.
 func _aggregate_modifiers(entries: Array) -> Array:
 	var result: Array = []
 	var groups: Dictionary = {}
 	for entry in entries:
 		var kind: String = entry.get("kind", "")
-		if kind not in ["score_bonus", "stored_score"]:
+		if kind not in ["score_bonus", "stored_score", "stored_charges"]:
 			result.append(entry)
 			continue
 		var key := [entry.get("id", ""), kind, entry.get("detail", "")]
@@ -734,11 +734,12 @@ func _modifier_atom(modifier: Dictionary) -> Dictionary:
 		"score_set": parts = [{"symbol":"laser"},{"text":"fator = "+_decimal(amount)}]
 		"buff_multiplier": parts = [{"text":"bônus ×"+_decimal(amount)}]
 		"stored_score": parts = [{"symbol":"laser"},{"text":_number(amount)+" "+_plural(int(amount), "ponto guardado", "pontos guardados")}]
+		"stored_charges": parts = [{"symbol":"lightning"},{"text":_number(amount)+" "+_plural(int(amount), "carga guardada", "cargas guardadas")}]
 		"effects": parts = [{"text":"efeitos ×"+_decimal(amount)}]
 		"batch": parts = [{"symbol":"lightning"},{"text":"%s %s · %s" % [_number(amount), _plural(int(amount), "carga", "cargas"), _spent_label(int(modifier.get("detail",0)))]}]
 		"charges_preserved": parts = [{"symbol":"lightning"},{"text":"cargas preservadas"}]
 		"connected": parts = [{"symbol":"lightning"},{"text":"ativada por conexão"}]
-		"condition_bypassed": parts = [{"text":"condição dispensada"}]
+		"wide_sides": parts = [{"text":"alcançou as diagonais"}]
 		"element": parts = [{"icon":load(ElementIcons.ICON_PATHS[int(amount)]),"badge":true},{"text":"elemento"}]
 		"created": parts = [{"text":"criada"}]
 		"restored_residue": parts = [{"symbol":modifier.get("detail","")},{"text":"reposta"}]
@@ -892,7 +893,7 @@ func _build_legend() -> void:
 		["arrow_self","Ganho da própria runa"],
 		["arrow","Cargas gastas à direita"],
 		["plus","+ na runa: criada; X: destruída"],
-		["petrified","Slot petrificado"],
+		["petrified","Slot cristalizado"],
 		["mana_residue",TooltipTexts.MANA_RESIDUE],
 		["mana_anomaly",TooltipTexts.MANA_ANOMALY],
 		["heat","Calor gerado ou consumido pela runa"]]
@@ -1048,8 +1049,8 @@ func _residue_line(verb: String, count: int, kind: String, y: float) -> float:
 			return _mana_line("%s %d" % [verb,count],kind,y)
 		"petrified":
 			if verb == "Produziu":
-				return _line("Petrificou %d %s" % [count,_plural(count,"slot","slots")],y)
-			return _line("Removeu petrificação de %d %s" % [count,_plural(count,"slot","slots")],y)
+				return _line("Cristalizou %d %s" % [count,_plural(count,"slot","slots")],y)
+			return _line("Removeu cristalização de %d %s" % [count,_plural(count,"slot","slots")],y)
 		_:
 			var info := TooltipTexts.get_residue_info(kind)
 			var canonical_name := str(info.get("name",kind.replace("_"," ")))

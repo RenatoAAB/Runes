@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_catalyzer"
 display_name = "Catalyzer"
-description = "Todas as ativações da runa são ativadas de uma vez, mas gasta apenas metade das ativações (arredonda pra cima)."
+description = "Dispare todas as cargas de uma vez. Pague só metade."
 rarity = 0
 modifier_type = 5
 slot_data_override = ExtResource("2")

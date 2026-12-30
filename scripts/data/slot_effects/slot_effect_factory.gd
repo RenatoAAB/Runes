@@ -10,6 +10,7 @@ const SlotPayloadEnhancerApply = preload("res://scripts/data/slot_effects/payloa
 const SlotPayloadCreateRandomRuneIfEmpty = preload("res://scripts/data/slot_effects/payloads/slot_payload_create_random_rune_if_empty.gd")
 const SlotPayloadActivateAllConnectors = preload("res://scripts/data/slot_effects/payloads/slot_payload_activate_all_connectors.gd")
 const SlotPayloadCharger = preload("res://scripts/data/slot_effects/payloads/slot_payload_charger.gd")
+const SlotPayloadChargerStore = preload("res://scripts/data/slot_effects/payloads/slot_payload_charger_store.gd")
 const SlotPayloadResonatorApply = preload("res://scripts/data/slot_effects/payloads/slot_payload_resonator_apply.gd")
 const SlotPayloadRestoreMultiplier = preload("res://scripts/data/slot_effects/payloads/slot_payload_restore_multiplier.gd")
 const SlotPayloadIgniterApply = preload("res://scripts/data/slot_effects/payloads/slot_payload_igniter_apply.gd")
@@ -33,6 +34,7 @@ static func build(slot_id: String) -> Array[SlotEffect]:
 			effects.append(_make(SlotEffect.SlotEffectTrigger.AFTER_RUNE_READ, SlotPayloadActivateAllConnectors.new()))
 		"slot_charger":
 			effects.append(_make(SlotEffect.SlotEffectTrigger.ROUND_START, SlotPayloadCharger.new()))
+			effects.append(_make(SlotEffect.SlotEffectTrigger.ROUND_END, SlotPayloadChargerStore.new()))
 		"slot_resonator":
 			var apply = SlotPayloadResonatorApply.new()
 			effects.append(_make(SlotEffect.SlotEffectTrigger.BEFORE_RUNE_READ, apply))

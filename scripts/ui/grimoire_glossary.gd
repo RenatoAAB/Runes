@@ -9,14 +9,14 @@ const ENTRIES := {
 	"vida": ["Viva", "soul", "Esta runa está viva e pode executar seus efeitos de vida.", "694180"],
 	"mana": ["Mana", "residue", "Marca que rende 1 de mana quando o leitor a recolhe.", "004687"],
 	"saldo": ["Mana", "residue", "Quantidade de mana que volta para a bolsa ao reciclar o item.", "004687"],
-	"anomalia": ["Anomalia", "anomaly", "Por padrão, ler esta marca custa 2 de mana se você tiver pelo menos 2.", "861054"],
+	"anomalia": ["Anomalia", "anomaly", "Por padrão, ler esta marca custa 1 de mana se houver saldo.", "861054"],
 	"pedra": ["Pedra", "earth", "Uma runa com este símbolo conta como Pedra.", "644429"],
 	"ar": ["Ar", "air", "Uma runa com este símbolo conta como Ar.", "006066"],
 	"agua": ["Água", "water", "Uma runa com este símbolo conta como Água.", "004687"],
 	"fogo": ["Fogo", "fire", "Uma runa com este símbolo conta como Fogo.", "a2290f"],
 	"espirito": ["Espírito", "spirit", "Uma runa com este símbolo conta como Espírito.", "694180"],
 	"calor": ["Calor", "heat", "Recurso que se acumula durante a leitura e pode ser consumido.", "a2290f"],
-	"petrificado": ["Petrificado", "stone", "A runa fica presa ao slot, mas ainda pode ativar.", "61422e"],
+	"cristalizado": ["Cristalizado", "stone", "A runa fica presa ao slot, mas ainda pode ativar.", "61422e"],
 	"mod": ["Modificador", "charger", "Altera o funcionamento de um slot e permanece nele quando a runa é trocada.", "72430a"],
 	"anomalo": ["Anômalo", "anomaly", "O slot deposita uma Anomalia a cada leitura, mesmo vazio.", "861054"],
 	"dano": ["Danificada", "stone", "Os slots abertos por esta peça não aceitam modificadores.", "8b3134"],
@@ -41,7 +41,7 @@ const ENTRIES := {
 const FORMS := {
 	"pedra":"pedra", "ar":"ar", "água":"agua", "fogo":"fogo", "espírito":"espirito",
 	"mana":"bolsa", "anomalia":"anomalia", "anomalias":"anomalia", "calor":"calor",
-	"petrificado":"petrificado", "petrificada":"petrificado", "alma":"alma", "almas":"alma",
+	"cristalize":"cristalizado", "cristalização":"cristalizado", "cristalizados":"cristalizado", "cristalizado":"cristalizado", "cristalizada":"cristalizado", "alma":"alma", "almas":"alma",
 	"viva":"vida", "vivo":"vida", "sem alma":"semalma", "modificador":"mod", "modificadores":"mod",
 	"anômalo":"anomalo", "anômala":"anomalo", "danificada":"dano", "danificado":"dano",
 	"carga":"carga", "cargas":"carga", "ponto":"pontos", "pontos":"pontos", "pontue":"pontos",
@@ -52,7 +52,7 @@ const FORMS := {
 	"recue":"recuo", "recuo":"recuo", "recuar":"recuo",
 }
 const SYMBOLS := {
-	"score":"pontos", "activation":"carga", "permanent":"bonus", "stone":"petrificado",
+	"score":"pontos", "activation":"carga", "permanent":"bonus", "stone":"cristalizado",
 	"soul":"alma", "anomaly":"anomalia", "residue":"mana", "heat":"calor", "multiplier":"mult",
 	"passive":"passiva", "fire":"fogo", "water":"agua", "earth":"pedra", "air":"ar", "spirit":"espirito"
 }

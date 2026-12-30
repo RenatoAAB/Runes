@@ -128,6 +128,9 @@ func start_sequence() -> void:
 	battle_context = BattleContext.new(grid_manager)
 	battle_context.score_event.connect(_on_score_event)
 	battle_context.reader_jump_request.connect(_on_reader_jump_request)
+	if panel_instance:
+		battle_context.mana_feeds_relic = panel_instance.attached_relics.any(func(relic: RelicInstance) -> bool:
+			return relic and relic.is_active and relic.data.calculator is RelicCalcPerManaCollected)
 	# Share EventBus reference with context for destroy/create notifications
 	battle_context.event_bus = event_bus
 	
@@ -314,7 +317,13 @@ func has_light_contact(slot: GridSlot) -> bool:
 func _contact_can_react(slot: GridSlot) -> bool:
 	return (slot.rune and slot.rune.can_activate()) or slot.slot.has_residue() or slot.slot.has_anomalous_flag() or slot.slot.has_modifier("anomalous")
 
+## Only the first teaching pass asks for a visible stop at an exhausted socket.
+## This affects travel time alone, never recharge, score or activation.
+var guided_return := Vector2i(-1,-1)
+
 func _has_pending_contact(from_index: int) -> bool:
+	if from_index >= 0 and from_index < traversal_order.size() and traversal_order[from_index] == guided_return:
+		return true
 	for i in range(from_index, traversal_order.size()):
 		var slot := grid_manager.get_slot(traversal_order[i])
 		if slot and not slot.is_void() and _contact_can_react(slot):

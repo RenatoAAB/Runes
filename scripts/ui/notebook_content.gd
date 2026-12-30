@@ -22,20 +22,20 @@ const ACCENTS := {
 # anomalous duplicate, or its slot effects are constructed by SlotEffectFactory.
 const MODIFIERS := {
 	"slot_accumulator": [
-		"{score}Some o bônus guardado aos pontos da runa.\n{permanent}Guarde o maior bônus permanente de pontos dela.",
-		"[b]Ao ativar[/b]\nAplique o bônus guardado à runa que ativar neste slot.\n\n[b]Após a leitura[/b]\nSe o bônus permanente de pontos da runa superar o valor guardado, o slot guarda o novo valor.",
-		"{permanent}maior bônus → slot → {score}runa"],
+		"{permanent}Pontos permanentes ganhos aqui também ficam no slot. {score}Toda runa aqui tem esses pontos extras.",
+		"[b]Ao ganhar[/b]\nCada ponto permanente que uma runa ganhar neste slot soma também ao slot, sem sair da runa.\n\n[b]Ao ativar[/b]\nA runa que ativar aqui soma os pontos do slot aos seus, inclusive a que os gerou.",
+		"{permanent}ganho → slot → {score}runa"],
 	"slot_catalyzer": [
-		"Dispare todas as cargas restantes numa leitura. Pague metade das cargas, arredondando para cima.",
-		"Conte as cargas da runa no início da leitura. Com três restantes, ela ativa até três vezes e paga duas cargas.",
+		"Dispare todas as cargas de uma vez. Pague só metade.",
+		"Conte as cargas da runa no início da leitura e arredonde o pagamento para cima. Com três restantes, ela ativa até três vezes e paga duas cargas.",
 		"{activation}cargas → disparos em série"],
 	"slot_charger": [
-		"No início da rodada, dê +1 carga à runa deste slot.",
-		"A runa precisa estar no slot quando a rodada começa. O bônus dura essa rodada.",
-		"slot → {activation}+1 carga"],
+		"Guarde as {activation}cargas que sobrarem aqui. Devolva-as na próxima rodada.",
+		"Ao fim da leitura, o slot guarda as cargas que a runa não usou. No início da rodada seguinte, a runa que estiver aqui recebe essas cargas por uma rodada. Se o slot estiver vazio, ele continua guardando.",
+		"{activation}cargas restantes → próxima rodada"],
 	"slot_condenser": [
-		"Reponha {residue}Mana ou {anomaly}Anomalia após leitura ou consumo.",
-		"A marca ainda produz seu efeito de leitura ou paga o custo da runa. Reponha no mesmo slot a marca física que foi gasta.",
+		"{residue}Mana e {anomaly}Anomalia neste slot nunca acabam.",
+		"A marca ainda produz seu efeito de leitura ou paga o custo da runa. Depois disso, volta ao mesmo slot.",
 		"marca consumida → mesmo slot"],
 	"slot_conector": [
 		"Após ler esta runa, ative as runas dos outros conectores.",
@@ -46,8 +46,8 @@ const MODIFIERS := {
 		"O sorteio usa o catálogo de runas. Um slot ocupado mantém a runa que já está nele.",
 		"slot vazio → runa criada"],
 	"slot_enhancer": [
-		"Dobre os bônus de pontos, cargas e recuo recebidos por efeitos neste slot.",
-		"O ganho adicional acompanha a duração do bônus original. Um bônus permanente de +10 pontos concedido por um efeito de pontuação passa a +20.",
+		"Dobre os bônus que a runa aqui receber.",
+		"Vale para bônus de pontos, cargas e recuo dados por efeitos. O ganho adicional dura o mesmo que o bônus original. Um bônus permanente de +10 pontos passa a +20.",
 		"bônus recebido → {multiplier}×2"],
 	"slot_igniter": [
 		"Runas de {fire}Fogo pontuam ×3 neste slot.",
@@ -58,13 +58,13 @@ const MODIFIERS := {
 		"A repetição também vale para híbridas com Ar. Ela preserva a carga que seria gasta na segunda execução.",
 		"{air}runa de Ar → 2 cargas"],
 	"slot_purifier": [
-		"Ao recolher {anomaly}Anomalia neste slot ocupado, triplique os pontos da runa.",
-		"Com uma runa, o Purifier recolhe a Anomalia antes de a runa ativar, evita o gasto de mana e aplica ×3. Em um slot vazio, você perde 2 de mana se tiver pelo menos 2.",
+		"Se houver {anomaly}Anomalia aqui, consuma-a e a runa pontua ×3.",
+		"O Purifier recolhe a Anomalia antes de a runa ativar e evita o gasto de mana. Em um slot vazio, você perde 1 de mana se houver saldo.",
 		"{anomaly}Anomalia → {multiplier}×3"],
 	"slot_refractor": [
-		"Ignore condições neste slot. Alvos, custos e Alma continuam obrigatórios quando exigidos.",
-		"Uma runa pode ativar o efeito mesmo com vizinhas de outro elemento ou fora da Formação Rochosa.",
-		"condição dispensada → efeito"],
+		"Para a runa aqui, os 4 lados incluem as diagonais.",
+		"Condições, alvos e custos que olham os quatro lados ou as vizinhas passam a olhar os oito slots ao redor. A Formação Rochosa continua ligada só pelos lados.",
+		"8 slots → {multiplier}esta runa"],
 	"slot_resonator": [
 		"Ao ativar junto com outra runa, pontue ×3.",
 		"A runa precisa participar do grupo que ativa junto.",
@@ -74,8 +74,8 @@ const MODIFIERS := {
 		"Uma Formação Rochosa reúne pelo menos duas runas de Pedra ligadas pelos lados.",
 		"Formação Rochosa → {multiplier}×2"],
 	"slot_transmuter": [
-		"A runa deste slot herda um elemento novo da última runa ativada. O ganho é permanente.",
-		"Sorteie entre os elementos novos disponíveis na runa anterior. O elemento escolhido acompanha a runa mesmo depois de ela sair do slot.",
+		"A runa deste slot herda um elemento novo da runa anterior. O ganho é permanente.",
+		"A runa anterior é a do slot que vem antes deste na ordem de leitura. Sorteie entre os elementos que ainda faltam. O elemento acompanha a runa mesmo depois de ela sair do slot.",
 		"runa anterior → elemento permanente"]
 }
 
@@ -84,15 +84,15 @@ const MODIFIERS := {
 const RELIC_UNITS := {
 	"per_activation_multiplier": ["carga restante nas runas do painel", "Some as cargas que ainda restam em todas as runas deste painel.", "Duas cargas restantes"],
 	"per_formation_multiplier": ["Formação Rochosa no painel", "Conte cada conjunto de pelo menos duas runas de Pedra ligadas pelos lados.", "Duas Formações Rochosas"],
-	"per_condition_multiplier": ["execução de efeito com condição satisfeita", "Cada execução conta uma vez, mesmo com vários alvos. Condições dispensadas pelo Refractor ficam fora da contagem.", "Duas execuções com condição satisfeita"],
+	"per_condition_multiplier": ["execução de efeito com condição satisfeita", "Cada execução conta uma vez, mesmo com vários alvos.", "Duas execuções com condição satisfeita"],
 	"per_anomaly_multiplier": ["Anomalia criada na rodada", "Conte cada criação de Anomalia registrada nesta rodada.", "Duas Anomalias criadas"],
-	"per_residue_multiplier": ["slot com estado ativo", "Conte uma vez cada slot com estado ativo, incluindo marcas e petrificação. Vários estados no mesmo slot contam uma vez.", "Dois slots com estado ativo"],
+	"per_residue_multiplier": ["slot com Mana, Anomalia ou cristalizado no fim da leitura", "Cada slot conta uma vez, mesmo com mais de uma dessas marcas. Slots vazios também contam.", "Dois slots marcados"],
 	"per_rare_plus_multiplier": ["runa rara, épica ou lendária no painel", "Conte cada runa rara, épica ou lendária presente no painel.", "Duas runas de raridade rara ou superior"],
-	"per_simultaneous_multiplier": ["cópia de runa que ativou em grupo na rodada", "Conte cada cópia uma vez na rodada, mesmo que ela participe de vários grupos.", "Duas cópias que ativaram em grupo"],
+	"per_simultaneous_multiplier": ["runa que ativou junto com outra", "Conte cada cópia uma vez na rodada, mesmo que ela participe de vários grupos.", "Duas cópias que ativaram em grupo"],
 	"per_created_multiplier": ["runa criada na rodada", "Conte os eventos de criação registrados nesta rodada, inclusive cópias criadas por outras runas.", "Duas runas criadas"],
 	"per_destroyed_multiplier": ["runa destruída na rodada", "Conte os eventos de destruição registrados nesta rodada.", "Duas runas destruídas"],
 	"per_type_multiplier": ["tipo diferente de modificador aplicado no painel", "Conte cada tipo instalado uma vez. O modificador comum e a versão anômala contam separadamente.", "Dois tipos de modificador"],
-	"per_loop_multiplier": ["loop infinito confirmado na rodada", "Conte os loops infinitos confirmados pelo leitor durante a rodada.", "Dois loops confirmados"],
+	"per_loop_multiplier": ["loop infinito", "Conte os loops infinitos confirmados pelo leitor durante a rodada.", "Dois loops confirmados"],
 	"per_empty_multiplier": ["slot aberto e vazio", "Ao fim da leitura, conte os slots abertos sem runa. Ignore os bloqueados.", "Dois slots abertos e vazios"],
 	"per_unique_multiplier": ["tipo diferente de runa ativada na rodada", "Duas cópias do mesmo tipo contam uma vez.", "Dois tipos de runa ativados"],
 	"per_unmoved_multiplier": ["runa que não foi movida na preparação", "Use a contagem de runas que permaneceram em seu lugar durante a preparação.", "Duas runas que ficaram no lugar"]
@@ -196,7 +196,7 @@ static func rune(instance: RuneInstance, pages: Array[Dictionary], price: String
 		if cell.slot.is_petrified():
 			slot_marks.append("stone")
 			if card.life_text.is_empty():
-				card.life_text = "Petrificado"
+				card.life_text = "Cristalizado"
 		if not state.is_empty():
 			notes.append("[b]Neste slot[/b]\n" + state)
 	if catalog_rules:
@@ -267,7 +267,7 @@ static func _anomaly_reading(cell: GridSlot) -> String:
 		return "×3 nos pontos e +1 de mana com Mudança." if aura else "×3 nos pontos, sem gastar mana."
 	if aura:
 		return "+1 de mana com Mudança."
-	return "−2 de mana (mínimo 2)."
+	return "−1 de mana se houver saldo."
 
 static func _state_bonuses(state: Dictionary) -> String:
 	var values := PackedStringArray()
@@ -334,6 +334,9 @@ static func modifier(data: SlotModifierData, price: String = "", slot: SlotData 
 	if slot_instance and slot_id == "slot_accumulator":
 		var stored := int(slot_instance.equipment.stored_score)
 		card.result = rich("{permanent}Bônus guardado · %+d pontos" % stored)
+	if slot_instance and slot_id == "slot_charger":
+		var kept := slot_instance.equipment.stored_charges
+		card.result = rich("{activation}Guardado · %d %s" % [kept, "carga" if kept == 1 else "cargas"])
 	_append_price(card)
 	return card
 
@@ -350,7 +353,7 @@ static func piece(data: SlotPieceData, instance: SlotPieceInstance = null, price
 	if defective:
 		card.tag = "Danificada"
 		var restriction := "Este slot recusa modificadores." if cells.size() == 1 else "Estes slots recusam modificadores."
-		card.details += "\n\n" + restriction
+		card.details += "\n\n" + restriction + " Desconto de 1 Mana por slot na compra."
 	if not cells.is_empty():
 		var side := 1
 		for cell in cells:
@@ -376,6 +379,14 @@ static func relic(data: RelicData, instance: RelicInstance = null, price: String
 	return card
 
 static func _relic_rules(calc: RelicMultiplierCalculator, fallback: String) -> PackedStringArray:
+	if calc is RelicCalcPerManaCollected:
+		var value := _number(calc.per_mana_multiplier)
+		return ["{residue}Mana não vira dinheiro. Cada Mana que o leitor recolher dá {multiplier}pontos ×%s." % value,
+			"Conte cada Mana das pilhas recolhidas pelo leitor, inclusive a Anomalia que vale como Mana. Mana gasta por runas não conta. Outras fontes de dinheiro continuam iguais.\n\nDuas Manas recolhidas dão ×%s." % _number(calc.per_mana_multiplier * calc.per_mana_multiplier)]
+	if calc is RelicCalcPerWalledRune:
+		return _relic_power(calc.per_rune_multiplier, "runa de outro elemento com Pedra nos 4 lados", "A runa do meio não pode ter Pedra. Cada um dos quatro lados precisa de uma runa com Pedra.", "Duas runas cercadas")
+	if calc is RelicCalcPerLivingRune:
+		return _relic_power(calc.per_rune_multiplier, "runa viva no painel", "Conte cada runa com Alma vinculada quando a leitura terminar.", "Duas runas vivas")
 	if calc is RelicCalcLargestFormationThreshold:
 		var threshold := str(calc.threshold_size)
 		var factor := _number(calc.threshold_multiplier)
@@ -503,6 +514,8 @@ static func _instance_notes(instance: RuneInstance, slot: SlotInstance = null) -
 		var mult := float(source.get("score_multiplier", 1.0))
 		if not is_equal_approx(mult, 1.0):
 			values.append("{multiplier}×%s nos pontos · %s" % [_number(mult), duration])
+	if instance.is_disabled:
+		values.append("Não ativa nesta rodada.")
 	if instance.next_activation_free:
 		values.append("Próxima carga gratuita.")
 	if values.is_empty():
@@ -521,12 +534,12 @@ static func _overview(data: RuneData, ctx: EffectContext) -> Dictionary:
 			scope = "Próxima runa a pontuar"
 			caption = "O fator aguarda a próxima pontuação positiva."
 		"incendio":
-			scope = "8 slots ao redor"
+			scope = "4 lados desta runa"
 			caption = "Cada runa de Ar ou Fogo conta uma vez."
 		"derretimento":
 			side = GridManager.GRID_SIZE
 			scope = "Painel inteiro"
-			caption = "Petrifique aqui antes de contar os slots."
+			caption = "Cristalize aqui antes de contar os slots."
 		"mudanca":
 			scope = "4 lados desta runa"
 			caption = "Cada Anomalia na área também vale como Mana."
@@ -542,7 +555,7 @@ static func _overview(data: RuneData, ctx: EffectContext) -> Dictionary:
 			for x in side:
 				var delta := Vector2i(x, y) - source
 				var in_scope := absi(delta.x) + absi(delta.y) == 1
-				if data.id == "derretimento" or (data.id == "incendio" and delta != Vector2i.ZERO) or in_scope:
+				if data.id == "derretimento" or in_scope:
 					cells.append(Vector2i(x, y))
 	elif ctx and data.id in ["incendio", "derretimento"]:
 		# The action itself owns the spatial and elemental filter.
@@ -557,7 +570,7 @@ static func _overview(data: RuneData, ctx: EffectContext) -> Dictionary:
 		if data.id == "derretimento" and not cells.has(source):
 			cells.append(source)
 	elif ctx and data.id in ["ninfa", "mudanca"]:
-		for slot in ctx.battle.grid.get_neighbors(source):
+		for slot in ctx.battle.grid.get_sides(ctx.source_slot):
 			if slot.is_void():
 				continue
 			var valid := slot.slot.has_specific_residue("mana_residue") if data.id == "ninfa" else slot.slot.has_state("residue:mana_anomaly")
@@ -609,8 +622,8 @@ static func overclock(used: bool, unavailable: bool) -> Dictionary:
 	elif unavailable:
 		status = "1 Mana · Sem saldo"
 	return shop_action("Overclock", status,
-		"Abra duas ofertas extras uma vez por rodada.\nCompre a expansão defeituosa e o modificador anômalo separadamente.",
-		"Por 1 Mana, abra duas ofertas extras uma vez por rodada.\n\nCompre a expansão defeituosa e o modificador anômalo separadamente.")
+		"Abra duas ofertas extras uma vez por rodada.\nCompre a expansão Danificada e o modificador Anômalo separadamente.",
+		"Por 1 Mana, abra duas ofertas extras uma vez por rodada. Compre cada item separadamente.\n\nA expansão Danificada custa 1 Mana a menos por slot e recusa modificadores. O modificador Anômalo deposita uma Anomalia a cada leitura.")
 
 
 static func relic_seal(manager: ShopManager) -> Dictionary:

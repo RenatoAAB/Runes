@@ -1,6 +1,7 @@
 extends Node2D
 
 signal heat_sent(stored: bool)
+signal discharge_progress(phase: float)
 
 const HOUSING := preload("res://sprites/ui/heat_pressure/base.png")
 const LAVA := preload("res://sprites/ui/heat_pressure/lava.png")
@@ -14,6 +15,7 @@ const DISPLAY_CAPACITY := 100
 const FIRST_UNIT_FILL := 0.30
 const CHARGE_SECONDS := 1.44
 const DISCHARGE_SECONDS := 0.24
+var discharge_seconds := DISCHARGE_SECONDS
 
 @onready var _glass: ShaderMaterial = material
 
@@ -132,8 +134,8 @@ func set_balance(value: int, bonus: int) -> void:
 		# A chain can earn and spend heat in a single engine frame.
 		# Keep the impact visible without first jumping to a full gauge.
 		_start_level = maxf(_start_level, minf(_target_level, 0.18))
-		discharge_remaining = DISCHARGE_SECONDS
-	_duration = DISCHARGE_SECONDS if spent else CHARGE_SECONDS
+		discharge_remaining = discharge_seconds
+	_duration = discharge_seconds if spent else CHARGE_SECONDS
 	_elapsed = 0.0
 	heat = value
 	_sync_flame()
@@ -167,6 +169,7 @@ func _process(delta: float) -> void:
 
 
 func _refresh() -> void:
+	discharge_progress.emit(1.0-discharge_remaining/discharge_seconds if discharge_remaining>0.0 else -1.0)
 	_glass.set_shader_parameter("surface_y", float(_surface_y()) if fill_level > 0.0 else FRAME_SIZE.y)
 	queue_redraw()
 
@@ -176,7 +179,7 @@ func _draw() -> void:
 	if fill_level > 0.0:
 		_draw_lava()
 	if discharge_remaining > 0.0:
-		var frame := mini(5, floori((1.0 - discharge_remaining / DISCHARGE_SECONDS) * 6.0))
+		var frame := mini(5, floori((1.0 - discharge_remaining / discharge_seconds) * 6.0))
 		draw_texture_rect_region(DISCHARGE, Rect2(Vector2.ZERO, FRAME_SIZE), Rect2(Vector2(frame * FRAME_SIZE.x, 0), FRAME_SIZE))
 	if _context:
 		_draw_balance()

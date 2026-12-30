@@ -65,8 +65,8 @@ func _run() -> void:
 	check(battle.successful_conditions_count == 4, "Effect records condition only once")
 	source.slot.data.id = "slot_refractor"
 	source.rune.current_activations = 1
-	check(effect.execute(ctx), "Refractor bypass still executes")
-	check(battle.successful_conditions_count == 4, "Bypass is not natural success")
+	check(not effect.execute(ctx), "Refractor never waives a condition")
+	check(battle.successful_conditions_count == 4, "A failed condition is not counted")
 	source.slot.data.id = "default"
 	battle.reset_round_state()
 	check(battle.successful_conditions_count == 0, "Round resets conditions")
@@ -95,10 +95,10 @@ func _run() -> void:
 	exhausted_two.rune.current_activations = 1
 	var geada := load("res://resources/effects/rune_effects/ge_s3_trigger_or_buff_column.tres") as GameEffect
 	check(geada.execute(ctx), "Geada executes")
-	check(battle.successful_conditions_count == 3, "Geada counts once for two exhausted targets")
-	check(exhausted.rune.get_max_activations() == 2, "Geada refunds exhausted target")
+	check(battle.successful_conditions_count == 2, "Geada has no requirement to count")
+	check(exhausted.rune.get_max_activations() == 2 and exhausted_two.rune.get_max_activations() == 2, "Geada refunds exhausted target")
 	check(exhausted.rune.current_activations == 1, "Geada does not activate refunded target")
-	check(disabled.rune.get_max_activations() == 1, "Disabled target with charges is not exhausted")
+	check(disabled.rune.get_max_activations() == 2, "A disabled target did not activate, so it is refunded too")
 	check(charged.rune.current_activations == 1, "Charged target activates normally")
 	var no_charges := load("res://resources/effects/shared/conditions/condition_no_remaining_activations.tres") as NewEffectCondition
 	geada = geada.duplicate() as GameEffect
@@ -106,10 +106,10 @@ func _run() -> void:
 	exhausted.rune.current_activations = exhausted.rune.get_max_activations()
 	exhausted_two.rune.current_activations = exhausted_two.rune.get_max_activations()
 	check(geada.execute(ctx), "Geada executes again with outer and target requirements")
-	check(battle.successful_conditions_count == 4, "New execution counts once despite outer and multiple target requirements")
+	check(battle.successful_conditions_count == 3, "An outer requirement counts once despite many targets")
 	var stats := BattleRoundStatistics.build_from(battle, grid)
 	var alchemist := RelicCalcPerSuccessfulCondition.new()
-	check(is_equal_approx(alchemist.calculate_multiplier(stats), pow(1.05, 4)), "Alchemist consumes modeled condition total")
+	check(is_equal_approx(alchemist.calculate_multiplier(stats), pow(1.05, 3)), "Alchemist consumes modeled condition total")
 	var nested_action := NestedConditionalAction.new()
 	nested_action.requirement = no_charges
 	nested_action.nested_effect = GameEffect.new()
@@ -121,9 +121,9 @@ func _run() -> void:
 	outer.selector = SelectorSelf.new()
 	outer.action = nested_action
 	check(outer.execute(ctx), "Nested effect reuses context")
-	check(battle.successful_conditions_count == 6, "Parent and nested effect count once each, restoring parent scope")
+	check(battle.successful_conditions_count == 5, "Parent and nested effect count once each, restoring parent scope")
 	outer.execute(ctx)
-	check(battle.successful_conditions_count == 8, "Repeated nested execution starts fresh scopes")
+	check(battle.successful_conditions_count == 7, "Repeated nested execution starts fresh scopes")
 	grid.free()
 	print("GAMEPLAY CONDITIONS: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

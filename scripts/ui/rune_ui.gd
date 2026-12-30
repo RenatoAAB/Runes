@@ -45,6 +45,19 @@ var soul_offset := Vector2.ZERO:
 var _read_focus_reader: Reader
 var _read_focus_generation := -1
 var _read_focus_material: ShaderMaterial
+# Use the face's native UVs. The moving silhouette and its light stay together.
+var lesson_light := -1.0
+var ember := -1.0
+
+func set_lesson_light(t:float) -> void:
+	if lesson_light == t: return
+	lesson_light = t
+	_update_read_material()
+
+func set_ember(t:float) -> void:
+	ember = t
+	_update_read_material()
+
 var _mineral_contact := Vector2.ZERO
 
 func set_mineral_contact(contact: Vector2) -> void:
@@ -66,12 +79,14 @@ func set_read_focus(active: bool, source: Reader = null, lift: bool = false) -> 
 	_update_read_material()
 
 func _update_read_material() -> void:
-	var needs_pose := (_dragging or review_hover or read_focus_active or loop_heat > 0.0
+	var needs_pose := (lesson_light >= 0.0 or ember >= 0.0 or _dragging or review_hover or read_focus_active or loop_heat > 0.0
 		or soul_offset != Vector2.ZERO or _mineral_contact.x > 0.0)
 	if needs_pose and not _read_focus_material:
 		_read_focus_material = ShaderMaterial.new()
 		_read_focus_material.shader = preload("res://resources/shaders/rune_read_focus.gdshader")
 	if needs_pose:
+		_read_focus_material.set_shader_parameter("lesson_light", -1.0 if _dragging else lesson_light)
+		_read_focus_material.set_shader_parameter("ember", ember)
 		_read_focus_material.set_shader_parameter("loop_heat", loop_heat)
 		_read_focus_material.set_shader_parameter("outline", read_focus_active or review_hover)
 		_read_focus_material.set_shader_parameter("focus_time", _review_time * 0.4 if review_hover else read_focus_elapsed)

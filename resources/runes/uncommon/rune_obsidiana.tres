@@ -1,47 +1,44 @@
 [gd_resource type="Resource" script_class="RuneData" load_steps=14 format=3 uid="uid://b2fdul3bv22lu"]
 
-[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="ext_1"]
-[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="ext_2"]
-[ext_resource type="Texture2D" path="res://sprites/runes/obsidiana.png" id="ext_3"]
-[ext_resource type="Resource" path="res://resources/effects/rune_effects/ge_petrify_self.tres" id="ext_4"]
-[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_self.tres" id="ext_5"]
-[ext_resource type="Script" path="res://scripts/effects/actions/action_scale_permanent_score.gd" id="ext_6"]
-
-[ext_resource type="Script" path="res://scripts/effects/actions/action_score.gd" id="score"]
-[ext_resource type="Script" path="res://scripts/effects/value_resolver.gd" id="value"]
-
-[sub_resource type="Resource" id="points"]
-script = ExtResource("value")
-base = 0.0
-
-[sub_resource type="Resource" id="award"]
-script = ExtResource("score")
-value = SubResource("points")
-
-[sub_resource type="Resource" id="pay"]
-script = ExtResource("ext_2")
-selector = ExtResource("ext_5")
-action = SubResource("award")
-description_override = "Pontue o bônus acumulado."
+[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="x1"]
+[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="x2"]
+[ext_resource type="Texture2D" path="res://sprites/runes/obsidiana.png" id="x3"]
+[ext_resource type="Resource" path="res://resources/effects/rune_effects/ge_petrify_self.tres" id="x4"]
+[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_self.tres" id="x5"]
+[ext_resource type="Script" path="res://scripts/effects/actions/action_scale_permanent_score.gd" id="x6"]
+[ext_resource type="Script" path="res://scripts/effects/actions/action_score.gd" id="x7"]
+[ext_resource type="Script" path="res://scripts/effects/value_resolver.gd" id="x8"]
 
 [sub_resource type="Resource" id="part_1"]
-script = ExtResource("ext_6")
+script = ExtResource("x6")
 payment = 1
 points_per_unit = 50
 is_permanent = true
 
 [sub_resource type="Resource" id="part_2"]
-script = ExtResource("ext_2")
-selector = ExtResource("ext_5")
+script = ExtResource("x2")
+selector = ExtResource("x5")
 action = SubResource("part_1")
-description_override = "Ganhe +50 pontos permanentes por slot petrificado no painel."
+
+[sub_resource type="Resource" id="part_3"]
+script = ExtResource("x8")
+base = 50.0
+
+[sub_resource type="Resource" id="part_4"]
+script = ExtResource("x7")
+value = SubResource("part_3")
+
+[sub_resource type="Resource" id="part_5"]
+script = ExtResource("x2")
+selector = ExtResource("x5")
+action = SubResource("part_4")
 
 [resource]
-script = ExtResource("ext_1")
+script = ExtResource("x1")
 id = "obsidiana"
 rune_name = "Obsidiana"
-description = "Petrifique seu slot. Ganhe +50 pontos permanentes por slot petrificado no painel. Pontue o bônus acumulado."
+description = "Cristalize este slot. Ganhe +50 pontos permanentes por slot cristalizado. Pontue 50."
 rarity = 1
 elements = Array[int]([0, 2])
-textures = Array[Texture2D]([ExtResource("ext_3")])
-effects = Array[ExtResource("ext_2")]([ExtResource("ext_4"), SubResource("part_2"), SubResource("pay")])
+textures = Array[Texture2D]([ExtResource("x3")])
+effects = Array[ExtResource("x2")]([ExtResource("x4"), SubResource("part_2"), SubResource("part_5")])

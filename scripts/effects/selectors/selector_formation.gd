@@ -6,6 +6,7 @@ extends EffectSelector
 ## Used by Praia (+1 activation to formation) and Sedimentação (trigger all in formation).
 
 @export var include_self: bool = true
+@export var filter: SlotFilter
 
 
 func select(ctx: EffectContext) -> Array[GridSlot]:
@@ -20,7 +21,7 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 	for slot in formation:
 		if not include_self and slot == ctx.source_slot:
 			continue
-		if not slot.is_empty():
+		if not slot.is_empty() and (not filter or filter.matches(slot, ctx.battle)):
 			result.append(slot)
 
 	EffectLogger.log_selector(ctx, self, result)

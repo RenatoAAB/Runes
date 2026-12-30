@@ -1,17 +1,43 @@
-[gd_resource type="Resource" script_class="RuneData" load_steps=6 format=3 uid="uid://3dle4reqrjgg"]
+[gd_resource type="Resource" script_class="RuneData" load_steps=14 format=3 uid="uid://3dle4reqrjgg"]
 
-[ext_resource type="Script" uid="uid://s48ipf5uo7mv" path="res://scripts/data/rune_data.gd" id="1_data"]
-[ext_resource type="Script" uid="uid://d4g7y7o1d6ou" path="res://scripts/effects/game_effect.gd" id="1_tj7l5"]
-[ext_resource type="Resource" uid="uid://qiogqiccumgk" path="res://resources/effects/rune_effects/ge_score_10.tres" id="2_e1"]
-[ext_resource type="Resource" uid="uid://burl5b7harmd5" path="res://resources/effects/rune_effects/ge_s4_perm_50_if_formation_6.tres" id="3_e2"]
-[ext_resource type="Texture2D" uid="uid://bw7kpnn20dro4" path="res://sprites/runes/rubi.png" id="5_kry12"]
+[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="x1"]
+[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="x2"]
+[ext_resource type="Texture2D" path="res://sprites/runes/rubi.png" id="x3"]
+[ext_resource type="Resource" path="res://resources/effects/rune_effects/ge_score_10.tres" id="x4"]
+[ext_resource type="Script" path="res://scripts/effects/selectors/selector_formation.gd" id="x5"]
+[ext_resource type="Script" path="res://scripts/effects/slot_filter.gd" id="x6"]
+[ext_resource type="Script" path="res://scripts/effects/actions/action_score.gd" id="x7"]
+[ext_resource type="Script" path="res://scripts/effects/value_resolver.gd" id="x8"]
+
+[sub_resource type="Resource" id="part_1"]
+script = ExtResource("x6")
+slot_state = 3
+
+[sub_resource type="Resource" id="part_2"]
+script = ExtResource("x5")
+filter = SubResource("part_1")
+
+[sub_resource type="Resource" id="part_3"]
+script = ExtResource("x8")
+base = 50.0
+
+[sub_resource type="Resource" id="part_4"]
+script = ExtResource("x7")
+value = SubResource("part_3")
+is_permanent = true
+apply_mode = 1
+
+[sub_resource type="Resource" id="part_5"]
+script = ExtResource("x2")
+selector = SubResource("part_2")
+action = SubResource("part_4")
 
 [resource]
-script = ExtResource("1_data")
+script = ExtResource("x1")
 id = "rubi"
 rune_name = "Rubi"
-description = "+10 pontos. +50 pontos permanentes se a Formação Rochosa tem pelo menos 6 terras."
+description = "Pontue 10. Dê +50 pontos permanentes às runas cristalizadas da sua Formação Rochosa."
 rarity = 1
 elements = Array[int]([2])
-textures = Array[Texture2D]([ExtResource("5_kry12")])
-effects = Array[ExtResource("1_tj7l5")]([ExtResource("2_e1"), ExtResource("3_e2")])
+textures = Array[Texture2D]([ExtResource("x3")])
+effects = Array[ExtResource("x2")]([ExtResource("x4"), SubResource("part_5")])

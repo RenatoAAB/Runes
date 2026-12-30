@@ -191,8 +191,7 @@ func check_equipment() -> void:
 	cell.slot.apply_residue("mana_anomaly")
 	cell.slot.apply_modifier(acc)
 	check(not cell.slot.has_anomalous_flag() and cell.slot.has_specific_residue("mana_anomaly"), "Replacement retires producer and preserves residue")
-	cell.rune.permanent_buffs.score_bonus = 12
-	cell.on_rune_activation(ctx)
+	cell.gain_permanent_score(12, ctx)
 	cell.on_before_rune_read(ctx)
 	check(cell.rune.stat_modifiers.score_bonus == 12, "Accumulator applies memory")
 	cell.slot.apply_modifier(other)

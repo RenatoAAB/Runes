@@ -32,7 +32,7 @@ A prática livre começa sem The Machine no inventário e repete leituras sem pa
 
 ## Regras do manuscrito e Anotações da rodada
 
-A suíte `notebook_rules` usa o leitor da partida para conferir os efeitos de Empatia, Gelo e Corrente. As fichas do painel mostram as regras sem antecipar o resultado. Os resultados da rodada ficam restritos à revisão. O painel preserva os bônus permanentes da runa. O saldo do Acumulador dura enquanto a mesma cópia estiver instalada. Cobre ativações gratuitas, a última carga, cópias sucessivas, um Refractor sem Resíduo e o início de outra rodada. Verifica também o Golem dentro e fora de uma formação, o Djinn sem destino, o saldo da Anomalia Mânica, as posições bloqueadas de O Nada e as variantes contadas por O Engenheiro.
+A suíte `notebook_rules` usa o leitor da partida para conferir os efeitos de Empatia, Gelo e Corrente. As fichas do painel mostram as regras sem antecipar o resultado. Os resultados da rodada ficam restritos à revisão. O painel preserva os bônus permanentes da runa. O saldo do Acumulador dura enquanto a mesma cópia estiver instalada. Cobre ativações gratuitas, a última carga e Empatias em sequência, que repetem a runa do slot anterior. Verifica também o Golem vivo dentro e fora de uma formação, o Djinn sem destino, o saldo da Anomalia Mânica, as posições bloqueadas de O Nada e as variantes contadas por O Engenheiro.
 
 O mesmo teste percorre as fichas do catálogo, confere custos, unidades e exemplos de relíquia e diferencia os slots ao alcance das runas que de fato podem receber cada efeito. A suíte `notebook_ui` aponta para cinco runas na cena principal, confere que Shift e os atalhos de página são ignorados e vira folhas inteiras com a roda do mouse nos dois sentidos. Ao passar o mouse sobre um slot ocupado ou vazio, verifica as marcas presentes, o efeito na leitura, a duração dos bônus e as Almas disponíveis. Verifica se as marcas consumidas somem da ficha, se um bônus aparece uma só vez e como Mudança e Purifier alteram a leitura da Anomalia. Abre o pedestal de Pedra e o Overclock com o mouse. Com `--suite notebook_ui --render`, as capturas de cada exemplo ficam na cópia de testes para revisão visual. As suítes `panel_inscription` e `round_ui` conferem a ordem de execução, os textos personalizados e os valores registrados nas Anotações.
 
@@ -241,8 +241,8 @@ Buffs multiplicativos de runas conservam fatores por aplicação; a UI mostra o 
 quando agrupa aplicações. Vitrificado conserva o comportamento anterior.
 
 A suíte round_data inclui caminhos válidos/rejeitados de Igniter, Resonator,
-Stabilizer, Pressurizer, Purifier, Transmuter, Conector e Refractor; Charger no início
-da rodada; Catalyzer com cinco execuções e três cargas consumidas (ceil do runtime);
+Stabilizer, Pressurizer, Purifier, Transmuter, Conector e Refractor; Charger com cargas
+guardadas no início da rodada; Catalyzer com cinco execuções e três cargas consumidas (ceil do runtime);
 Accumulator com cópias aplicadas e armazenamento máximo; Dispenser vazio/ocupado;
 Condenser ocupado/vazio e consumo explícito; Enhancer em buff, ganho próprio misto,
 criação com bônus e composite de bônus zero seguido por ação não amplificada.
@@ -401,8 +401,8 @@ consultar o efeito e verifica o débito e a entrega de uma única instância.
 Uma runa com ID novo, uma composição com duas ações repetidas e uma descrição
 personalizada exercitam o mesmo caminho das runas do catálogo.
 
-Os casos de interação cobrem afinidade de Terra, condição dispensada pelo
-Refrator, arraste, troca sob o cursor parado e dois Readers. Uma runa de ensaio
+Os casos de interação cobrem afinidade de Terra, condição completada na diagonal
+pelo Refrator, arraste, troca sob o cursor parado e dois Readers. Uma runa de ensaio
 concede carga em duas direções. A consulta preserva as cargas e o próximo sorteio
 dos seletores aleatórios, inclusive em seleções encadeadas e destinos de movimento.
 Na leitura real, a Gota se desfaz, deixa resíduo na origem e dá carga permanente
@@ -494,3 +494,28 @@ Em `panel_inscription`, o mouse percorre Vida e Luz antes e depois de uma possí
 ### Estante dos grimórios
 
 Na estante, o clique esquerdo seleciona a partida e o direito consulta uma capa. A suíte `practice` abre as sete capas, consulta as runas e verifica que ler outro grimório não altera a escolha nem permite iniciar a partida errada. A roda folheia os verbetes e volta à abertura. A suíte confere os limites do livro, a folha vazia após a última runa ímpar, a saída durante a virada e a conservação da escolha, da paisagem e do estado da partida. O canto inferior esquerdo confirma a seleção.
+
+## Progressão da loja e dos grimórios
+
+- shop_reconstruction testa acesso às ações, liberação por rodada e ocupação, concessão conjunta de pedestais e máquina, adiamento do selamento e da fornalha, persistência e interrupção de uma revelação.
+- grimoire_feats testa destruição, lotes de ativação e a combinação de depósito de Mana, Anomalia e cristalização na mesma partida.
+- Conferir manualmente tinta e decoração, luzes até as órbitas e ignição, inclusive ao mudar a ordem da expansão e dos modificadores.
+
+## Páginas contextuais de desbloqueio
+
+- A suíte unlock_lessons cobre a entrada na loja, navegação com a roda, ações pagas e rejeitadas, volta ao painel, estante e persistência. A loja restrita do Cientista mantém suas próprias páginas.
+- Conferir no Godot a passagem de tinta pela superfície da água, incluindo o meio sob as ofertas, após comprar um giro elemental. Rever suportes, selo e equipamentos mantendo os alvos livres do livro.
+
+## Runas v6
+
+`python tools/run_tests.py --suite runes_v6 --godot <executável>` confere as regras fechadas em `design/runes_set_6` no vault.
+
+- Refractor amplia os quatro lados em pontos, condição, alvo, custo e passiva. Formação Rochosa continua ligada só pelos lados. O slot só pulsa quando uma diagonal participa.
+- Um recuo passa pelos slots entre a saída e a chegada, incluindo a chegada. Areia, Nuvem, Sopro e Vendaval usam esse caminho.
+- Rubi, Estalactite, Diamante, Golem, Incêndio, Erupção, Ordem, Furacão, Geada, Mar, Estagnação, Caos, Djinn e Vida têm casos válidos e casos em que nada deve acontecer.
+- Accumulator paga na mesma leitura e guarda presentes de outras runas. Charger devolve sobras uma vez e espera a próxima runa quando está vazio. Transmuter olha o slot anterior.
+- O Alquimista desvia a Mana do saldo. O Baluarte, A Criança e O Palhaço contam apenas o que o texto diz.
+- Os pesos da loja são conferidos nos níveis 1, 7 e 40.
+- Uma leitura sem ciclo reconhecível vira loop no milésimo acionamento. É a saída de segurança para painéis com Caos.
+
+A suíte usa painéis fixos. Ela não mede equilíbrio nem se um iniciante entende os textos.

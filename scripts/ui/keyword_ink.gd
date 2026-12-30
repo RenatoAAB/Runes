@@ -48,6 +48,7 @@ const MOTIFS := {
 }
 const TONES := {"sequência": "ativação", "penalidade": "anomalia", "prismático": "runa"}
 const FORMS := {
+	"formação rochosa": "pedra", "formações rochosas": "pedra",
 	"combo": "sequência", "limiar": "cristal", "adjacente": "expansão",
 	"posição": "pedra", "sincronia": "runa", "recurso": "cristal", "multiplicar": "multiplicador",
 	"escalável": "expansão", "corrente": "sequência", "gatilho": "ativação",
@@ -55,7 +56,7 @@ const FORMS := {
 	"bônus": "pontos", "renda": "pontos", "custo": "penalidade", "próprio": "runa",
 	"linha": "sequência", "coluna": "pedra", "elemento": "prismático",
 	"aleatório": "prismático", "todos": "runa", "frágil": "overclock",
-	"petrificado": "pedra", "petrificada": "pedra", "queimando": "fogo", "molhado": "água",
+	"cristalizado": "pedra", "cristalizada": "pedra", "queimando": "fogo", "molhado": "água",
 	"molhada": "água", "iluminado": "cristal", "iluminada": "cristal", "permanente": "pedra",
 	"permanentes": "pedra", "prismática": "prismático", "amaldiçoado": "penalidade",
 	"amaldiçoada": "penalidade", "desativado": "penalidade", "desativada": "penalidade",
@@ -77,7 +78,7 @@ const FORMS := {
 # Consume BBCode and image paths as units. Existing authored colors, effects
 # and the conditional "Se viva" notation already own their spans.
 static var _tokens := RegEx.create_from_string(
-	r"(*UCP)(?i)\[img[^\]]*\].*?\[/img\]|\[(color|mana_residue_fx|mana_anomaly_fx|rune_ink)[^\]]*\].*?\[/\1\]|\[[^\]]*\]|pontos percentuais|\b(?:ativação|carga)[\s\x{a0}]livre\b|\b[\p{L}]+\b")
+	r"(*UCP)(?i)\[img[^\]]*\].*?\[/img\]|\[(color|mana_residue_fx|mana_anomaly_fx|rune_ink)[^\]]*\].*?\[/\1\]|\[[^\]]*\]|pontos percentuais|\bformaç(?:ão|ões)[ \x{a0}]rochosa[s]?\b|\b(?:ativação|carga)[\s\x{a0}]livre\b|\b[\p{L}]+\b")
 
 static func style_button(button: Button, primary := false) -> void:
 	button.custom_minimum_size.y = 24

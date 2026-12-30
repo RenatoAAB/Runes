@@ -57,8 +57,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		var base_amount = score_per_consumed.resolve_int(ctx, targets)
 		var total = base_amount * consumed_count
 		if is_permanent and ctx.source_rune:
-			var current = ctx.source_rune.permanent_buffs.get("score_bonus", 0)
-			ctx.source_rune.permanent_buffs["score_bonus"] = current + total
+			_gain_permanent_score(ctx.source_rune, ctx.source_slot, total, ctx.battle)
 			if total != 0:
 				ctx.resolved(&"score_permanent")
 			EffectLogger.log_score(ctx, total, ctx.source_rune.data.id if ctx.source_rune.data else "?")

@@ -30,3 +30,15 @@ func start_game() -> void:
 	var board := get_node("../..") as MainController
 	board.victory_laser.scene_index = choice.y
 	board.get_node("UI/ShopPassage").cross()
+
+var _restoration: Node2D
+
+func start_level() -> void:
+	if _started:
+		var board := get_node("../..") as MainController
+		var profile = board.get_node("PauseMenu").record
+		if not _restoration:
+			_restoration = preload("res://scripts/ui/shop_reconstruction.gd").new()
+			_restoration.attach(board, profile)
+		profile.start_shop_round(current_level)
+	super.start_level()

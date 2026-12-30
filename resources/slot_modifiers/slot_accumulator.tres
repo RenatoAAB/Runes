@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_accumulator"
 display_name = "Accumulator"
-description = "Esse slot recebe uma cópia do buff de score permanente que uma runa em cima dele recebeu e o armazena permanentemente. Qualquer runa em cima dele recebe esse adicional ao ser ativada."
+description = "Pontos permanentes ganhos aqui também ficam no slot. Toda runa aqui tem esses pontos extras."
 rarity = 0
 modifier_type = 5
 slot_data_override = ExtResource("2")

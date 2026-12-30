@@ -55,3 +55,7 @@ text = "↑ ↓ escolher    Enter inserir"
 custom_minimum_size = Vector2(170,25)
 theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
+
+[node name="Restart" type="Button" parent="Popup/Rows"]
+text = "Começar do zero…"
+tooltip_text = "Reiniciar tutoriais, grimórios e loja"

@@ -13,6 +13,8 @@ enum MoveMode {
 	TO_NEAREST_RESIDUE,     ## Jump to nearest slot with specific residue (search backwards)
 }
 
+## Reading again in the same round may rewind further (Sopro). 0 = same steps.
+@export var later_steps := 0
 @export var mode: MoveMode = MoveMode.REWIND_STEPS
 @export var value: ValueResolver
 @export var target_element: GameEnums.Element = GameEnums.Element.FIRE
@@ -36,8 +38,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 
 	match mode:
 		MoveMode.REWIND_STEPS:
-			var steps = value.resolve_int(ctx, targets) if value else 1
-			steps += _get_reader_return_bonus(ctx)
+			var steps := rewind_steps(ctx, targets)
 			if steps <= 0:
 				return
 			target_idx = max(0, base_idx - steps)
@@ -56,6 +57,34 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 	if target_idx >= 0 and target_idx < path_length:
 		ctx.battle.set_meta("reader_pending_jump_index", target_idx)
 		ctx.battle.request_reader_jump(target_idx)
+		if target_idx < base_idx:
+			_cross_slots(ctx.battle, target_idx, base_idx)
+
+
+func rewind_steps(ctx: EffectContext, targets: Array[GridSlot]) -> int:
+	var steps := value.resolve_int(ctx, targets) if value else 1
+	# The current read is already counted while the effect executes.
+	if later_steps > 0 and ctx.source_rune.reads_this_round > (0 if ctx.previewing_read else 1):
+		steps = later_steps
+	return steps + _get_reader_return_bonus(ctx)
+
+
+## A rewind passes every slot between its start and its destination, landing included.
+## Clouds waiting for a rewind spend themselves on this one, even if they reach no rune.
+func _cross_slots(battle: BattleContext, destination: int, start: int) -> void:
+	var crossed: Array[GridSlot] = []
+	for index in range(destination, start):
+		var cell := battle.grid.get_slot(battle.get_reader_coord(index))
+		if cell and cell.rune:
+			crossed.append(cell)
+	var clouds := battle.pending_rewind_charges
+	battle.pending_rewind_charges = []
+	for cloud in clouds:
+		cloud.pour(battle, crossed)
+	for cell in crossed:
+		for effect in cell.rune.data.effects:
+			if effect.trigger == GameEnums.EffectTrigger.ON_REWIND_PASSED:
+				effect.execute(EffectContext.new(cell.rune, cell, battle))
 
 
 func _get_reader_return_bonus(ctx: EffectContext) -> int:
@@ -99,8 +128,9 @@ func get_preview_unit(_on_board: bool) -> String:
 func get_preview_amount(ctx: EffectContext, targets: Array[GridSlot]) -> String:
 	if mode != MoveMode.REWIND_STEPS or (not ctx and value and not value.per.is_empty()):
 		return ""
-	var steps := value.resolve_int(ctx, targets) if value else 1
-	return str(maxi(0, steps + _get_reader_return_bonus(ctx)))
+	if not ctx:
+		return str(value.resolve_int(ctx, targets) if value else 1)
+	return str(maxi(0, rewind_steps(ctx, targets)))
 
 
 func _step_description() -> String:
@@ -116,3 +146,7 @@ func get_value_source_slots(ctx: EffectContext) -> Array[GridSlot]:
 
 func get_keywords() -> Array[StringName]:
 	return [Keywords.MOVE]
+
+
+func reads_sides() -> bool:
+	return value != null and value.reads_sides()

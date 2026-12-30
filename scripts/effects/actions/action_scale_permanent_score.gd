@@ -17,7 +17,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 		Payment.ADJACENT_ANOMALIES:
 			var consume := ActionConsumeResidue.new()
 			consume.residue_id = "mana_anomaly"
-			for cell in ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position):
+			for cell in ctx.battle.grid.get_sides(ctx.source_slot):
 				if not cell.is_void() and cell.slot.has_specific_residue(consume.residue_id):
 					consume.execute(ctx, [cell])
 					count += 1
@@ -30,3 +30,7 @@ func get_keywords() -> Array[StringName]:
 	if payment == Payment.HEAT:
 		keys.append(Keywords.HEAT)
 	return keys
+
+
+func reads_sides() -> bool:
+	return payment == Payment.ADJACENT_ANOMALIES

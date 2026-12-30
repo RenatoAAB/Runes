@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_enhancer"
 display_name = "Enhancer"
-description = "A runa aqui ganha qualquer buff x2."
+description = "Dobre os bônus que a runa aqui receber."
 rarity = 0
 modifier_type = 5
 value = 0.0

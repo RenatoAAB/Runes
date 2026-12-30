@@ -165,7 +165,7 @@ func _input(event: InputEvent) -> void:
 func _update_tooltip() -> void:
 	if not _tooltip or not shop.shop_manager:
 		return
-	if not shop.is_visible_in_tree() or not (hovered or circle_hovered):
+	if not is_visible_in_tree() or not (hovered or circle_hovered):
 		_clear_tooltip()
 		return
 	var manager := shop.shop_manager
@@ -187,7 +187,7 @@ func _process(delta: float) -> void:
 	if orbits: orbits.advance(delta)
 	# The circle offers passive hover information; it never intercepts purchase clicks.
 	var local_pointer := shop.get_global_transform_with_canvas().affine_inverse() * pointer_position
-	circle_hovered = shop.is_visible_in_tree() and shop.shop_manager != null and shop.shop_manager.available_relics.is_empty() and _opaque(altar_hit_image,local_pointer-Vector2(473,132))
+	circle_hovered = is_visible_in_tree() and shop.shop_manager != null and shop.shop_manager.available_relics.is_empty() and _opaque(altar_hit_image,local_pointer-Vector2(473,132))
 	for outline in outlines:
 		outline.set_shader_parameter("show_outline",hovered and shop.is_visible_in_tree() and not disabled)
 	if hovered or circle_hovered:

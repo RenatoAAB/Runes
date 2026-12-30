@@ -10,7 +10,7 @@
 script = ExtResource("1_data")
 id = "topazio"
 rune_name = "Topázio"
-description = "+10 pontos. Passivo: ao receber outro buff permanente, ganha +10 pontos permanentes."
+description = "Pontue 10. Ao receber outro bônus permanente, ganhe +10 pontos permanentes."
 rarity = 1
 elements = Array[int]([2])
 textures = Array[Texture2D]([ExtResource("5_o8b81")])

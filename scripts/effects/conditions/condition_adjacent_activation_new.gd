@@ -19,7 +19,7 @@ func evaluate(ctx: EffectContext) -> bool:
 	if not ctx.battle.grid.is_valid_coord(activated_pos):
 		return false
 
-	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, include_diagonals)
+	var neighbors = ctx.battle.grid.get_sides(ctx.source_slot, include_diagonals)
 	var is_adjacent = false
 	for slot in neighbors:
 		if slot.grid_position == activated_pos:
@@ -63,3 +63,7 @@ func get_description() -> String:
 
 func get_keywords() -> Array[StringName]:
 	return [Keywords.ADJACENT, Keywords.ELEMENT_SYNC, Keywords.SEQUENCE]
+
+
+func reads_sides() -> bool:
+	return not include_diagonals

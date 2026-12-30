@@ -221,7 +221,7 @@ func _get_source_description(f: SlotFilter = null) -> String:
 func _count_neighbors(ctx: EffectContext, include_diagonals: bool) -> int:
 	if not ctx.source_slot or not ctx.battle or not ctx.battle.grid:
 		return 0
-	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, include_diagonals)
+	var neighbors = ctx.battle.grid.get_sides(ctx.source_slot, include_diagonals)
 	var count_val = 0
 	for slot in neighbors:
 		if _matches_filter(slot, ctx):
@@ -232,7 +232,7 @@ func _count_neighbors(ctx: EffectContext, include_diagonals: bool) -> int:
 func _get_matching_neighbors(ctx: EffectContext, include_diagonals: bool) -> Array[GridSlot]:
 	if not ctx.source_slot or not ctx.battle or not ctx.battle.grid:
 		return []
-	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, include_diagonals)
+	var neighbors = ctx.battle.grid.get_sides(ctx.source_slot, include_diagonals)
 	var result: Array[GridSlot] = []
 	for slot in neighbors:
 		if _matches_filter(slot, ctx):
@@ -314,7 +314,7 @@ func _sum_targets_remaining(targets: Array[GridSlot], ctx: EffectContext) -> int
 func _count_distinct_elements_adjacent(ctx: EffectContext) -> int:
 	if not ctx.source_slot or not ctx.battle or not ctx.battle.grid:
 		return 0
-	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position)
+	var neighbors = ctx.battle.grid.get_sides(ctx.source_slot)
 	var seen: Dictionary = {}
 	for slot in neighbors:
 		if slot.is_empty():

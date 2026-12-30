@@ -1,19 +1,19 @@
 [gd_resource type="Resource" script_class="RelicData" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/relic_data.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/data/relic_effects/calculators/relic_calc_per_earth_formation.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/data/relic_effects/calculators/relic_calc_per_living_rune.gd" id="2"]
 
 [ext_resource type="Texture2D" path="res://resources/relics/icons/child_idle.tres" id="3"]
 
-[sub_resource type="Resource" script_class="RelicCalcPerEarthFormation" id="1"]
+[sub_resource type="Resource" script_class="RelicCalcPerLivingRune" id="1"]
 script = ExtResource("2")
-per_formation_multiplier = 1.1
+per_rune_multiplier = 1.5
 
 [resource]
 script = ExtResource("1")
 id = "relic_child"
 display_name = "A Criança"
-description = "×1.1 por cada formação rochosa no painel."
+description = "Pontos ×1,5 por runa viva no painel."
 icon = ExtResource("3")
 rarity = 2
 calculator = SubResource("1")

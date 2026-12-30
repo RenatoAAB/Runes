@@ -9,7 +9,7 @@
 script = ExtResource("1")
 id = "slot_condenser"
 display_name = "Condenser"
-description = "Reponha Mana ou Anomalia neste slot após leitura ou consumo."
+description = "Mana e Anomalia neste slot nunca acabam."
 rarity = 0
 modifier_type = 5
 value = 0.0

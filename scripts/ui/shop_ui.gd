@@ -14,6 +14,8 @@ signal piece_sold(piece: SlotPieceInstance)
 signal upgrade_completed(new_rune: RuneInstance)
 signal view_panel_requested
 signal shop_closed
+signal element_chosen
+signal overclock_started
 
 const ShopPieceKit := preload("res://scripts/ui/shop_piece_kit.gd")
 
@@ -587,7 +589,8 @@ func _update_reroll_button() -> void:
 func _on_overclock_pressed() -> void:
 	if not shop_manager:
 		return
-	shop_manager.buy_overclock()
+	if shop_manager.buy_overclock():
+		overclock_started.emit()
 
 
 func _on_relic_seal_pressed() -> void:
@@ -610,6 +613,8 @@ func _on_pedestal_pressed(element_index: int) -> void:
 		if _offers:
 			_offers.renew(old_faces)
 		feedback.pedestal(element_index)
+		if element_index >= 0:
+			element_chosen.emit()
 
 
 func _connect_element_distribution_hover() -> void:

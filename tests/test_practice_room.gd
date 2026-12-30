@@ -235,14 +235,14 @@ func exercise_intro(index: VBoxContainer) -> void:
 	await place_rune("incendio", lessons.B, 3)
 	await start_reader()
 	check(await play_reading() == ["2 de Calor", "Pontos de Incêndio"], "Stored heat is shown before the multiplied result")
-	check(room.board.reader.total_score == 100, "One neighbouring fire rune and two heat yield 100")
+	check(room.board.reader.total_score == 200, "One neighbouring fire rune and two heat yield 200")
 
 	await advance_panel(4, "place")
 	check(room.stats.get_money() == 3 and not room.board.grid_manager.get_slot(lessons.F).slot.has_specific_residue("mana_anomaly"), "The anomaly board starts with fresh Mana and no planted mark")
 	await place_rune("borbulhar", lessons.C, 4)
 	await start_reader()
 	check(await play_reading() == ["Anomalia", "Saldo de Mana"], "Borbulhar shows the deposit and subsequent debit separately")
-	check(room.stats.get_money() == 1, "The anomaly consumes two Mana only once")
+	check(room.stats.get_money() == 2, "The anomaly consumes one Mana only once")
 
 	await advance_panel(5, "place")
 	check(room.targets.rune_at("fluxo") == lessons.A and room.targets.rune_at("queimadura") == lessons.B, "Fluxo and Queimadura precede Brisa")
@@ -315,12 +315,12 @@ func play_reading(inspect_crystal := false) -> Array[String]:
 					check(gauge.heat == 2 and room.board.reader.battle_context.heat == 2 and gauge.fill_level > 0.0 and room.board.reader.total_score == 0, "The meter holds two heat before Incêndio scores")
 					check(room.journal.note.get_parsed_text().contains("2") and room.journal.note.get_parsed_text().contains("Calor"), "The instruction describes the heat actually stored")
 				if caption == "Saldo de Mana":
-					check(room.stats.get_money() == 1 and room.journal.note.get_parsed_text().contains("3 para 1") and not room.board.grid_manager.get_slot(lessons.F).slot.has_specific_residue("mana_anomaly"), "The deposited anomaly disappears when its debit takes the balance from three to one")
+					check(room.stats.get_money() == 2 and room.journal.note.get_parsed_text().contains("3 para 2") and not room.board.grid_manager.get_slot(lessons.F).slot.has_specific_residue("mana_anomaly"), "The deposited anomaly disappears when its debit takes the balance from three to two")
 					check(room.journal.note.text.contains("[mana_anomaly_fx]") and room.journal.note.text.contains("[mana_residue_fx]"), "Anomaly and Mana remain distinct in the same explanation")
-					check(room.board.money_label.amount == 1 and room.board.money_label.readout.visible, "The Mana debit makes the pouch balance readable without hovering")
+					check(room.board.money_label.amount == 2 and room.board.money_label.readout.visible, "The Mana debit makes the pouch balance readable without hovering")
 					await snap("anomalia")
 				if caption == "Pontos de Incêndio":
-					check(gauge.heat == 0 and is_zero_approx(gauge.fill_level) and room.board.reader.total_score == 100 and room.journal.note.get_parsed_text().contains("50 × 2 = 100"), "Incêndio spends two heat to double the actual base")
+					check(gauge.heat == 0 and is_zero_approx(gauge.fill_level) and room.board.reader.total_score == 200 and room.journal.note.get_parsed_text().contains("100 × 2 = 200"), "Incêndio spends two heat to double the actual base")
 					var score: DiegeticNumerals = room.board.score_label
 					var last_digit := score.get_global_transform_with_canvas() * score.glyph_rect(score.digits.length() - 1).get_center()
 					check(room.marks.boxes.back().has_point(last_digit), "The highlight follows the live score through the units digit")
@@ -422,11 +422,66 @@ func inspect_grimoire(reader, index: int) -> void:
 		check(reader.visible and reader.spread == 0, "Reopened book starts on the first spread")
 
 
-func enter_from_menu(button: String, expected: String) -> bool:
-	var menu := current_scene
-	var selected := menu.get_node("Layout/" + button) as Button
-	await click(selected)
-	var world := -1
+func enter_practice() -> bool:
+	const PRACTICE := "res://scenes/practice/practice_room.tscn"
+	if change_scene_to_file(PRACTICE) != OK:
+		check(false, "The standalone practice scene loads")
+		return false
+	await scene_changed
+	await settle()
+	var arrived := current_scene != null and current_scene.scene_file_path == PRACTICE
+	check(arrived, "Direct entry opens the practice room")
+	return arrived
+
+
+func dismiss_title() -> void:
+	if current_scene.pause_menu.splash:
+		check(current_scene.shelf._locked, "The title blocks clicks on the shelf")
+		await key(KEY_ENTER)
+		await key(KEY_ENTER, false)
+		await create_timer(0.46, true).timeout
+	check(not current_scene.pause_menu.splash and not current_scene.shelf._locked, "The shelf accepts input after the title fades")
+
+
+func enter_from_shelf(expected: String) -> bool:
+	var menu = current_scene
+	var shelf = menu.shelf
+	check(shelf.visible and runs_started == 1, "Browsing books does not start a run")
+	await click(shelf.get_node("Book0"))
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE, false)
+	check(paused and menu.pause_menu.opened and shelf.choice().x == 0, "Pause retains the chosen book")
+	if not paused or not menu.pause_menu.opened:
+		return false
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE, false)
+	check(not paused and not menu.pause_menu.opened, "Resume returns to the shelf")
+	var reader = shelf.get_node("Reader")
+	var passage = shelf.get_node("Passage")
+	await right_click(shelf.get_node("Book5"))
+	check(reader.visible and reader.book == 5 and shelf.choice().x == 5, "Right click selects and opens a different book")
+	if not reader.visible:
+		return false
+	await right_click(reader)
+	check(not reader.visible and passage.visible and shelf.visible and shelf.choice().x == 5, "Right click closes only the consultation")
+	for index in 7:
+		var cover := shelf.get_node("Book%d" % index) as Button
+		await click(cover)
+		await create_timer(0.35).timeout
+		check(shelf.choice().x == index and runs_started == 1 and not reader.visible and passage.visible, "Left click only selects cover %d" % index)
+		var world_before: int = shelf.choice().y
+		await right_click(cover)
+		check(reader.visible and reader.book == index and reader.spread == 0, "Right click opens the selected grimoire")
+		await inspect_grimoire(reader, index)
+		await key(KEY_ESCAPE)
+		await key(KEY_ESCAPE, false)
+		check(not reader.visible and passage.visible and shelf.choice() == Vector2i(index, world_before) and runs_started == 1, "Closing a book preserves the selection and the world")
+	await right_click(shelf.get_node("Book2"))
+	check(reader.book == 2 and shelf.choice().x == 2, "Consulting a different book updates the selection")
+	await click(reader, Vector2(574, 160))
+	check(not reader.visible and passage.visible and shelf.choice().x == 2, "Click outside returns to the chosen cover")
+	await click(shelf.get_node("Book6"))
+	var world: int = shelf.choice().y
 	var arrivals := []
 	var audio := root.get_node("SoundManager")
 	var observe := func(id: StringName):
@@ -434,61 +489,17 @@ func enter_from_menu(button: String, expected: String) -> bool:
 			arrivals.append(false)
 		if id == &"run_open":
 			arrivals.append(current_scene is MainController)
-	if button == "Play":
-		audio.cue_played.connect(observe)
-		var shelf = menu.get_node("Layout/GrimoireShelf")
-		check(shelf.visible and runs_started == 1, "Browsing books does not start a run")
-		await click(shelf.get_node("Book0"))
-		await key(KEY_ESCAPE)
-		await key(KEY_ESCAPE, false)
-		check(shelf.visible and shelf.choice().x == -1, "Escape releases the chosen book")
-		await key(KEY_ESCAPE)
-		await key(KEY_ESCAPE, false)
-		check(not shelf.visible and selected.visible, "Leaving the shelf restores the menu")
-		await click(selected)
-		var reader = shelf.get_node("Reader")
-		var passage = shelf.get_node("Passage")
-		await right_click(shelf.get_node("Book5"))
-		check(reader.visible and reader.book == 5 and shelf.choice().x == -1 and not passage.visible, "Read without selecting a starting loadout")
-		if not reader.visible:
-			return false
-		await right_click(reader)
-		check(not reader.visible and not passage.visible and shelf.visible, "Right click closes only the consultation")
-		for index in 7:
-			var cover := shelf.get_node("Book%d" % index) as Button
-			await click(cover)
-			await create_timer(0.35).timeout
-			check(shelf.choice().x == index and runs_started == 1 and not reader.visible and passage.visible, "Left click only selects cover %d" % index)
-			var world_before: int = shelf.choice().y
-			await right_click(cover)
-			check(reader.visible and reader.book == index and reader.spread == 0, "Right click opens the selected grimoire")
-			await inspect_grimoire(reader, index)
-			await key(KEY_ESCAPE)
-			await key(KEY_ESCAPE, false)
-			check(not reader.visible and passage.visible and shelf.choice() == Vector2i(index, world_before) and runs_started == 1, "Closing a book preserves the selection and the world")
-		await right_click(shelf.get_node("Book2"))
-		check(reader.book == 2 and shelf.choice().x == 6 and not passage.visible, "Inspecting a different book leaves the starting choice alone")
-		await key(KEY_ENTER)
-		await key(KEY_ENTER, false)
-		check(reader.visible and runs_started == 1, "Do not launch the wrong book during a consultation")
-		await click(reader, Vector2(574, 160))
-		check(not reader.visible and passage.visible and shelf.choice().x == 6, "Click outside returns to the chosen cover")
-		world = shelf.choice().y
-		await click(shelf.get_node("Passage"))
-	if current_scene == menu and is_instance_valid(menu):
-		check(selected.disabled and menu.get_node("Layout/Play").disabled and menu.get_node("Layout/Practice").disabled, "A pending transition accepts only one choice")
-		await key(KEY_ENTER)
-		await key(KEY_ENTER, false)
+	audio.cue_played.connect(observe)
+	await click(passage)
 	var deadline := Time.get_ticks_msec() + 20000
-	while (not current_scene or current_scene == menu) and Time.get_ticks_msec() < deadline:
+	while (not current_scene or current_scene.scene_file_path != expected) and Time.get_ticks_msec() < deadline:
 		await process_frame
 	await settle()
-	if button == "Play":
-		audio.cue_played.disconnect(observe)
-		check(arrivals == [true], "One arrival cue on the new board, never over the shelf")
+	audio.cue_played.disconnect(observe)
+	check(arrivals == [true], "One arrival cue on the new board, never over the shelf")
 	var arrived := current_scene != null and current_scene.scene_file_path == expected
-	check(arrived, "Menu opens " + expected)
-	if arrived and button == "Play":
+	check(arrived, "The passage opens " + expected)
+	if arrived:
 		var ids := []
 		for item in current_scene.inventory_manager.slots:
 			if item:
@@ -515,14 +526,17 @@ func run() -> void:
 	var saved_history := FileAccess.get_sha256(stats.SAVE_PATH) if FileAccess.file_exists(stats.SAVE_PATH) else ""
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await settle()
+	check(current_scene.pause_menu.splash != null, "A new session opens with the title")
 	await snap("entrada")
-	if not await enter_from_menu("Practice", "res://scenes/practice/practice_room.tscn"):
+	await dismiss_title()
+	check(current_scene.shelf.visible and runs_started == 0, "The title leads to the shelf without starting a run")
+	if not await enter_practice():
 		finish()
 		return
 	await settle()
 	room = current_scene
 	if not room or not room.has_method("open_lesson"):
-		check(false, "The menu opens the practice room")
+		check(false, "The practice room exposes its lesson API")
 		finish()
 		return
 	var lighting := room.board.shop_ui.get_node("FountainArt/RoomLighting") as Node
@@ -531,7 +545,7 @@ func run() -> void:
 		await process_frame
 	check(lighting.shadows_ready and lighting.water_receiver_mask != null and lighting.foreground_receiver_mask != null,
 		"The board receives all shop masks after asynchronous preparation")
-	check(room.goal() == "inspect" and room.intro.index == 0, "The production entrance opens the first Chuva inspection")
+	check(room.goal() == "inspect" and room.intro.index == 0, "Practice opens the first Chuva inspection")
 	check(room.pause_tab.get_class() == "Node", "The keyboard pause controller has no on-screen button")
 	current_scene.free()
 	var stage := SubViewport.new()
@@ -666,7 +680,7 @@ func run() -> void:
 	input_view = root
 	check(not paused and stats.history == history and stats.run == old_run and runs_ended == 0 and runs_started == 0, "Leaving practice restores history and releases any teaching hold")
 	room = null
-	if not await enter_from_menu("Practice", "res://scenes/practice/practice_room.tscn"):
+	if not await enter_practice():
 		finish()
 		return
 	room = current_scene
@@ -681,16 +695,19 @@ func run() -> void:
 	current_scene.queue_free()
 	await settle()
 	check(not paused, "Leaving a paused match releases the pause")
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	# Use an in-memory profile so this navigation test never unlocks books on disk.
+	var entry = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	entry.record.db = ConfigFile.new()
+	for id in ["lapidario", "magmatico", "cientista", "cinzento", "tempestuoso", "alquimico", "invernal"]:
+		entry.record.db.set_value("abertos", id, true)
+	for id in ["lapidario", "magmatico", "cientista"]:
+		entry.record.db.set_value("concluidos", id, true)
+	root.add_child(entry)
+	current_scene = entry
 	await settle()
-	var deadline := Time.get_ticks_msec() + 20000
-	while current_scene.is_processing() and Time.get_ticks_msec() < deadline:
-		await process_frame
-	check(not current_scene.is_processing() and ResourceLoader.has_cached("res://scenes/main.tscn"), "The idle menu prepares the shared board")
-	check(ResourceLoader.has_cached("res://scenes/grimoire_game.tscn"), "The idle menu prepares the playable scene too")
-	check(runs_started == 1, "Warming the menu does not start a run")
-	if await enter_from_menu("Play", "res://scenes/grimoire_game.tscn"):
-		check(runs_started == 2, "A prepared menu starts exactly one new run")
+	await dismiss_title()
+	if await enter_from_shelf("res://scenes/grimoire_game.tscn"):
+		check(runs_started == 2, "The shelf starts exactly one new run")
 		current_scene.queue_free()
 		await settle()
 	lessons = null

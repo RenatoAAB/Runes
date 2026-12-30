@@ -21,10 +21,10 @@ func applies_to_cell() -> bool:
 
 
 func get_description() -> String:
-	return "Petrifica as casas selecionadas"
+	return "Cristaliza as casas selecionadas"
 
 func get_preview_description(_ctx: EffectContext, selector: EffectSelector, _effect_index: int) -> String:
-	return "Petrifica esta casa" if selector is SelectorSelf else get_description()
+	return "Cristaliza esta casa" if selector is SelectorSelf else get_description()
 
 
 func get_keywords() -> Array[StringName]:

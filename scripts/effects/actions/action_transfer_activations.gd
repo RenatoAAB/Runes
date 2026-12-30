@@ -12,7 +12,7 @@ func execute(ctx: EffectContext, targets: Array[GridSlot]) -> void:
 	if not ctx or not ctx.battle or not ctx.source_slot or not ctx.battle.grid:
 		return
 
-	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, include_diagonals)
+	var neighbors = ctx.battle.grid.get_sides(ctx.source_slot, include_diagonals)
 	var total_drained: int = 0
 	var donors: Array[GridSlot] = []
 

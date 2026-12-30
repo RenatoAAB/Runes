@@ -10,7 +10,7 @@
 script = ExtResource("1_data")
 id = "acido"
 rune_name = "Acido"
-description = "Destrua a runa anterior. Se bem sucedido, +5 ativacoes para a proxima runa."
+description = "Destrua a runa anterior para dar +5 cargas à próxima nesta rodada."
 rarity = 1
 elements = Array[int]([0, 1])
 textures = Array[Texture2D]([ExtResource("5_1aa5e")])

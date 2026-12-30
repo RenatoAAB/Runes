@@ -60,7 +60,8 @@ static func get_rune_sell_price(rarity: GameEnums.Rarity, tier: GameEnums.Tier =
 ## Get buy price for a slot piece (based on size/count)
 static func get_piece_buy_price(piece: SlotPieceData) -> int:
 	if piece:
-		return 2 * piece.get_slot_count() + 1
+		var price_per_slot := 2 if piece.get_meta("can_receive_modifiers", true) else 1
+		return price_per_slot * piece.get_slot_count() + 1
 	return 3
 
 

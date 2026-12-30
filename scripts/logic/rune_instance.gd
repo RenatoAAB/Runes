@@ -159,8 +159,6 @@ func get_modified_score(base_score: int) -> int:
 func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 	last_effect_success = false
 	if can_activate():
-		var previous_read := context.read_sequence.size() - 1
-		context.read_sequence.append(data)
 		activation_depth += 1
 		var previous_payment := paid_current_charge
 		paid_current_charge = not next_activation_free and not data.free_reads
@@ -196,7 +194,6 @@ func on_activate(context: BattleContext, my_slot: GridSlot) -> void:
 			if effect.trigger != GameEnums.EffectTrigger.ON_READ:
 				continue
 			var ctx = EffectContext.new(self, my_slot, context)
-			ctx.previous_read_index = previous_read
 			effect.execute(ctx)
 		if context and context.round_ledger:
 			context.round_ledger.end_activation()

@@ -16,7 +16,7 @@ const FOLIOS := ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]
 const ROW_STEP := [0, 69, 69, 53, 39, 32]
 const INTRO := [
 	["Una runas de Pedra", "pelos lados e acumule", "pontos permanentes."],
-	["Aproxime as runas de", "Fogo. A Lava consome", "o Calor acumulado e", "petrifica a própria casa."],
+	["Aproxime as runas de", "Fogo. A Lava consome", "o Calor acumulado e", "cristaliza a própria casa."],
 	["Dê cargas extras à", "Queimadura. Use Sopro", "para voltar e ler a", "mesma runa de novo."],
 	["Deixe a Fênix pontuar", "antes de sacrificá-la.", "A cada renascimento,", "ela volta mais forte."],
 	["Ative várias runas ao", "mesmo tempo. Quanto", "maior a corrente, mais", "pontos o Raio rende."],
@@ -32,7 +32,7 @@ const ROLES := {
 	"eletricidade": "Gera Calor.", "raio": "Consome Calor.", "chuva": "Deposita Mana.",
 	"redemoinho": "Ativa as vizinhas.", "brisa": "Recua o leitor.",
 	"borbulhar": "Mana e Anomalia.", "plasma": "Consome Anomalias.", "mudanca": "Anomalia vale Mana.",
-	"gelo": "Premia a reserva.", "pressao": "Esgota as cargas.", "nuvem": "Soma Água e Ar.",
+	"gelo": "Premia a reserva.", "pressao": "Esgota as cargas.", "nuvem": "Carrega o recuo.",
 }
 
 var _index := -1
@@ -43,15 +43,12 @@ var _rows: Array[Rect2] = []
 var _portraits: Array[TextureRect] = []
 var _left := Page.new()
 var _right := Page.new()
-var _body := FontVariation.new()
 
 
 func _ready() -> void:
 	size = Vector2(640, 360)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = TEXTURE_FILTER_NEAREST
-	_body.base_font = preload("res://text/fonts/RunesEntalhe.res")
-	_body.spacing_glyph = -1
 	for page in [_left, _right]:
 		page.size = Vector2(Page.PRINT_WIDTH, Page.PRINT_HEIGHT)
 		add_child(page)
@@ -123,7 +120,7 @@ func _draw() -> void:
 
 
 func _word(value: String, x: int, y: int, px: int, color: Color, centered := true) -> int:
-	var font: Font = Page.TITLE_FONT if px >= 17 else _body
+	var font: Font = Page.TITLE_FONT if px >= 17 else Page.BODY_FONT
 	var width := roundi(font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
 	if centered:
 		x -= roundi(width * 0.5)

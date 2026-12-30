@@ -3,7 +3,7 @@
 # ----------------------------------------------------------------------------
 # Lê resources/runes/**/*.tres (fonte da verdade) e gera uma nota markdown por
 # runa em <vault>/Runes/design/runas/, com frontmatter para a Runas.base:
-#   nome, elementos, raridade (pasta do .tres), arte (existe sprite?), descricao
+#   nome, elementos, raridade (campo rarity), arte (existe sprite?), descricao
 # Copia os sprites existentes para design/runas/img/ (covers na view de cards).
 # Regeneração completa: apaga as notas .md da pasta antes de reescrever.
 # Rodar sempre que runas mudarem no jogo:  .\tools\export_vault_runes.ps1
@@ -20,8 +20,8 @@ New-Item -ItemType Directory -Force $ImgDir | Out-Null
 
 # enum GameEnums.Element (scripts/core/game_enums.gd)
 $ElemMap = @{ 0 = 'fogo'; 1 = 'agua'; 2 = 'terra'; 3 = 'ar'; 4 = 'espirito' }
-# raridade = nome da pasta do .tres
-$RarMap  = @{ 'common' = 'comum'; 'uncommon' = 'incomum'; 'rare' = 'raro'; 'epic' = 'epico'; 'legendary' = 'lendario' }
+# raridade = campo rarity do .tres (a pasta pode divergir); ausente = comum
+$RarMap  = @{ 0 = 'comum'; 1 = 'incomum'; 2 = 'raro'; 3 = 'epico'; 4 = 'lendario' }
 
 Get-ChildItem $VaultRunas -Filter '*.md' | Remove-Item -Confirm:$false
 
@@ -42,8 +42,7 @@ foreach ($f in $files) {
         $elems = @($Matches[1] -split ',' | ForEach-Object { $ElemMap[[int]$_.Trim()] } | Where-Object { $_ })
     }
 
-    $rar = $RarMap[$f.Directory.Name]
-    if (-not $rar) { $rar = $f.Directory.Name }
+    $rar = $RarMap[$(if ($text -match '(?m)^rarity = (\d+)') { [int]$Matches[1] } else { 0 })]
 
     $sprite = Join-Path $RepoRoot "sprites\runes\$id.png"
     $arte = Test-Path $sprite
@@ -77,7 +76,7 @@ foreach ($f in $files) {
         ''
         ('Elementos: ' + ($(if ($elems.Count) { $elems -join ', ' } else { '—' })) + " · Raridade: $rar")
         ''
-        'Catálogo: [[runes_set_4]]'
+        'Catálogo: [[runes_set_6]]'
     )
 
     [System.IO.File]::WriteAllLines((Join-Path $VaultRunas "$id.md"), $lines)

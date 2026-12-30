@@ -83,9 +83,8 @@ func cancel_loop_presentations() -> void:
 
 ## History of activations this round: [{elements, rune_id, slot_position, rune_instance}]
 var activation_history: Array[Dictionary] = []
-## Actual reads in start order, including free reads and each activation in a batch.
-## Copy effects use a fixed position so nested activations cannot change their source.
-var read_sequence: Array[RuneData] = []
+## Clouds (ActionChargeNextRewind.Cloud) waiting for the next reader rewind.
+var pending_rewind_charges := []
 
 ## Count of runes destroyed this round
 var runes_destroyed_this_round: int = 0
@@ -120,6 +119,10 @@ var mana_anomalies_created_count: int = 0
 
 ## Mana tracking for mana residue / mana anomaly
 var current_mana: int = 0
+## Mana picked up by the reader this round, credited to the pouch or not.
+var mana_collected := 0
+## O Alquimista keeps the reader's Mana for the score instead of the pouch.
+var mana_feeds_relic := false
 var heat := 0:
 	set(value):
 		if value != heat:
@@ -191,7 +194,7 @@ func find_reader_index(coord: Vector2i) -> int:
 ## Resets round-specific tracking. Call at start of each round.
 func reset_round_state() -> void:
 	activation_history.clear()
-	read_sequence.clear()
+	pending_rewind_charges.clear()
 	runes_destroyed_this_round = 0
 	runes_created_this_round = 0
 	unique_runes_activated.clear()
@@ -204,6 +207,7 @@ func reset_round_state() -> void:
 	successful_conditions_count = 0
 	mana_anomalies_created_count = 0
 	current_mana = 0
+	mana_collected = 0
 	heat = 0
 	next_heat_multiplier = 1
 	_open_simultaneous_batches.clear()
@@ -491,8 +495,7 @@ func on_rune_created(slot: GridSlot, rune: RuneInstance) -> void:
 	if grid:
 		for cell in grid.grid:
 			if cell.rune and cell.rune.data.growth_per_creation > 0:
-				var buffs := cell.rune.permanent_buffs
-				buffs["score_bonus"] = buffs.get("score_bonus", 0) + cell.rune.data.growth_per_creation
+				cell.gain_permanent_score(cell.rune.data.growth_per_creation, self)
 				effect_resolved.emit(&"score_permanent", cell, cell)
 				if event_bus:
 					event_bus.notify_buff_received(cell, cell.rune)
@@ -588,6 +591,15 @@ func get_money() -> int:
 
 
 # --- Mana Methods ---
+
+## The reader picks Mana up from a slot.
+func collect_mana(amount: int, cell: GridSlot) -> void:
+	mana_collected += amount
+	if mana_feeds_relic:
+		effect_resolved.emit(&"mana_distill", cell, cell)
+	else:
+		add_money(amount, null, cell)
+
 
 ## Add mana from mana residue pickup
 func add_mana(amount: int) -> void:

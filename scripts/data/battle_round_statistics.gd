@@ -39,7 +39,16 @@ var mana_anomalies_created_count: int = 0
 ## Number of unlocked slots without a rune at the end of the read
 var empty_slots_count: int = 0
 
-## Number of slots whose SlotInstance has at least one active residue state
+## Mana the reader picked up, whether or not it became money (O Alquimista)
+var mana_collected_count: int = 0
+
+## Runes without earth that have an earth rune on each of their four sides (O Baluarte)
+var walled_runes_count: int = 0
+
+## Runes holding an Alma at the end of the read (A Criança)
+var living_runes_count: int = 0
+
+## Number of slots holding Mana, Anomalia or a crystal
 var slots_with_residue: int = 0
 
 ## Number of distinct slot types (by slot_modifier_id) in the panel
@@ -93,6 +102,8 @@ static func build_from(context: BattleContext, grid: GridManager) -> BattleRound
 	stats.simultaneous_runes_activated_count = _count_simultaneous_unique_runes(context.activation_history, context.simultaneous_runes_this_round)
 	stats.successful_conditions_count = context.successful_conditions_count
 	stats.mana_anomalies_created_count = context.mana_anomalies_created_count
+
+	stats.mana_collected_count = context.mana_collected
 
 	# --- From GridManager ---
 	_compute_grid_stats(stats, grid)
@@ -154,9 +165,14 @@ static func _compute_grid_stats(stats: BattleRoundStatistics, grid: GridManager)
 				stats.remaining_activations_total += max(remaining, 0)
 				if rune.data and rune.data.rarity >= GameEnums.Rarity.RARE:
 					stats.rare_plus_runes_in_panel += 1
+				if rune.alive:
+					stats.living_runes_count += 1
+				if not _is_earth_rune_slot(slot):
+					var sides := grid.get_neighbors(slot.grid_position)
+					if sides.size() == 4 and sides.all(_is_earth_rune_slot):
+						stats.walled_runes_count += 1
 
-		# Residue check — a slot "has residue" if it has any active states
-		if slot.slot and not slot.slot.active_states.is_empty():
+		if slot.slot.has_specific_residue("mana_residue") or slot.slot.has_specific_residue("mana_anomaly") or slot.slot.is_petrified():
 			stats.slots_with_residue += 1
 
 		# Distinct slot types

@@ -19,7 +19,7 @@ func evaluate(ctx: EffectContext) -> bool:
 	if not ctx or not ctx.source_slot or not ctx.battle or not ctx.battle.grid:
 		return false
 
-	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, check_diagonals)
+	var neighbors = ctx.battle.grid.get_sides(ctx.source_slot, check_diagonals)
 	var count = 0
 	for slot in neighbors:
 		if _matches(slot, ctx):
@@ -41,7 +41,7 @@ func evaluate(ctx: EffectContext) -> bool:
 func get_highlight_slots(ctx: EffectContext) -> Array[GridSlot]:
 	if not ctx or not ctx.source_slot or not ctx.battle or not ctx.battle.grid:
 		return []
-	var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, check_diagonals)
+	var neighbors = ctx.battle.grid.get_sides(ctx.source_slot, check_diagonals)
 	var result: Array[GridSlot] = []
 	for slot in neighbors:
 		if _matches(slot, ctx):
@@ -76,3 +76,7 @@ func get_description() -> String:
 
 func get_keywords() -> Array[StringName]:
 	return [Keywords.ADJACENT]
+
+
+func reads_sides() -> bool:
+	return not check_diagonals

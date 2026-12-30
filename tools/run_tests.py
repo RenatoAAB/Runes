@@ -11,6 +11,9 @@ import tempfile
 import time
 
 SUITES = {
+    "unlock_lessons": "tests/test_unlock_lessons.gd",
+    "shop_reconstruction": "tests/test_shop_reconstruction.gd",
+    "grimoire_feats": "tests/test_grimoire_feats.gd",
     "reading_filters": "tests/test_reading_filters.gd",
     "ritual": "tests/test_ritual.gd",
     "mana_stack": "tests/test_mana_stack.gd",
@@ -21,6 +24,7 @@ SUITES = {
     "notebook_rules": "tests/test_notebook_rules.gd",
     "notebook_ui": "tests/test_notebook_ui.gd",
     "runes_v5": "tests/test_runes_v5.gd",
+    "runes_v6": "tests/test_runes_v6.gd",
     "phoenix_heat": "tests/test_phoenix_heat.gd",
     "rune_console": "tests/test_rune_console.gd",
     "reader_split": "tests/test_reader_split.gd",

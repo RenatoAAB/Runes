@@ -1,33 +1,32 @@
 [gd_resource type="Resource" script_class="RuneData" load_steps=10 format=3 uid="uid://dn70dk2xt37fi"]
 
-[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="ext_1"]
-[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="ext_2"]
-[ext_resource type="Texture2D" path="res://sprites/runes/luz.png" id="ext_3"]
-[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_self.tres" id="ext_4"]
-[ext_resource type="Script" path="res://scripts/effects/actions/action_score.gd" id="ext_5"]
-[ext_resource type="Script" path="res://scripts/effects/value_resolver.gd" id="ext_6"]
+[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="x1"]
+[ext_resource type="Script" path="res://scripts/effects/game_effect.gd" id="x2"]
+[ext_resource type="Texture2D" path="res://sprites/runes/luz.png" id="x3"]
+[ext_resource type="Resource" path="res://resources/effects/shared/selectors/selector_self.tres" id="x4"]
+[ext_resource type="Script" path="res://scripts/effects/actions/action_score.gd" id="x5"]
+[ext_resource type="Script" path="res://scripts/effects/value_resolver.gd" id="x6"]
 
 [sub_resource type="Resource" id="part_1"]
-script = ExtResource("ext_6")
-base = 0
+script = ExtResource("x6")
+base = 100.0
 
 [sub_resource type="Resource" id="part_2"]
-script = ExtResource("ext_5")
+script = ExtResource("x5")
 value = SubResource("part_1")
 
 [sub_resource type="Resource" id="part_3"]
-script = ExtResource("ext_2")
-selector = ExtResource("ext_4")
+script = ExtResource("x2")
+selector = ExtResource("x4")
 action = SubResource("part_2")
-description_override = "Comece com 0 pontos. Enquanto estiver no painel, ganhe +100 pontos permanentes por runa criada."
 
 [resource]
-script = ExtResource("ext_1")
+script = ExtResource("x1")
 id = "luz"
 rune_name = "Luz"
-description = "Comece com 0 pontos. Enquanto estiver no painel, ganhe +100 pontos permanentes sempre que uma runa for criada."
+description = "Pontue 100. Ganha +100 pontos permanentes por runa criada enquanto estiver no painel."
 rarity = 1
 elements = Array[int]([4])
-textures = Array[Texture2D]([ExtResource("ext_3")])
-effects = Array[ExtResource("ext_2")]([SubResource("part_3")])
+textures = Array[Texture2D]([ExtResource("x3")])
+effects = Array[ExtResource("x2")]([SubResource("part_3")])
 growth_per_creation = 100

@@ -9,7 +9,8 @@ enum SelectionMode {
 	RANDOM,
 	CORNERS,
 	EDGES,
-	ADJACENT
+	ADJACENT,
+	NEXT  ## First empty slot after the source, in reading order
 }
 
 @export var selection_mode: SelectionMode = SelectionMode.ALL
@@ -75,13 +76,22 @@ func select(ctx: EffectContext) -> Array[GridSlot]:
 
 		SelectionMode.ADJACENT:
 			if ctx.source_slot:
-				var neighbors = ctx.battle.grid.get_neighbors(ctx.source_slot.grid_position, false)
+				var neighbors = ctx.battle.grid.get_sides(ctx.source_slot, false)
 				for slot in neighbors:
 					if slot.is_void() or not slot.is_empty():
 						continue
 					if filter and not filter.matches(slot, ctx.battle):
 						continue
 					result.append(slot)
+
+		SelectionMode.NEXT:
+			if ctx.source_slot:
+				var path := SelectorSequence.get_readable_traversal(ctx)
+				for index in range(path.find(ctx.source_slot.grid_position) + 1, path.size()):
+					var slot := ctx.battle.grid.get_slot(path[index])
+					if slot.is_empty() and (not filter or filter.matches(slot, ctx.battle)):
+						result = [slot]
+						break
 
 	EffectLogger.log_selector(ctx, self, result)
 	return result
@@ -121,8 +131,14 @@ func get_description() -> String:
 			return "Empty edge slot"
 		SelectionMode.ADJACENT:
 			return "Empty adjacent slot"
+		SelectionMode.NEXT:
+			return "Próximo slot vazio"
 	return "Empty slots"
 
 
 func get_keywords() -> Array[StringName]:
 	return [Keywords.NEIGHBORS]
+
+
+func reads_sides() -> bool:
+	return selection_mode == SelectionMode.ADJACENT

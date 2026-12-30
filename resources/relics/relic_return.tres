@@ -7,13 +7,13 @@
 
 [sub_resource type="Resource" script_class="RelicCalcPerLoop" id="1"]
 script = ExtResource("2")
-per_loop_multiplier = 2.0
+per_loop_multiplier = 3.0
 
 [resource]
 script = ExtResource("1")
 id = "relic_return"
 display_name = "O Retorno"
-description = "×2 por cada loop infinito criado."
+description = "Pontos ×3 por loop infinito."
 icon = ExtResource("3")
 rarity = 2
 calculator = SubResource("1")

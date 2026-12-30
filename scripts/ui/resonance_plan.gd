@@ -150,7 +150,7 @@ func _creator(cell: GridSlot, light: GridSlot) -> void:
 
 
 func _offering(source: GridSlot) -> GridSlot:
-	for cell in _grid.get_neighbors(source.grid_position):
+	for cell in _grid.get_sides(source):
 		if not cell.is_void() and cell.loose_souls > _taken.get(cell, 0):
 			_taken[cell] = _taken.get(cell, 0) + 1
 			return cell
@@ -191,7 +191,7 @@ func _copy(ctx: EffectContext, action: EffectAction, targets: Array[GridSlot], a
 
 func _cost(ctx: EffectContext, both: bool, at: float) -> bool:
 	var source := ctx.source_slot
-	var neighbors := _grid.get_neighbors(source.grid_position)
+	var neighbors := _grid.get_sides(source)
 	var partial: GridSlot
 	for cell in neighbors:
 		if cell.is_void():
@@ -229,8 +229,9 @@ func _reader(ctx: EffectContext, action: ActionMoveReader, targets: Array[GridSl
 		ActionMoveReader.MoveMode.TO_START:
 			end = 0
 		ActionMoveReader.MoveMode.REWIND_STEPS:
-			var steps := action.value.resolve_int(ctx, targets) if action.value else 1
-			end = maxi(0, i - steps - ctx.source_rune.get_reader_return_bonus())
+			end = maxi(0, i - action.rewind_steps(ctx, targets))
+		ActionMoveReader.MoveMode.TO_PREVIOUS_ELEMENT:
+			end = action._find_previous_element(ctx, i)
 		ActionMoveReader.MoveMode.TO_NEAREST_RESIDUE:
 			for j in range(i - 1, -1, -1):
 				if _grid.get_slot(path[j]).slot.has_specific_residue(action.target_residue_id):
@@ -238,6 +239,10 @@ func _reader(ctx: EffectContext, action: ActionMoveReader, targets: Array[GridSl
 					break
 	if end >= 0 and end != i:
 		_add("star", slot, _grid.get_slot(path[end]), at)
+		for index in range(end, i):
+			var crossed := _grid.get_slot(path[index])
+			if crossed.rune and crossed not in _gone and crossed.rune.data.effects.any(func(effect: GameEffect) -> bool: return effect.trigger == GameEnums.EffectTrigger.ON_REWIND_PASSED):
+				_add("score_permanent", slot, crossed, at + STEP)
 
 
 func _trigger(source: GridSlot, cell: GridSlot, at: float, simultaneous: bool, free := false) -> void:
@@ -252,7 +257,7 @@ func _trigger(source: GridSlot, cell: GridSlot, at: float, simultaneous: bool, f
 func _action(ctx: EffectContext, act: EffectAction, targets: Array[GridSlot], at: float, simultaneous: bool) -> void:
 	var src := ctx.source_slot
 	var rune := ctx.source_rune
-	var neighbors := _grid.get_neighbors(src.grid_position)
+	var neighbors := _grid.get_sides(src)
 	if act is ActionDuplicateSelf or act is TransformCopy:
 		_copy(ctx, act, targets, at)
 	elif act is ActionMoveReader:
@@ -284,14 +289,14 @@ func _action(ctx: EffectContext, act: EffectAction, targets: Array[GridSlot], at
 			_action(ctx, act.reward, targets, at + 0.445, simultaneous)
 	elif act is ActionCopyEffects:
 		var path := SelectorSequence.get_readable_traversal(ctx)
-		for i in range(path.find(src.grid_position) - 1, -1, -1):
-			var prev := _grid.get_slot(path[i])
-			if prev.rune and prev.rune.can_activate() and prev.rune not in _seen:
-				if prev.rune.data.id in ["empatia", "humano"]:
-					break
-				_add("activate", prev, src, at)
-				_effects(ctx, prev.rune.data, at + STEP, simultaneous)
-				break
+		var i := path.find(src.grid_position) - 1
+		# An echo of an echo keeps walking back, exactly like the effect.
+		while i >= 0 and _grid.get_slot(path[i]).rune and _grid.get_slot(path[i]).rune.data.id == "empatia":
+			i -= 1
+		var prev: GridSlot = _grid.get_slot(path[i]) if i >= 0 else null
+		if prev and prev.rune and prev not in _gone and prev.rune.data.id != "humano":
+			_add("activate", prev, src, at)
+			_effects(ctx, prev.rune.data, at + STEP, simultaneous)
 	elif act is ActionConsumeResidue:
 		var count := 0
 		for cell in targets:
@@ -335,6 +340,9 @@ func _action(ctx: EffectContext, act: EffectAction, targets: Array[GridSlot], at
 		for cell in targets:
 			if cell.rune:
 				_add("score_permanent", src, cell, at)
+	elif act is ActionScoreFormationPermanent:
+		if act._total(ctx) > 0:
+			_add("points", src, src, at)
 	elif act is ActionScore:
 		if act.value and act.value.resolve_int(ctx, targets) == 0:
 			return
@@ -349,33 +357,37 @@ func _action(ctx: EffectContext, act: EffectAction, targets: Array[GridSlot], at
 		if act.spend_heat_in_read_order:
 			_add("burn", src, src, at)
 			var left := ctx.battle.heat
-			for coord in SelectorSequence.get_readable_traversal(ctx):
+			for cell in act.slots_ahead(ctx):
 				if left <= 0:
 					break
-				var cell := _grid.get_slot(coord)
-				if cell.rune and cell.rune != rune and act._eligible(cell.rune):
+				if act._eligible(cell.rune):
 					_trigger(src, cell, at + STEP, true, true)
 					left -= 1
 	elif act is ActionReappear:
-		if act.destination_selector:
-			# Cycle through pairs of legal alternatives without rolling the game RNG.
-			var candidates: Array[GridSlot] = []
-			for cell in act.destination_selector.get_preview(ctx):
-				if cell.is_empty() and not cell.is_void():
-					candidates.append(cell)
-			for i in candidates.size():
-				var ghost := _add("ghost", src, candidates[i], at)
-				ghost.id = String(rune.data.id)
-				ghost.option = i
-				ghost.total = candidates.size()
+		var place := src
+		var ahead: Array[GridSlot] = act.destination_selector.get_preview(ctx)
+		if not ahead.is_empty() and not src.slot.is_petrified():
+			place = ahead[0]
+			var ghost := _add("ghost", src, place, at)
+			ghost.id = String(rune.data.id)
+			at += STEP
+		if rune.alive or _taken.has(src):
+			for cell in _grid.get_sides(place):
+				if cell != src:
+					_trigger(place, cell, at, simultaneous, true)
 	elif act is ActionComposite:
 		for child in act.actions:
 			_action(ctx, child, targets, at, simultaneous)
 			at += STEP
-	elif act is ActionHalfCharges:
-		for cell in _grid.grid:
-			if cell.rune and not cell.is_void():
-				_add("charge_shift", src, cell, at)
+	elif act is ActionRecreateShuffled:
+		for cell in neighbors:
+			if cell.rune:
+				_add("destroy", src, cell, at)
+	elif act is ActionChargeNextRewind:
+		# Which runes the charges reach depends on a later rewind.
+		pass
+	elif act is ActionSilenceRune:
+		pass
 	else:
 		if act is ActionBuffActivation and act.value and act.value.resolve_int(ctx, targets) == 0:
 			return
@@ -404,6 +416,6 @@ func _action(ctx: EffectContext, act: EffectAction, targets: Array[GridSlot], at
 				elif act is ActionTriggerOrBuffActivation:
 					if cell.rune.can_activate():
 						_trigger(src, cell, at, simultaneous or act.simultaneous)
-					elif act.buff_condition and act.buff_condition.evaluate(EffectContext.new(cell.rune, cell, _battle)):
+					elif act.accepts_preview_target(cell):
 						_add("charge_shift", src, cell, at + STEP)
 

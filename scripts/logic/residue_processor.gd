@@ -5,6 +5,8 @@ extends RefCounted
 ## Handles both legacy states (descompassado, etc.) and new residue system
 ## (mana_residue, mana_anomaly, petrified, faminto).
 
+const ANOMALY_COST := 1
+
 ## Result of processing a reader visit on a slot
 class ReaderVisitResult:
 	var mana_delta: int = 0
@@ -78,7 +80,7 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 			context.round_ledger.observe()
 		result.mana_delta += mana
 		result.residues_consumed.append("mana_residue")
-		context.add_money(mana, null, slot)
+		context.collect_mana(mana, slot)
 		if is_condenser:
 			slot.slot.apply_residue("mana_residue")
 			context.effect_resolved.emit(&"mark_restore", slot, slot)
@@ -93,12 +95,12 @@ func on_reader_visit(slot: GridSlot, context: BattleContext) -> ReaderVisitResul
 		result.residues_consumed.append("mana_anomaly")
 		if slot.slot.under_anomaly_aura():
 			result.mana_delta += 1
-			context.add_money(1, null, slot)
+			context.collect_mana(1, slot)
 			context.effect_resolved.emit(&"anomaly_aura", slot, slot)
 		elif is_purifier_with_rune:
 			context.effect_resolved.emit(&"anomaly_purified", slot, slot)
-		elif context.remove_money(2, null, &"mana_anomaly"):
-			result.mana_delta -= 2
+		elif context.remove_money(ANOMALY_COST, null, &"mana_anomaly"):
+			result.mana_delta -= ANOMALY_COST
 			context.effect_resolved.emit(&"mana_debit", slot, slot)
 		else:
 			context.effect_resolved.emit(&"anomaly_unpaid", slot, slot)

@@ -73,7 +73,7 @@ func run() -> void:
 	put.execute(ctx, [cell])
 	check(cues.count(&"anomaly_deposit") == 1 and cell.slot.mana_residue_count() == 2, "Anomaly refresh neither stacks nor overwrites Mana")
 	pickup = visit.on_reader_visit(cell, battle)
-	check(pickup.mana_delta == 0 and credits == [2, -2] and not cell.slot.has_residue(), "Physical Mana is credited once before a single anomaly debit")
+	check(pickup.mana_delta == 1 and credits == [2, -1] and not cell.slot.has_residue(), "Physical Mana is credited once before a single anomaly debit")
 	put.execute(ctx, [cell])
 	cell.slot.apply_residue("mana_residue")
 	ActionTransformResidue.new().execute(ctx, [cell])

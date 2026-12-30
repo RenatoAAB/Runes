@@ -211,8 +211,12 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-func _draw() -> void:
+func _draw_background() -> void:
 	draw_texture(_background, Vector2.ZERO)
+
+
+func _draw() -> void:
+	_draw_background()
 	for i in CENTERS.size():
 		if _reader.visible and i == _reader.book:
 			continue

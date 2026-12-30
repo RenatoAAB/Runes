@@ -2,9 +2,9 @@ class_name RelicCalcPerLoop
 extends RelicMultiplierCalculator
 
 ## O Retorno
-## ×2 por cada loop infinito criado.
+## ×3 por cada loop infinito criado.
 
-@export var per_loop_multiplier: float = 2.0
+@export var per_loop_multiplier: float = 3.0
 
 
 func calculate_multiplier(stats: BattleRoundStatistics) -> float:

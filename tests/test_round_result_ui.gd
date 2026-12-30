@@ -477,7 +477,7 @@ func petrification_regression() -> void:
 	var popup := BattleResultScreen.create_popup(main,true,reader.total_score,10)
 	await settle()
 	var rendered := "\n".join(texts(popup.content))
-	check(popup.flow_records.filter(func(f): return f.kind=="petrified" and f.type=="residues_produced").size()==1 and rendered.contains("petrificou"),"Real Diamante shows petrification using its dedicated state symbol")
+	check(popup.flow_records.filter(func(f): return f.kind=="petrified" and f.type=="residues_produced").size()==1 and rendered.contains("cristalizou"),"Real Diamante shows petrification using its dedicated state symbol")
 	check(popup.flow_records.any(func(f): return f.type=="lightning") and not rendered.contains("carga gasta") and not rendered.contains("cargas gastas"),"Single execution uses capacity and charges spent without redundant consumed label")
 	check(not rendered.contains("Mana") and not rendered.contains("Anomalia"),"Petrification alone never acquires a mana label or FX")
 	await capture_pair("round-result-diamante")

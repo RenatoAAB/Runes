@@ -70,6 +70,12 @@ func get_neighbors(coord: Vector2i, include_diagonals: bool = false) -> Array[Gr
 			
 	return neighbors
 
+## The slots a rune means by "its sides". Every rule that reads the four sides
+## goes through here, so a Refractor widens conditions, costs and targets alike.
+func get_sides(cell: GridSlot, include_diagonals := false) -> Array[GridSlot]:
+	return get_neighbors(cell.grid_position, include_diagonals or cell.widens_sides())
+
+
 ## Returns all slots that belong to the same Formação Rochosa as [coord].
 ## A formation is a group of 2+ orthogonally connected earth runes.
 ## Returns an empty array if the source slot has no earth rune or if the
@@ -267,7 +273,7 @@ func rotate_runes(slots: Array[GridSlot], clockwise: bool) -> void:
 func cancel_round() -> void:
 	slot_processor.reset()
 	for slot in grid:
-		slot.slot.equipment.bonus.clear()
+		slot.slot.equipment.release()
 		slot.reset_temp_effects()
 
 
@@ -289,7 +295,7 @@ func process_round_end() -> void:
 
 
 func _reset_round_bonuses(slot: GridSlot) -> void:
-	slot.slot.equipment.bonus.clear()
+	slot.slot.equipment.release()
 	if slot.rune:
 		slot.rune.reset_state()
 		slot.apply_buffs(slot.rune)
